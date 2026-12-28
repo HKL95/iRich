@@ -131,10 +131,12 @@ final class ShortcutsTests: XCTestCase {
         // Everything Find Record does: filter, sort and limit.
         let query = RecordQuery()
         let food = [RecordTest { $0.category.localizedCaseInsensitiveContains("Food") }, RecordTest { $0.amount >= 20 }]
-        let sort = EntityQuerySort(by: \RecordEntity.$amount, order: .descending)
-        let found = try await query.entities(matching: food, mode: .and, sortedBy: [sort], limit: 3)
+        let found = try await query.entities(matching: food, mode: .and, sortedBy: [], limit: 3)
         XCTAssertEqual(found.count, 3)
-        XCTAssertGreaterThanOrEqual(found[0].amount, found[1].amount)
+        XCTAssertGreaterThanOrEqual(found[0].date, found[1].date)
+        var sorted = found
+        RecordQuery.sort(&sorted, by: \RecordEntity.$amount, up: true)
+        XCTAssertEqual(sorted.map(\.amount), found.map(\.amount).sorted())
         XCTAssertTrue(found.allSatisfy { $0.category.contains("Food") && $0.amount >= 20 })
 
         let change = ChangeRecordsIntent()

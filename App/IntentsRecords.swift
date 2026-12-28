@@ -111,16 +111,18 @@ struct RecordQuery: EntityPropertyQuery, EntityStringQuery {
         var found = await list(Store.shared.db.search(SearchFilter())).filter { record in
             tests.isEmpty || (mode == .and ? tests.allSatisfy { $0.passes(record) } : tests.contains { $0.passes(record) })
         }
-        for sort in sortedBy.reversed() {
-            let up = sort.order == .ascending
-            switch sort.by {
-            case \RecordEntity.$date: found.sort { up ? $0.date < $1.date : $0.date > $1.date }
-            case \RecordEntity.$amount: found.sort { up ? $0.amount < $1.amount : $0.amount > $1.amount }
-            case \RecordEntity.$payee: found.sort { ($0.payee.localizedCompare($1.payee) == .orderedAscending) == up && $0.payee != $1.payee }
-            default: break
-            }
-        }
+        for sort in sortedBy.reversed() { Self.sort(&found, by: sort.by, up: sort.order == .ascending) }
         return limit.map { Array(found.prefix($0)) } ?? found
+    }
+
+    /// Apart from the search, because only the system can make the sort options it passes in.
+    static func sort(_ records: inout [RecordEntity], by key: PartialKeyPath<RecordEntity>, up: Bool) {
+        switch key {
+        case \RecordEntity.$date: records.sort { up ? $0.date < $1.date : $0.date > $1.date }
+        case \RecordEntity.$amount: records.sort { up ? $0.amount < $1.amount : $0.amount > $1.amount }
+        case \RecordEntity.$payee: records.sort { ($0.payee.localizedCompare($1.payee) == .orderedAscending) == up && $0.payee != $1.payee }
+        default: break
+        }
     }
 }
 
