@@ -56,6 +56,22 @@ The lists come from each app's App Store page and iCost's help site.
 | English and Chinese interface | Yes | Not listed |
 | Reminders to record, and before a card is due | Not listed | Not listed |
 
+## Charts iCost doesn't list
+
+Checked against iCost's App Store page and update history on 2026-12-28. Those name a pie chart, bar and line charts of income and expense, category details with the change from the month before, a comparison of years, a calendar and an asset trend. These are under Statistics, More charts:
+
+- **Spending pace:** your running total against the period before and your budget, with a likely total
+- **Money flow:** streams from each kind of income to each category
+- **Spending map:** categories as tiles sized by spending, which open into subcategories
+- **Daily heatmap:** a year of spending, one square for each day
+- **When you spend:** average for each weekday, and a grid of weekdays and hours
+- **Categories over time:** your biggest categories month by month, together or alone
+- **What changed:** the categories that rose or fell most, over the same number of days
+- **Share of income kept:** month by month
+- **Purchase sizes:** how many purchases fall in each price range
+
+All of them answer to touch, and most lead to the records behind a part.
+
 ## Limits
 
 These come from installing the app outside the App Store, without a paid Apple developer account.
