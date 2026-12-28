@@ -59,7 +59,7 @@ def catalog(path, entries):
 
 
 def missing(folder, table):
-    known = set(table) | set(PHRASES)
+    known = set(table) | set(PHRASES) | {"iRich", "iRichWatch", "iRichWidgets"}
     for path in glob.glob(folder + "/**/*.xliff", recursive=True):
         for unit in ET.parse(path).iter("{urn:oasis:names:tc:xliff:document:1.2}trans-unit"):
             text = unit.find("{urn:oasis:names:tc:xliff:document:1.2}source").text or ""

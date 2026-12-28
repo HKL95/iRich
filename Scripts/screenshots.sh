@@ -1,8 +1,8 @@
 #!/bin/bash
 # Opens each main screen in a simulator with sample data and saves a picture of it.
 set -euo pipefail
-xcodebuild build -project iRich.xcodeproj -scheme iRich -configuration Debug -destination 'generic/platform=iOS Simulator' \
-  -derivedDataPath build-sim ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet
+xcodebuild build-for-testing -project iRich.xcodeproj -scheme iRich -configuration Debug -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath build-sim ARCHS=arm64 CODE_SIGN_IDENTITY=- -quiet
 device=$(xcrun simctl list devices available | grep -m1 -E "iPhone [0-9]+ Pro \(" | grep -oE "[0-9A-F-]{36}")
 xcrun simctl boot "$device"
 xcrun simctl bootstatus "$device" -b >/dev/null
@@ -19,3 +19,8 @@ shoot() { # look, language, name ending
 shoot light en light
 shoot dark en dark
 shoot light zh-Hans chinese
+
+# Then use the app like a person would. A failed step fails the build, after its pictures are saved.
+xcrun simctl ui "$device" appearance light
+TEST_RUNNER_SHOTS="$PWD/shots" xcodebuild test-without-building -project iRich.xcodeproj -scheme iRich \
+  -destination "id=$device" -derivedDataPath build-sim 2>&1 | grep -E "error:|Test Case .*(passed|failed)|\*\*"

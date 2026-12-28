@@ -387,7 +387,7 @@ struct SavingsView: View {
                         VStack(alignment: .leading, spacing: 5) {
                             HStack { Text(goal.name); Spacer(); Text(goal.fraction.formatted(.percent.precision(.fractionLength(0)))).foregroundStyle(.secondary) }
                             ProgressView(value: goal.fraction).tint(.named(goal.color))
-                            HStack(spacing: 4) { MoneyText(goal.saved, goal.currency); Text("of"); MoneyText(goal.target, goal.currency) }
+                            HStack(spacing: 4) { MoneyText(goal.saved, goal.currency); Text(verbatim: "/"); MoneyText(goal.target, goal.currency) }
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }

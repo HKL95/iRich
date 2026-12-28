@@ -70,11 +70,10 @@ struct HomeView: View {
             TemplateMenu()
             Button("Smart entry", systemImage: "wand.and.stars", action: smart)
                 .labelStyle(.iconOnly).font(.title3)
-                .frame(width: 48, height: 48).background(.regularMaterial, in: Circle())
+                .frame(width: 48, height: 48).glassEffect(.regular.interactive(), in: .circle)
             Button("Add record", systemImage: "plus") { add(.expense) }
                 .labelStyle(.iconOnly).font(.title2.bold()).foregroundStyle(.white)
-                .frame(width: 60, height: 60).background(Color.income, in: Circle())
-                .shadow(color: .black.opacity(0.2), radius: 6, y: 3)
+                .frame(width: 60, height: 60).glassEffect(.regular.tint(.income).interactive(), in: .circle)
         }
         .padding(.horizontal).padding(.bottom, 10)
     }
@@ -94,7 +93,7 @@ struct TemplateMenu: View {
                     } label: { Text("\(template.name)  \(template.transaction.net.money(template.transaction.currency))") }
                 }
             } label: {
-                Image(systemName: "bolt.fill").font(.title3).frame(width: 48, height: 48).background(.regularMaterial, in: Circle())
+                Image(systemName: "bolt.fill").font(.title3).frame(width: 48, height: 48).glassEffect(.regular.interactive(), in: .circle)
             }
             .accessibilityLabel("Templates")
         }

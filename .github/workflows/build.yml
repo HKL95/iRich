@@ -14,7 +14,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Runs on Linux first, because Mac minutes cost ten times as much.
   test:
     runs-on: ubuntu-latest
     container: swift:6.2
@@ -25,11 +24,8 @@ jobs:
         working-directory: Core
 
   ipa:
-    needs: test
     runs-on: macos-26
     timeout-minutes: 40
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v5
       - name: Make the Xcode project
@@ -57,15 +53,39 @@ jobs:
           # Free Apple IDs and some installers refuse watch apps, so the main IPA leaves it out.
           rm -rf Payload/iRich.app/Watch
           pack iRich.ipa
-      - name: Take screenshots
+      - uses: actions/upload-artifact@v4
+        with: { name: ipa, path: "*.ipa" }
+
+  screens:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: Make the Xcode project
+        run: brew install xcodegen && xcodegen
+      - name: Take screenshots and use the app
         run: bash Scripts/screenshots.sh
+      - name: Collect the screenshots
+        if: always()
+        run: zip -qj screenshots.zip shots/*.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screens, path: screenshots.zip }
       - name: List text without a Chinese translation
         continue-on-error: true
         run: |
           xcodebuild -exportLocalizations -project iRich.xcodeproj -localizationPath loc -exportLanguage zh-Hans CODE_SIGNING_ALLOWED=NO > loc.log 2>&1 || tail -20 loc.log
           python3 Scripts/strings.py loc
+
+  publish:
+    needs: [test, ipa, screens]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { merge-multiple: true }
       - name: Publish
         run: |
-          zip -qj screenshots.zip shots/*.png
-          gh release create "build-${{ github.run_number }}" iRich.ipa iRich-with-watch.ipa screenshots.zip --target "$GITHUB_SHA" --prerelease \
-            --title "Build ${{ github.run_number }}" --notes "Unsigned IPA. Install it with a tool that signs with your Apple ID, such as Sideloadly or AltStore."
+          gh release create "build-${{ github.run_number }}" iRich.ipa iRich-with-watch.ipa screenshots.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Build ${{ github.run_number }}" --notes "Needs iOS 26 or later. Unsigned IPA. Install it with a tool that signs with your Apple ID, such as Sideloadly or AltStore."

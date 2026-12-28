@@ -147,8 +147,8 @@ struct Change: View {
         if before > 0 {
             let change = ((now - before) / before).double
             let size = abs(change).formatted(.percent.precision(.fractionLength(0)))
-            Label(change >= 0 ? "\(size) more than the period before" : "\(size) less than the period before",
-                  systemImage: change >= 0 ? "arrow.up.right" : "arrow.down.right")
+            Label(abs(change) < 0.005 ? "About the same as the period before" : change >= 0 ? "\(size) more than the period before" : "\(size) less than the period before",
+                  systemImage: abs(change) < 0.005 ? "equal" : change >= 0 ? "arrow.up.right" : "arrow.down.right")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -181,19 +181,19 @@ struct TrendChart: View {
             Chart {
                 ForEach(points) { point in
                     BarMark(x: .value("Date", point.date, unit: component), y: .value("Amount", point.income.double))
-                        .foregroundStyle(by: .value("Type", "Income"))
-                        .position(by: .value("Type", "Income"))
+                        .foregroundStyle(by: .value("Type", tr("Income")))
+                        .position(by: .value("Type", tr("Income")))
                         .cornerRadius(3)
                     BarMark(x: .value("Date", point.date, unit: component), y: .value("Amount", point.expense.double))
-                        .foregroundStyle(by: .value("Type", "Expense"))
-                        .position(by: .value("Type", "Expense"))
+                        .foregroundStyle(by: .value("Type", tr("Expense")))
+                        .position(by: .value("Type", tr("Expense")))
                         .cornerRadius(3)
                 }
                 if let chosen {
                     RuleMark(x: .value("Date", chosen.date, unit: component)).foregroundStyle(Color.secondary.opacity(0.4)).lineStyle(StrokeStyle(lineWidth: 1))
                 }
             }
-            .chartForegroundStyleScale(["Income": Color.income, "Expense": Color.expense])
+            .chartForegroundStyleScale([tr("Income"): Color.income, tr("Expense"): Color.expense])
             .chartXSelection(value: $picked)
             .chartYAxis { AxisMarks(format: FloatingPointFormatStyle<Double>.number.notation(.compactName)) }
             .frame(height: 200)

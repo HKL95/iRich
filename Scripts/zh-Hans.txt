@@ -565,3 +565,4 @@ Your last change could not be saved: %@=上次更改未能保存：%@
 Your review fills in as you add records.=添加记录后，总结会逐渐丰富。
 · Interest=· 利息
 · Left=· 剩余
+About the same as the period before=与上期持平

@@ -47,15 +47,21 @@ The lists come from each app's App Store page and iCost's help site.
 | CSV import, including WeChat Pay and Alipay bills | Yes | Not listed |
 | Excel and CSV export | Yes | Yes |
 | Backup and restore, with a daily backup to a folder in iCloud Drive | Yes | Yes |
+| Apple Pay payments recorded by a Shortcuts automation | Yes | Not listed |
+| Syncing between devices through a shared iCloud Drive folder | Yes | Yes |
+| Sharing with family through the same folder | Yes | Not listed |
+| View and edit on a computer over Wi-Fi | Not listed | Yes |
+| Apple Watch app | Yes | Not listed |
+| Share a record as a picture | Yes | Not listed |
+| English and Chinese interface | Yes | Not listed |
 | Reminders to record, and before a card is due | Not listed | Not listed |
 
-## Not in iRich yet
+## Limits
 
-| Feature | Found in | Why |
-|---|---|---|
-| Live sync between devices | Both | iCloud sync needs a paid Apple developer account |
-| View and edit on a computer over Wi-Fi | Money Manager | Not built yet |
-| Apple Watch app | iCost | Not built yet |
-| Family accounts | iCost | Needs live sync |
-| Sharing a record as a picture | iCost | Not built yet |
-| Chinese interface | iCost | The app is in English. Smart entry does read Chinese |
+These come from installing the app outside the App Store, without a paid Apple developer account.
+
+- **Syncing** sends changes a few seconds after you make them and checks for others every 30 seconds while the app is open. iCloud Drive decides how fast the files travel. Nothing syncs while the app is closed. Apple's own live sync needs a paid account.
+- **Family sharing** covers everything in the shared folder. You can't share one ledger and keep another private.
+- **The Apple Watch app** comes in its own IPA, `iRich-with-watch.ipa`. A free Apple ID or some installers may refuse it.
+- **Computer editing** uses an unencrypted connection, protected by a code. Use it on Wi-Fi you trust, with the iPhone screen left open.
+- **Recording Apple Pay payments** needs a one-time automation in the Shortcuts app. Apple gives apps no other way to see payments.

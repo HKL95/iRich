@@ -79,18 +79,20 @@ struct EntryView: View {
 
     private var controls: some View {
         VStack(spacing: 10) {
-            TextField("Note", text: $t.note)
-                .focused($noteFocused)
-                .submitLabel(.done)
-                .padding(.horizontal, 12).padding(.vertical, 9)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
             HStack(spacing: 8) {
-                if t.kind != .transfer { accountMenu }
-                DatePicker("Date", selection: $t.date).labelsHidden()
-                Spacer(minLength: 0)
+                TextField("Note", text: $t.note)
+                    .focused($noteFocused)
+                    .submitLabel(.done)
+                    .padding(.horizontal, 12).padding(.vertical, 9)
+                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
                 Button { details = true } label: { Label("Details", systemImage: "slider.horizontal.3") }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.bordered)
+            }
+            HStack(spacing: 8) {
+                if t.kind != .transfer { accountMenu }
+                Spacer(minLength: 0)
+                DatePicker("Date", selection: $t.date).labelsHidden().fixedSize()
             }
         }
         .padding(.horizontal)
