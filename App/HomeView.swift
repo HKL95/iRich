@@ -5,8 +5,10 @@ struct HomeView: View {
     @Environment(Store.self) private var store
     var add: (TransactionKind) -> Void
     var smart: () -> Void
+    var zoom: Namespace.ID
     @State private var offset = 0
-    @State private var calendarMode = false
+    @State private var openedAccount: UUID?
+    @State private var customizing = false
     @State private var chosenDay: Date?
     @State private var searching = false
 
@@ -18,14 +20,14 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack {
-            let month = self.month
+            let month = self.month, layout = Layout.shared, calendarMode = layout.shows(.calendar)
             let list = store.db.transactions
                 .filter { $0.ledgerID == ledgerID && $0.date >= month.start && $0.date < month.end }
                 .sorted { $0.date > $1.date }
             RecordList(transactions: shown(list)) {
                 Section {
-                    MonthHeader(month: month, offset: $offset)
-                    if calendarMode { MonthCalendar(month: month, chosen: $chosenDay) }
+                    MonthBar(month: month, offset: $offset)
+                    ForEach(layout.visibleCards) { card($0, month) }
                 }
                 if list.isEmpty {
                     Section {
@@ -40,7 +42,7 @@ struct HomeView: View {
                 ToolbarItem(placement: .topBarLeading) { ledgerMenu }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button(calendarMode ? "Hide calendar" : "Show calendar", systemImage: "calendar") {
-                        withAnimation { calendarMode.toggle() }
+                        layout.animate { layout.show(.calendar, !calendarMode) }
                         chosenDay = nil
                     }
                     Button("Search", systemImage: "magnifyingglass") { searching = true }
@@ -48,12 +50,30 @@ struct HomeView: View {
             }
             .safeAreaInset(edge: .bottom) { addBar }
             .navigationDestination(isPresented: $searching) { SearchView() }
+            .navigationDestination(item: $openedAccount) { AccountDetail(id: $0) }
+            .sheet(isPresented: $customizing) {
+                NavigationStack {
+                    LayoutView().navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { customizing = false } } }
+                }
+            }
         }
     }
 
     private func shown(_ list: [Transaction]) -> [Transaction] {
-        guard calendarMode, let chosenDay else { return list }
+        guard Layout.shared.shows(.calendar), let chosenDay else { return list }
         return list.filter { Calendar.current.isDate($0.date, inSameDayAs: chosenDay) }
+    }
+
+    @ViewBuilder private func card(_ card: HomeCard, _ month: DateInterval) -> some View {
+        switch card {
+        case .summary: MonthSummary(month: month)
+        case .budget: BudgetCard(month: month)
+        case .calendar: MonthCalendar(month: month, chosen: $chosenDay)
+        case .quickAdd: QuickAddCard()
+        case .accounts: AccountsCard { openedAccount = $0 }
+        case .categories: TopCategoriesCard(month: month)
+        }
     }
 
     private var ledgerMenu: some View {
@@ -61,6 +81,8 @@ struct HomeView: View {
             Picker("Ledger", selection: Binding(get: { ledgerID }, set: { id in store.change { $0.settings.defaultLedgerID = id } })) {
                 ForEach(store.db.ledgers.filter { !$0.archived }) { Label($0.name, systemImage: $0.icon).tag($0.id) }
             }
+            Divider()
+            Button("Customise this page", systemImage: "rectangle.3.group") { customizing = true }
         } label: { Label("Switch ledger", systemImage: store.db.ledger(ledgerID)?.icon ?? "book.closed") }
     }
 
@@ -73,9 +95,20 @@ struct HomeView: View {
                 .frame(width: 48, height: 48).glassEffect(.regular.interactive(), in: .circle)
             Button("Add record", systemImage: "plus") { add(.expense) }
                 .labelStyle(.iconOnly).font(.title2.bold()).foregroundStyle(.white)
-                .frame(width: 60, height: 60).glassEffect(.regular.tint(.income).interactive(), in: .circle)
+                .frame(width: 60, height: 60).glassEffect(.regular.tint(Layout.shared.accentColor).interactive(), in: .circle)
+                .matchedTransitionSource(id: "add", in: zoom)
         }
         .padding(.horizontal).padding(.bottom, 10)
+    }
+}
+
+extension Store {
+    /// Records a template as something that happened now.
+    func use(_ template: Template) {
+        var t = template.transaction
+        t.id = UUID()
+        t.date = Date()
+        change { $0.save(t) }
     }
 }
 
@@ -85,12 +118,7 @@ struct TemplateMenu: View {
         if !store.db.templates.isEmpty {
             Menu {
                 ForEach(store.db.templates.sorted { $0.order < $1.order }) { template in
-                    Button {
-                        var t = template.transaction
-                        t.id = UUID()
-                        t.date = Date()
-                        store.change { $0.save(t) }
-                    } label: { Text("\(template.name)  \(template.transaction.net.money(template.transaction.currency))") }
+                    Button { store.use(template) } label: { Text("\(template.name)  \(template.transaction.net.money(template.transaction.currency))") }
                 }
             } label: {
                 Image(systemName: "bolt.fill").font(.title3).frame(width: 48, height: 48).glassEffect(.regular.interactive(), in: .circle)
@@ -100,25 +128,45 @@ struct TemplateMenu: View {
     }
 }
 
-struct MonthHeader: View {
+/// Steps through the months, with the arrows or a sideways swipe.
+struct MonthBar: View {
     @Environment(Store.self) private var store
     var month: DateInterval
     @Binding var offset: Int
 
     var body: some View {
+        HStack {
+            Button("Previous month", systemImage: "chevron.left") { go(offset - 1) }
+            Spacer()
+            Button { go(0) } label: {
+                Text(PeriodTitle.text(.month, month, store.db.settings)).font(.headline).contentTransition(.numericText(value: Double(offset)))
+            }
+            .foregroundStyle(.primary)
+            Spacer()
+            Button("Next month", systemImage: "chevron.right") { go(offset + 1) }
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { drag in
+            guard abs(drag.translation.width) > 2 * abs(drag.translation.height) else { return }
+            go(offset + (drag.translation.width < 0 ? 1 : -1))
+        })
+        .sensoryFeedback(.selection, trigger: offset)
+    }
+
+    private func go(_ to: Int) { Layout.shared.animate { offset = to } }
+}
+
+struct MonthSummary: View {
+    @Environment(Store.self) private var store
+    var month: DateInterval
+
+    var body: some View {
         let db = store.db, base = db.settings.baseCurrency
         let totals = db.totals(ledgerID: db.settings.defaultLedgerID, in: month)
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Button("Previous month", systemImage: "chevron.left") { offset -= 1 }
-                Spacer()
-                Button { offset = 0 } label: { Text(PeriodTitle.text(.month, month, db.settings)).font(.headline) }
-                    .foregroundStyle(.primary)
-                Spacer()
-                Button("Next month", systemImage: "chevron.right") { offset += 1 }
-            }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Spent").font(.subheadline).foregroundStyle(.secondary)
                 MoneyText(totals.expense, base).font(.system(.largeTitle, design: .rounded).weight(.semibold))
@@ -126,9 +174,6 @@ struct MonthHeader: View {
             HStack(spacing: 28) {
                 figure("Income", totals.income, base)
                 figure("Left over", totals.balance, base)
-            }
-            if let budget = db.budgets.first(where: { $0.ledgerID == db.settings.defaultLedgerID && $0.categoryID == nil && $0.period == .month }) {
-                BudgetBar(status: db.budgetStatus(budget, on: month.start), currency: base)
             }
         }
         .padding(.vertical, 6)
@@ -193,7 +238,7 @@ struct MonthCalendar: View {
             ForEach(0..<lead, id: \.self) { i in Color.clear.frame(height: 1).id("lead\(i)") }
             ForEach(points) { point in
                 let isChosen = chosen.map { c.isDate($0, inSameDayAs: point.date) } ?? false
-                Button { chosen = isChosen ? nil : point.date } label: {
+                Button { Layout.shared.animate { chosen = isChosen ? nil : point.date } } label: {
                     VStack(spacing: 1) {
                         Text("\(c.component(.day, from: point.date))").font(.callout).fontWeight(c.isDateInToday(point.date) ? .bold : .regular)
                         Text(short(point.expense)).foregroundStyle(Color.primary)
@@ -201,7 +246,7 @@ struct MonthCalendar: View {
                     }
                     .font(.system(size: 9)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(isChosen ? Color.income.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 8))
+                    .background(isChosen ? Layout.shared.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(point.date.formatted(date: .abbreviated, time: .omitted)), spent \(short(point.expense)), income \(short(point.income))")
@@ -232,31 +277,17 @@ struct RecordList<Header: View>: View {
         self.header = header()
     }
 
-    private struct DayGroup: Identifiable {
-        var id: Date
-        var items: [Transaction]
-        var totals: Totals
-    }
-
-    private var days: [DayGroup] {
-        guard !transactions.isEmpty else { return [] }
-        let calendar = Calendar.current, ids = Set(transactions.map(\.id))
-        // Worked out once for the whole list, since each pass reads every record.
-        let entries = Dictionary(grouping: store.db.entries(ledgerID: nil).filter { ids.contains($0.transactionID) }) { calendar.startOfDay(for: $0.date) }
-        return Dictionary(grouping: transactions) { calendar.startOfDay(for: $0.date) }
-            .map { day, items in DayGroup(id: day, items: items, totals: store.db.totals(entries[day] ?? [])) }
-            .sorted { $0.id > $1.id }
-    }
-
     var body: some View {
         List(selection: $selection) {
             header
-            ForEach(days) { group in
+            ForEach(store.db.dayGroups(transactions)) { group in
                 Section {
                     ForEach(group.items) { row($0) }
                 } header: { DayHeader(day: group.id, totals: group.totals) }
             }
         }
+        .listLook()
+        .animation(Layout.shared.motion, value: transactions.count)
         .environment(\.editMode, $mode)
         .toolbar {
             if mode == .active {

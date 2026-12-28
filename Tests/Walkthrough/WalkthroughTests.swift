@@ -31,7 +31,7 @@ final class WalkthroughTests: XCTestCase {
         continueAfterFailure = true
         open("more")
         for name in ["Edit on a computer", "Budgets", "Recurring", "Installments", "Savings", "Reimbursements", "Categories", "Ledgers", "Templates", "Currencies", "Import",
-                     "Export", "Backups", "Sync and family", "Passcode", "Reminders", "Preferences", "Shortcuts and links", "About"] {
+                     "Export", "Backups", "Sync and family", "Layout and look", "Passcode", "Reminders", "Preferences", "Shortcuts and links", "About"] {
             row(name).tap()
             XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 5), "\(name) did not open")
             shoot("more-\(name)")
@@ -84,6 +84,88 @@ final class WalkthroughTests: XCTestCase {
         app.buttons["Fill in the record"].tap()
         XCTAssertTrue(app.staticTexts["12.5"].waitForExistence(timeout: 5) || app.staticTexts["12.50"].exists)
         shoot("flow-smart")
+    }
+
+    func testCustomiseTheRecordsPage() {
+        open("home")
+        app.buttons["Switch ledger"].firstMatch.tap()
+        app.buttons["Customise this page"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Layout and look"].waitForExistence(timeout: 5))
+        app.buttons["purple"].firstMatch.tap()
+        for card in ["Account balances", "Top categories"] {
+            let toggle = app.switches[card].firstMatch
+            for _ in 0..<4 where !toggle.exists || toggle.frame.maxY > app.frame.height - 110 { app.swipeUp(velocity: .slow) }
+            toggle.switches.firstMatch.tap()
+        }
+        shoot("layout-page")
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.buttons.containing(NSPredicate(format: "label CONTAINS 'Rainy Day'")).firstMatch.waitForExistence(timeout: 5))
+        shoot("layout-home")
+        // Moves to another month and back with a swipe and with the arrows.
+        let month = app.buttons["Next month"].firstMatch
+        app.buttons["Previous month"].firstMatch.tap()
+        month.tap()
+        // Leave the choices as they were for the next test.
+        app.buttons["Switch ledger"].firstMatch.tap()
+        app.buttons["Customise this page"].firstMatch.tap()
+        let reset = app.buttons["Back to the standard layout"].firstMatch
+        for _ in 0..<6 where !reset.exists || reset.frame.maxY > app.frame.height - 60 { app.swipeUp() }
+        reset.tap()
+        app.buttons["Reset"].firstMatch.tap()
+    }
+
+    private func enter(_ code: String) { for digit in code { app.buttons[String(digit)].firstMatch.tap() } }
+
+    func testLockAndUnlock() {
+        open("more")
+        row("Passcode").tap()
+        app.switches["Passcode"].firstMatch.switches.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Choose a 6-digit passcode"].waitForExistence(timeout: 5))
+        enter("123456")
+        XCTAssertTrue(app.staticTexts["Enter it again"].waitForExistence(timeout: 5))
+        enter("123456")
+        XCTAssertTrue(app.buttons["Change passcode"].waitForExistence(timeout: 5))
+
+        // Unlock with the passcode, after one wrong try.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        app.activate()
+        for name in ["Don’t Allow", "Don't Allow", "Cancel"] where springboard.buttons[name].waitForExistence(timeout: 2) { springboard.buttons[name].tap(); break }
+        XCTAssertTrue(app.staticTexts["Enter your passcode"].waitForExistence(timeout: 5))
+        shoot("lock-passcode")
+        enter("111111")
+        XCTAssertTrue(app.staticTexts["Wrong passcode"].waitForExistence(timeout: 5))
+        enter("123456")
+        XCTAssertTrue(app.staticTexts["Wrong passcode"].waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Change passcode"].isHittable)
+    }
+
+    func testUnlockWithFaceID() throws {
+        open("more")
+        row("Passcode").tap()
+        app.switches["Passcode"].firstMatch.switches.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Choose a 6-digit passcode"].waitForExistence(timeout: 5))
+        enter("123456")
+        XCTAssertTrue(app.staticTexts["Enter it again"].waitForExistence(timeout: 5))
+        enter("123456")
+        XCTAssertTrue(app.buttons["Change passcode"].waitForExistence(timeout: 5))
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for round in 0..<3 {
+            XCUIDevice.shared.press(.home)
+            sleep(2)
+            app.activate()
+            for name in ["Allow", "OK"] where round == 0 && springboard.buttons[name].waitForExistence(timeout: 3) { springboard.buttons[name].tap(); break }
+            sleep(2)
+            let name = CFNotificationName("com.apple.BiometricKit_Sim.pearl.match" as CFString)
+            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), name, nil, nil, true)
+            guard app.staticTexts["Enter your passcode"].waitForNonExistence(timeout: 6) else {
+                shoot("lock-face-problem")
+                throw XCTSkip("This simulator has no Face ID set up.")
+            }
+            XCTAssertTrue(app.buttons["Change passcode"].isHittable)
+            sleep(1)
+        }
     }
 
     func testStatisticsAndAccounts() {

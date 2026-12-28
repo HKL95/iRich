@@ -30,6 +30,7 @@ struct MoreView: View {
                 }
                 Section("App") {
                     Toggle(isOn: $hidden) { Label("Hide amounts", systemImage: "eye.slash") }
+                    link("Layout and look", "paintbrush") { LayoutView() }
                     link("Passcode", "lock") { SecurityView() }
                     link("Reminders", "bell") { RemindersView() }
                     link("Preferences", "slider.horizontal.3") { PreferencesView() }
@@ -37,6 +38,7 @@ struct MoreView: View {
                     link("About", "info.circle") { AboutView() }
                 }
             }
+            .listLook()
             .navigationTitle("More")
             .navigationBarTitleDisplayMode(.inline)
         }

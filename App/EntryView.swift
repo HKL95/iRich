@@ -68,6 +68,8 @@ struct EntryView: View {
                 Text(calculator.text.isEmpty ? "0" : calculator.text)
                     .font(.system(size: 44, weight: .semibold, design: .rounded))
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.4)
+                    .contentTransition(.numericText())
+                    .animation(Layout.shared.motion, value: calculator.text)
             }
             if calculator.hasOperator, let value = calculator.value {
                 Text("= \(value.money(t.currency))").font(.callout).foregroundStyle(.secondary)
@@ -142,7 +144,7 @@ struct CategoryGrid: View {
         ScrollView {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 5), spacing: 12) {
                 ForEach(store.db.topCategories(kind)) { c in
-                    Button { selection = c.id } label: {
+                    Button { Layout.shared.animate { selection = c.id } } label: {
                         VStack(spacing: 5) {
                             Image(systemName: c.icon)
                                 .frame(width: 46, height: 46)
@@ -151,7 +153,7 @@ struct CategoryGrid: View {
                             Text(c.name).font(.caption2).lineLimit(1).minimumScaleFactor(0.8)
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .accessibilityAddTraits(openParent == c.id ? .isSelected : [])
                 }
             }
@@ -235,7 +237,7 @@ struct Keypad: View {
             .frame(maxWidth: .infinity, minHeight: 46)
             .background(Color("+−×÷⌫".contains(k) ? UIColor.tertiarySystemFill : UIColor.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityLabel(k == "⌫" ? "Delete" : k == "×" ? "Times" : k == "÷" ? "Divided by" : k == "−" ? "Minus" : String(k))
     }
 }

@@ -63,26 +63,55 @@ public extension Database {
         return result
     }
 
+    /// How one transaction moves the accounts in `currencies`. Built once and reused, because callers go over every transaction.
+    private func eachMove(of t: Transaction, _ currencies: [UUID: String], _ body: (UUID, Decimal) -> Void) {
+        if let from = t.accountID, let currency = currencies[from] {
+            let sign: Decimal = t.kind == .income ? 1 : -1
+            let raw = t.kind == .transfer ? t.amount + t.fee - t.discount : t.net
+            body(from, sign * (t.accountAmount ?? convert(raw, from: t.currency, to: currency)))
+        }
+        if t.kind == .transfer, let to = t.toAccountID, let currency = currencies[to] {
+            body(to, t.toAmount ?? convert(t.amount, from: t.currency, to: currency))
+        }
+    }
+
     /// Balance of every account, counting transactions up to and including `date`.
     func balances(asOf date: Date = .distantFuture) -> [UUID: Decimal] {
         var result = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0.openingBalance) })
-        // Look accounts up once: this runs over every transaction.
         let currencies = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0.currency) })
         for t in transactions where t.date <= date {
-            if let from = t.accountID, let currency = currencies[from] {
-                let sign: Decimal = t.kind == .income ? 1 : -1
-                let raw = t.kind == .transfer ? t.amount + t.fee - t.discount : t.net
-                result[from]! += sign * (t.accountAmount ?? convert(raw, from: t.currency, to: currency))
-            }
-            if t.kind == .transfer, let to = t.toAccountID, let currency = currencies[to] {
-                result[to]! += t.toAmount ?? convert(t.amount, from: t.currency, to: currency)
-            }
+            eachMove(of: t, currencies) { result[$0]! += $1 }
         }
         return result
     }
 
     func balance(_ accountID: UUID, asOf date: Date = .distantFuture) -> Decimal {
-        balances(asOf: date)[accountID] ?? 0
+        guard let account = account(accountID) else { return 0 }
+        let currencies = [accountID: account.currency]
+        var result = account.openingBalance
+        for t in transactions where (t.accountID == accountID || t.toAccountID == accountID) && t.date <= date {
+            eachMove(of: t, currencies) { result += $1 }
+        }
+        return result
+    }
+
+    /// Net worth at each of `dates`, which must be in order, in a single pass over the records.
+    func netWorth(at dates: [Date]) -> [NetWorth] {
+        let counted = accounts.filter { !$0.excludeFromNetWorth && !$0.archived }
+        let currencies = Dictionary(uniqueKeysWithValues: counted.map { ($0.id, $0.currency) })
+        var changes = [[UUID: Decimal]](repeating: [:], count: dates.count)
+        for t in transactions {
+            guard let i = dates.firstIndex(where: { t.date <= $0 }) else { continue }
+            eachMove(of: t, currencies) { changes[i][$0, default: 0] += $1 }
+        }
+        var balances = Dictionary(uniqueKeysWithValues: counted.map { ($0.id, $0.openingBalance) })
+        return changes.map { change in
+            balances.merge(change) { $0 + $1 }
+            return counted.reduce(into: NetWorth()) { sum, account in
+                let value = toBase(balances[account.id] ?? 0, account.currency)
+                if value >= 0 { sum.assets += value } else { sum.debts -= value }
+            }
+        }
     }
 
     struct NetWorth: Hashable, Sendable {
@@ -92,13 +121,7 @@ public extension Database {
     }
 
     func netWorth(asOf date: Date = .distantFuture) -> NetWorth {
-        let all = balances(asOf: date)
-        var result = NetWorth()
-        for account in accounts where !account.excludeFromNetWorth && !account.archived {
-            let value = toBase(all[account.id] ?? 0, account.currency)
-            if value >= 0 { result.assets += value } else { result.debts -= value }
-        }
-        return result
+        netWorth(at: [date])[0]
     }
 
     /// Statement figures for a card that has a statement day and a due day.
@@ -117,15 +140,22 @@ public extension Database {
         if due <= statement {
             due = p.day(dueDay, inMonthOf: p.add(.month, 1, to: p.calendar.dateInterval(of: .month, for: statement)!.start))
         }
-        let owedAtClose = -balance(accountID, asOf: close.addingTimeInterval(-0.001))
-        var paidSince: Decimal = 0
-        for t in transactions where t.date >= close && t.date <= now {
-            for move in movements(of: t) where move.account == accountID && move.amount > 0 { paidSince += move.amount }
+        // Everything is added up in one pass, since account lists ask for this on every row.
+        var atClose = account.openingBalance, atNow = account.openingBalance, paidSince: Decimal = 0
+        let currencies = [accountID: account.currency]
+        for t in transactions where (t.accountID == accountID || t.toAccountID == accountID) && t.date <= max(now, close) {
+            eachMove(of: t, currencies) { _, amount in
+                if t.date < close { atClose += amount }
+                if t.date <= now {
+                    atNow += amount
+                    if t.date >= close, amount > 0 { paidSince += amount }
+                }
+            }
         }
-        let owedNow = max(0, -balance(accountID, asOf: now))
+        let owedNow = max(0, -atNow)
         return CreditStatus(
             outstanding: owedNow,
-            statementDue: max(0, owedAtClose - paidSince),
+            statementDue: max(0, -atClose - paidSince),
             lastStatement: statement, dueDate: due,
             available: account.creditLimit.map { $0 - owedNow }
         )
