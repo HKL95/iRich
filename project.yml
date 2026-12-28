@@ -98,14 +98,26 @@ targets:
   iRichTests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [Tests]
+    sources: [Tests/Walkthrough]
     dependencies:
       - target: iRich
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.irich.app.tests
+  iRichShortcutsTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests/Shortcuts]
+    dependencies:
+      - target: iRich
+      - package: IRichCore
+        link: false
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.irich.app.shortcutstests
 schemes:
   iRich:
-    build: { targets: { iRich: all, iRichTests: [test] } }
-    test: { targets: [iRichTests] }
+    build: { targets: { iRich: all, iRichTests: [test], iRichShortcutsTests: [test] } }
+    test: { targets: [iRichShortcutsTests, iRichTests] }

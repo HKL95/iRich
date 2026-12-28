@@ -79,6 +79,8 @@ jobs:
 
   publish:
     needs: [test, ipa, screens]
+    # The IPA is still published when the walkthrough fails, so its pictures can be looked at.
+    if: ${{ !cancelled() && needs.test.result == 'success' && needs.ipa.result == 'success' }}
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -88,4 +90,4 @@ jobs:
       - name: Publish
         run: |
           gh release create "build-${{ github.run_number }}" iRich.ipa iRich-with-watch.ipa screenshots.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "Build ${{ github.run_number }}" --notes "Needs iOS 26 or later. Unsigned IPA. Install it with a tool that signs with your Apple ID, such as Sideloadly or AltStore."
+            --title "Build ${{ github.run_number }}${{ needs.screens.result != 'success' && ' (app test failed)' || '' }}" --notes "Needs iOS 26 or later. Unsigned IPA. Install it with a tool that signs with your Apple ID, such as Sideloadly or AltStore."

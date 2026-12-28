@@ -86,19 +86,4 @@ final class WalkthroughTests: XCTestCase {
         sleep(1)
         shoot("accounts-card")
     }
-
-    func testShortcutsAppListsIRich() {
-        open("home")
-        let shortcuts = XCUIApplication(bundleIdentifier: "com.apple.shortcuts")
-        shortcuts.launch()
-        sleep(4)
-        for name in ["Continue", "Get Started"] where shortcuts.buttons[name].exists { shortcuts.buttons[name].tap(); sleep(2) }
-        shoot("shortcuts-app")
-        let tile = shortcuts.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'iRich'")).firstMatch
-        if !tile.waitForExistence(timeout: 5) { shortcuts.swipeUp() }
-        XCTAssertTrue(tile.waitForExistence(timeout: 10), "iRich is not in the Shortcuts app")
-        tile.tap()
-        sleep(3)
-        shoot("shortcuts-irich")
-    }
 }
