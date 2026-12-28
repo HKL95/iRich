@@ -7,8 +7,52 @@ public enum ClaimShortfall: Sendable {
     case recordExpense
 }
 
+public enum EntryProblem: String, Error, CaseIterable, Sendable {
+    case amount = "Enter an amount above zero."
+    case discount = "The discount is larger than the amount."
+    case accounts = "Choose both accounts for the transfer."
+    case sameAccount = "Choose two different accounts."
+    case refundTooLarge = "The refund is larger than the expense."
+    case hasRefunds = "This expense already has refunds. Remove them before making it smaller or changing its type."
+    case settled = "This record is part of a reimbursement. Delete the reimbursement first to change it."
+    case ledger = "That ledger no longer exists."
+}
+
 public extension Database {
     // MARK: Transactions
+
+    /// Checks and tidies a record before it is saved, whichever way it was entered.
+    func checked(_ draft: Transaction) throws -> Transaction {
+        var t = draft
+        let old = transaction(t.id)
+        guard t.amount > 0 else { throw EntryProblem.amount }
+        guard t.discount >= 0, t.fee >= 0, t.discount <= t.amount else { throw EntryProblem.discount }
+        guard ledger(t.ledgerID) != nil else { throw EntryProblem.ledger }
+        if let old, old.claim == .settled || old.claimOf != nil { throw EntryProblem.settled }
+        if t.kind == .transfer {
+            guard let from = account(t.accountID), let to = account(t.toAccountID) else { throw EntryProblem.accounts }
+            guard from.id != to.id else { throw EntryProblem.sameAccount }
+            t.categoryID = nil
+            if from.currency == to.currency { t.toAmount = nil }
+        } else {
+            t.toAccountID = nil
+            t.toAmount = nil
+            t.fee = 0
+        }
+        if t.kind != .expense { t.claim = .none }
+        if let id = t.refundOf, let expense = transaction(id) {
+            t.kind = .income
+            guard t.amount <= expense.net - refunded(id) + (old?.amount ?? 0) else { throw EntryProblem.refundTooLarge }
+        }
+        let refunds = refunded(t.id)
+        guard refunds == 0 || (t.kind == .expense && t.net >= refunds) else { throw EntryProblem.hasRefunds }
+        // A plan can set its own effect on the account. That only holds while the money details are unchanged.
+        if let old, t.amount != old.amount || t.accountID != old.accountID || t.currency != old.currency
+            || t.discount != old.discount || t.fee != old.fee || t.kind != old.kind { t.accountAmount = nil }
+        t.note = t.note.trimmingCharacters(in: .whitespacesAndNewlines)
+        t.payee = t.payee.trimmingCharacters(in: .whitespaces)
+        return t
+    }
 
     mutating func save(_ t: Transaction) {
         if let i = transactions.firstIndex(where: { $0.id == t.id }) { transactions[i] = t } else { transactions.append(t) }

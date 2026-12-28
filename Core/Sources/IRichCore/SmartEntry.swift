@@ -171,7 +171,7 @@ public struct SmartEntry: Sendable {
         // The user's own category names come first, then the word list.
         if let own = open.filter({ $0.name.count > 1 && contains(text, $0.name.lowercased()) }).max(by: { $0.name.count < $1.name.count }) { return own.id }
         for row in words where row.keys.contains(where: { contains(text, $0) }) {
-            if let match = open.first(where: { $0.name == row.category }) { return match.id }
+            if let match = open.first(where: { $0.id == Database.starterID(row.category, kind) || $0.name == row.category }) { return match.id }
         }
         return nil
     }

@@ -358,14 +358,17 @@ public struct Database: Codable, Sendable {
     public var savings: [SavingGoal] = []
 
     public init(baseCurrency: String) {
-        let ledger = Ledger(name: "Personal")
+        var ledger = Ledger(name: "Personal")
+        ledger.id = UUID(seed: "ledger.Personal")
         ledgers = [ledger]
         settings = Settings(baseCurrency: baseCurrency, defaultLedgerID: ledger.id)
     }
 
     /// A new user's starting point: common categories and one cash account.
-    public static func starter(baseCurrency: String) -> Database {
+    public static func starter(baseCurrency: String, chinese: Bool = false) -> Database {
         var db = Database(baseCurrency: baseCurrency)
+        func name(_ english: String) -> String { chinese ? chineseNames[english] ?? english : english }
+        db.ledgers[0].name = name("Personal")
         let expense: [(String, String, String, [String])] = [
             ("Food", "fork.knife", "orange", ["Groceries", "Eating out", "Coffee & snacks"]),
             ("Transport", "tram", "blue", ["Public transport", "Taxi", "Fuel & parking"]),
@@ -382,10 +385,14 @@ public struct Database: Codable, Sendable {
             ("Other", "ellipsis.circle", "gray", []),
         ]
         for (index, item) in expense.enumerated() {
-            let parent = Category(kind: .expense, name: item.0, icon: item.1, color: item.2, order: index)
+            var parent = Category(kind: .expense, name: name(item.0), icon: item.1, color: item.2, order: index)
+            // Fixed ids let a second device join a sync without doubling these.
+            parent.id = starterID(item.0, .expense)
             db.categories.append(parent)
-            for (childIndex, name) in item.3.enumerated() {
-                db.categories.append(Category(kind: .expense, name: name, icon: item.1, color: item.2, parentID: parent.id, order: childIndex))
+            for (childIndex, child) in item.3.enumerated() {
+                var category = Category(kind: .expense, name: name(child), icon: item.1, color: item.2, parentID: parent.id, order: childIndex)
+                category.id = starterID(child, .expense)
+                db.categories.append(category)
             }
         }
         let income: [(String, String, String)] = [
@@ -394,13 +401,62 @@ public struct Database: Codable, Sendable {
             ("Gift", "gift", "pink"), ("Other income", "ellipsis.circle", "gray"),
         ]
         for (index, item) in income.enumerated() {
-            db.categories.append(Category(kind: .income, name: item.0, icon: item.1, color: item.2, order: index))
+            var category = Category(kind: .income, name: name(item.0), icon: item.1, color: item.2, order: index)
+            category.id = starterID(item.0, .income)
+            db.categories.append(category)
         }
-        let cash = Account(name: "Cash", type: .cash, currency: baseCurrency, color: "green")
+        var cash = Account(name: name("Cash"), type: .cash, currency: baseCurrency, color: "green")
+        cash.id = UUID(seed: "account.Cash")
         db.accounts = [cash]
         db.settings.defaultAccountID = cash.id
         return db
     }
+
+    /// The id of a category that every new copy of the app starts with, whatever its language.
+    public static func starterID(_ english: String, _ kind: CategoryKind) -> UUID { UUID(seed: "category.\(kind.rawValue).\(english)") }
+
+    private static let chineseNames = [
+        "Food": "餐饮",
+        "Groceries": "买菜",
+        "Eating out": "外出就餐",
+        "Coffee & snacks": "咖啡零食",
+        "Transport": "交通",
+        "Public transport": "公共交通",
+        "Taxi": "打车",
+        "Fuel & parking": "加油停车",
+        "Shopping": "购物",
+        "Clothes": "衣物",
+        "Electronics": "数码",
+        "Household": "日用",
+        "Home": "居住",
+        "Rent & mortgage": "房租房贷",
+        "Utilities": "水电燃气",
+        "Phone & internet": "话费网费",
+        "Health": "健康",
+        "Medical": "医疗",
+        "Fitness": "健身",
+        "Entertainment": "娱乐",
+        "Movies & shows": "影视演出",
+        "Games": "游戏",
+        "Subscriptions": "订阅",
+        "Travel": "旅行",
+        "Flights": "机票",
+        "Hotels": "酒店",
+        "Education": "教育",
+        "Family": "家庭",
+        "Gifts": "人情礼物",
+        "Insurance & tax": "保险税费",
+        "Interest & fees": "利息手续费",
+        "Other": "其他",
+        "Salary": "工资",
+        "Bonus": "奖金",
+        "Investment": "投资",
+        "Side income": "副业",
+        "Gift": "礼金",
+        "Other income": "其他收入",
+        "Cash": "现金",
+        "Personal": "个人",
+    ]
 
     public func encoded() throws -> Data {
         let encoder = JSONEncoder()

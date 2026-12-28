@@ -20,7 +20,7 @@ jobs:
     container: swift:6.2
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: swift test
         working-directory: Core
 
@@ -31,7 +31,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Make the Xcode project
         run: brew install xcodegen && xcodegen
       - name: Build for iPhone
@@ -42,17 +42,25 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} | tee build.log | grep -E "error:|warning: .*App/|BUILD" || { grep -E "error:|BUILD" build.log; exit 1; }
       - name: Package the IPA
         run: |
-          mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/iRich.app Payload/
           # A throwaway signature that carries the app group, so the tool that
           # installs the IPA knows to ask for it when signing with your Apple ID.
-          codesign -f -s - --entitlements Widget/iRichWidgets.entitlements Payload/iRich.app/PlugIns/iRichWidgets.appex
-          codesign -f -s - --entitlements App/iRich.entitlements Payload/iRich.app
-          zip -qry iRich.ipa Payload
+          pack() {
+            [ -d Payload/iRich.app/Watch ] && codesign -f -s - Payload/iRich.app/Watch/iRichWatch.app
+            codesign -f -s - --entitlements Widget/iRichWidgets.entitlements Payload/iRich.app/PlugIns/iRichWidgets.appex
+            codesign -f -s - --entitlements App/iRich.entitlements Payload/iRich.app
+            zip -qry "$1" Payload
+          }
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/iRich.app Payload/
+          test -d Payload/iRich.app/Watch/iRichWatch.app
+          pack iRich-with-watch.ipa
+          # Free Apple IDs and some installers refuse watch apps, so the main IPA leaves it out.
+          rm -rf Payload/iRich.app/Watch
+          pack iRich.ipa
       - name: Take screenshots
         run: bash Scripts/screenshots.sh
       - name: Publish
         run: |
           zip -qj screenshots.zip shots/*.png
-          gh release create "build-${{ github.run_number }}" iRich.ipa screenshots.zip --target "$GITHUB_SHA" --prerelease \
+          gh release create "build-${{ github.run_number }}" iRich.ipa iRich-with-watch.ipa screenshots.zip --target "$GITHUB_SHA" --prerelease \
             --title "Build ${{ github.run_number }}" --notes "Unsigned IPA. Install it with a tool that signs with your Apple ID, such as Sideloadly or AltStore."

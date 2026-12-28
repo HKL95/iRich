@@ -6,7 +6,6 @@ import SwiftUI
 struct EntryView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
-    private let original: Transaction
     private let isNew: Bool
     /// When set, the result goes back to the caller instead of into the records.
     private let onDone: ((Transaction) -> Void)?
@@ -17,7 +16,6 @@ struct EntryView: View {
     @FocusState private var noteFocused: Bool
 
     init(request: EntryRequest, onDone: ((Transaction) -> Void)? = nil) {
-        original = request.transaction
         isNew = request.isNew
         self.onDone = onDone
         _t = State(initialValue: request.transaction)
@@ -58,7 +56,7 @@ struct EntryView: View {
             .sheet(isPresented: $details) { EntryDetails(t: $t) }
             .alert("Can't save yet", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
                 Button("OK") {}
-            } message: { Text(problem ?? "") }
+            } message: { Text(LocalizedStringKey(problem ?? "")) }
         }
         .interactiveDismissDisabled(!calculator.text.isEmpty && isNew)
     }
@@ -120,31 +118,9 @@ struct EntryView: View {
     private func save() {
         guard let value = calculator.value else { return problem = "You can't divide by zero." }
         t.amount = value.rounded(4)
-        guard t.amount > 0 else { return problem = "Enter an amount above zero." }
-        guard t.discount <= t.amount else { return problem = "The discount is larger than the amount." }
-        if t.kind == .transfer {
-            guard let from = t.accountID, let to = t.toAccountID else { return problem = "Choose both accounts for the transfer." }
-            guard from != to else { return problem = "Choose two different accounts." }
-            t.categoryID = nil
-            if store.db.account(from)?.currency == store.db.account(to)?.currency { t.toAmount = nil }
-        } else {
-            t.toAccountID = nil
-            t.toAmount = nil
-            t.fee = 0
-        }
-        if t.kind != .expense { t.claim = .none }
-        if let original = t.refundOf, let expense = store.db.transaction(original) {
-            let others = store.db.refunded(original) - self.original.amount
-            guard t.amount <= expense.net - others else { return problem = "The refund is larger than the expense." }
-        }
-        if !isNew, t.kind != .expense || t.net < store.db.refunded(t.id), store.db.refunded(t.id) > 0 {
-            return problem = "This expense already has refunds. Remove them before making it smaller or changing its type."
-        }
-        // A plan can set its own effect on the account. That only holds while the money details are unchanged.
-        if t.amount != original.amount || t.accountID != original.accountID || t.currency != original.currency
-            || t.discount != original.discount || t.fee != original.fee || t.kind != original.kind { t.accountAmount = nil }
-        t.note = t.note.trimmingCharacters(in: .whitespacesAndNewlines)
-        t.payee = t.payee.trimmingCharacters(in: .whitespaces)
+        do {
+            t = try store.db.checked(t)
+        } catch { return problem = (error as? EntryProblem)?.rawValue ?? error.localizedDescription }
         if let onDone { onDone(t) } else { store.change { $0.save(t) } }
         dismiss()
     }

@@ -1,0 +1,169 @@
+import XCTest
+@testable import IRichCore
+
+/// A pretend phone that saves and syncs the way the app does.
+private struct Phone {
+    var db: Database
+    var log = SyncLog()
+    init(chinese: Bool = false) { db = .starter(baseCurrency: "SGD", chinese: chinese) }
+
+    mutating func change(_ time: Double, _ body: (inout Database) -> Void) {
+        let old = db
+        body(&db)
+        log.record(from: old, to: db, now: Date(timeIntervalSince1970: time))
+    }
+    mutating func pull(_ other: Phone) throws {
+        let file = try JSONDecoder().decode(SyncFile.self, from: JSONEncoder().encode(SyncFile(device: "x", name: "x", log: other.log, database: other.db)))
+        try db.merge(file.database(), file.log, log: &log)
+    }
+}
+
+final class SyncTests: XCTestCase {
+    func spend(_ amount: Decimal, _ db: Database) -> Transaction {
+        var t = Transaction(ledgerID: db.settings.defaultLedgerID, kind: .expense, amount: amount, currency: "SGD", date: Date(timeIntervalSince1970: 1_700_000_000))
+        t.accountID = db.settings.defaultAccountID
+        return t
+    }
+
+    func testTwoPhonesEndUpTheSame() throws {
+        var a = Phone(), b = Phone(chinese: true)
+        a.change(1) { $0.save(spend(5, $0)) }
+        b.change(2) { $0.save(spend(7, $0)) }
+        try a.pull(b); try b.pull(a)
+        XCTAssertEqual(a.db.accounts.count, 1)
+        XCTAssertEqual(a.db.categories.count, Database.starter(baseCurrency: "SGD").categories.count)
+        XCTAssertEqual(Set(a.db.transactions), Set(b.db.transactions))
+        XCTAssertEqual(a.db.netWorth().total, -12)
+        // The newest edit wins, and a deletion isn't undone by an older copy.
+        let id = a.db.transactions[0].id
+        a.change(10) { $0.transactions[0].note = "old" }
+        b.change(11) { db in db.batch([id]) { $0.note = "new" } }
+        try a.pull(b); try b.pull(a)
+        XCTAssertEqual(a.db.transaction(id)?.note, "new")
+        a.change(12) { $0.delete([id]) }
+        try a.pull(b)
+        XCTAssertNil(a.db.transaction(id))
+        try b.pull(a)
+        XCTAssertNil(b.db.transaction(id))
+        XCTAssertEqual(a.db.transactions.count, 1)
+    }
+
+    func testDeletionReachesAThirdPhoneThroughTheSecond() throws {
+        var a = Phone(), b = Phone(), c = Phone()
+        a.change(1) { $0.save(spend(5, $0)) }
+        try b.pull(a); try c.pull(a)
+        a.change(2) { $0.transactions = [] }
+        try b.pull(a); try c.pull(b)
+        XCTAssertTrue(c.db.transactions.isEmpty)
+    }
+
+    func testBothPhonesRecordRentOnce() throws {
+        var a = Phone(), b = Phone()
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        a.change(1) { $0.recurring = [Recurring(name: "Rent", template: spend(900, $0), unit: .month, startDate: start)] }
+        try b.pull(a)
+        let later = start.addingTimeInterval(40 * 86400)
+        a.change(2) { $0.postDue(now: later) }
+        b.change(3) { $0.postDue(now: later) }
+        try a.pull(b); try b.pull(a)
+        XCTAssertEqual(a.db.transactions.count, 2)
+        XCTAssertEqual(b.db.transactions.count, 2)
+        // One phone renames the rule from an older position. Nothing is recorded again.
+        b.change(4) { $0.recurring[0].name = "Flat"; $0.recurring[0].nextIndex = 0 }
+        try a.pull(b)
+        XCTAssertEqual(a.db.recurring[0].name, "Flat")
+        XCTAssertEqual(a.db.postDue(now: later), 0)
+    }
+
+    func testRecordAddedToADeletedLedgerIsKept() throws {
+        var a = Phone(), b = Phone()
+        let trip = Ledger(name: "Trip")
+        a.change(1) { $0.ledgers.append(trip) }
+        try b.pull(a)
+        a.change(2) { $0.deleteLedger(trip.id) }
+        b.change(3) { db in var t = spend(5, db); t.ledgerID = trip.id; db.save(t) }
+        try a.pull(b); try b.pull(a)
+        XCTAssertEqual(a.db.transactions.first?.ledgerID, a.db.ledgers[0].id)
+        XCTAssertEqual(b.db.transactions, a.db.transactions)
+    }
+
+    func testStarterIDsAreUnique() {
+        let ids = Database.starter(baseCurrency: "SGD").categories.map(\.id)
+        XCTAssertEqual(Set(ids).count, ids.count)
+        XCTAssertEqual(UUID(seed: "a"), UUID(seed: "a"))
+    }
+
+    func testChineseStarterStillUnderstandsWords() {
+        let db = Database.starter(baseCurrency: "CNY", chinese: true)
+        XCTAssertEqual(db.categoryPath(SmartEntry.parse("昨天打车35元", in: db)?.categoryID), "交通 › 打车")
+    }
+
+    // MARK: Computer page
+
+    private func request(_ text: String) -> HTTPRequest? {
+        if case .ready(let r) = HTTPRequest.parse(Data(text.utf8)) { return r }
+        return nil
+    }
+    private func body(_ data: Data) -> [String: Any] {
+        let text = String(decoding: data, as: UTF8.self)
+        return (try? JSONSerialization.jsonObject(with: Data(text.components(separatedBy: "\r\n\r\n").dropFirst().joined().utf8))) as? [String: Any] ?? [:]
+    }
+    private func post(_ path: String, _ json: String, token: String = "") -> HTTPRequest {
+        request("POST \(path) HTTP/1.1\r\nHost: x\r\nX-iRich-Token: \(token)\r\nContent-Length: \(json.utf8.count)\r\n\r\n\(json)")!
+    }
+
+    func testRequestParsing() {
+        if case .incomplete = HTTPRequest.parse(Data("GET / HT".utf8)) {} else { XCTFail() }
+        if case .incomplete = HTTPRequest.parse(Data("POST / HTTP/1.1\r\nContent-Length: 5\r\n\r\nab".utf8)) {} else { XCTFail() }
+        if case .invalid = HTTPRequest.parse(Data("POST / HTTP/1.1\r\nContent-Length: -5\r\n\r\nab".utf8)) {} else { XCTFail() }
+        XCTAssertEqual(request("GET /api/data?from=1&to=2 HTTP/1.1\r\nHost: a\r\n\r\n")?.query, ["from": "1", "to": "2"])
+    }
+
+    func testComputerPageNeedsTheCode() {
+        var desk = WebDesk(), db = Database.starter(baseCurrency: "SGD")
+        XCTAssertNotNil(body(desk.respond(to: request("GET /api/data HTTP/1.1\r\n\r\n")!, db: &db))["error"])
+        for _ in 0..<5 { _ = desk.respond(to: post("/api/login", #"{"code":"wrong"}"#), db: &db) }
+        XCTAssertTrue(desk.isLocked)
+        XCTAssertNil(body(desk.respond(to: post("/api/login", "{\"code\":\"\(desk.code)\"}"), db: &db))["token"])
+    }
+
+    func testComputerPageSavesAndDeletes() throws {
+        var desk = WebDesk(), db = Database.starter(baseCurrency: "SGD")
+        let token = try XCTUnwrap(body(desk.respond(to: post("/api/login", "{\"code\":\"\(desk.code)\"}"), db: &db))["token"] as? String)
+        func item(_ id: String, _ amount: String) -> String {
+            "{\"id\":\(id),\"kind\":\"expense\",\"amount\":\"\(amount)\",\"currency\":\"SGD\",\"date\":1700000000,\"ledgerID\":\"\(db.ledgers[0].id)\",\"accountID\":\"\(db.accounts[0].id)\",\"payee\":\"<b>\",\"note\":\"\",\"tags\":[]}"
+        }
+        XCTAssertNil(body(desk.respond(to: post("/api/save", item("null", "12.5"), token: token), db: &db))["error"])
+        XCTAssertEqual(db.balance(db.accounts[0].id), Decimal(string: "-12.5"))
+        let id = db.transactions[0].id
+        db.transactions[0].discount = 1
+        db.transactions[0].photos = ["a.jpg"]
+        XCTAssertNil(body(desk.respond(to: post("/api/save", item("\"\(id)\"", "20"), token: token), db: &db))["error"])
+        XCTAssertEqual(db.transactions.map(\.net), [20])
+        XCTAssertEqual(db.transactions[0].photos, ["a.jpg"])
+        XCTAssertNotNil(body(desk.respond(to: post("/api/save", item("\"\(id)\"", "-1"), token: token), db: &db))["error"])
+        let all = body(desk.respond(to: request("GET /api/data HTTP/1.1\r\nX-iRich-Token: \(token)\r\n\r\n")!, db: &db))
+        XCTAssertEqual((all["items"] as? [Any])?.count, 1)
+        _ = desk.respond(to: post("/api/delete", "[\"\(id)\"]", token: token), db: &db)
+        XCTAssertTrue(db.transactions.isEmpty)
+    }
+
+    func testCheckedRules() throws {
+        var db = Database.starter(baseCurrency: "SGD")
+        let t = spend(10, db)
+        db.save(t)
+        db.refund(t.id, amount: 6, to: nil)
+        var smaller = t
+        smaller.amount = 5
+        XCTAssertThrowsError(try db.checked(smaller))
+        var refund = db.transactions[1]
+        refund.amount = 10
+        XCTAssertNoThrow(try db.checked(refund))
+        refund.amount = 11
+        XCTAssertThrowsError(try db.checked(refund))
+        var move = t
+        move.kind = .transfer
+        move.id = UUID()
+        XCTAssertThrowsError(try db.checked(move))
+    }
+}

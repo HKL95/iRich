@@ -56,6 +56,7 @@ struct TransactionDetail: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+            ToolbarItem(placement: .primaryAction) { SharePictureButton(t: t) }
             ToolbarItem(placement: .primaryAction) { Button("Edit") { editing = EntryRequest(transaction: t, isNew: false) }.disabled(t.claim == .settled || t.claimOf != nil) }
         }
         .sheet(item: $editing) { EntryView(request: $0) }

@@ -8,6 +8,8 @@ struct IRichApp: App {
     @Environment(\.scenePhase) private var phase
     @AppStorage("appearance") private var appearance = "system"
 
+    init() { WatchLink.shared.start() }
+
     var body: some Scene {
         WindowGroup {
             LockGate { MainView() }
@@ -63,6 +65,13 @@ struct MainView: View {
             } else if store.pendingLink == nil, quickOpen { add(.expense) }
             follow(store.pendingLink)
         }
+        .task {
+            // Pick up other devices' changes while the app stays open.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                await store.sync()
+            }
+        }
         .onChange(of: store.pendingLink) { _, link in follow(link) }
     }
 
@@ -82,6 +91,7 @@ struct MainView: View {
         switch link {
         case .accounts: tab = .accounts
         case .stats: tab = .stats
+        case .smart: smart = true
         case .add(let kind): add(kind)
         case .draft(let t): entry = EntryRequest(transaction: t, isNew: true)
         }

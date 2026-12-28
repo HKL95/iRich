@@ -351,7 +351,8 @@ struct TemplateEditor: View {
     @State var template: Template
     var body: some View {
         NavigationStack {
-            Form { TextField("Name", text: $template.name); TransactionField(t: $template.transaction) }
+            // Binding has its own `transaction` property, so ours has to be spelled out.
+            Form { TextField("Name", text: $template.name); TransactionField(t: $template[dynamicMember: \.transaction]) }
                 .navigationTitle("Template")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

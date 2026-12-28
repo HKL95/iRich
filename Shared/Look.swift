@@ -16,10 +16,15 @@ enum AppGroup {
 
 extension Color {
     private init(light: UInt32, dark: UInt32) {
+        #if os(watchOS)
+        // The watch is always dark.
+        self.init(red: Double(dark >> 16 & 255) / 255, green: Double(dark >> 8 & 255) / 255, blue: Double(dark & 255) / 255)
+        #else
         self.init(uiColor: UIColor { traits in
             let hex = traits.userInterfaceStyle == .dark ? dark : light
             return UIColor(red: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
         })
+        #endif
     }
 
     // Chosen as a pair that stays distinct with colour-blind vision, in light and dark.

@@ -25,6 +25,8 @@ struct MoreView: View {
                     link("Import", "square.and.arrow.down") { ImportView() }
                     link("Export", "square.and.arrow.up") { ExportView() }
                     link("Backups", "externaldrive") { BackupsView() }
+                    link("Sync and family", "arrow.triangle.2.circlepath.icloud") { SyncView() }
+                    link("Edit on a computer", "desktopcomputer") { DeskView() }
                 }
                 Section("App") {
                     Toggle(isOn: $hidden) { Label("Hide amounts", systemImage: "eye.slash") }
@@ -599,14 +601,23 @@ struct ShortcutsHelp: View {
     var body: some View {
         List {
             Section("Shortcuts app and Siri") {
-                Text("Search for iRich in the Shortcuts app. Add Expense records an amount you give it. Record from Text reads a sentence, such as a bank message.")
-                Text("With an automation, a shortcut can record each Apple Pay payment as it happens.")
+                Text("Search for iRich in the Shortcuts app. You can add expenses, income and transfers, record from text or a picture, use a template, and ask for totals, balances and budgets.")
+            }
+            Section("Record Apple Pay by itself") {
+                Text("1. In the Shortcuts app, open Automation, tap +, and choose Transaction.")
+                Text("2. Pick your cards, choose Run Immediately, and create a new blank automation.")
+                Text("3. Add Record Apple Pay Payment from iRich. Set its Amount, Merchant and Card to the matching parts of the Shortcut Input.")
+                Text("4. Name your iRich account like the card in Wallet, so each payment goes to the right account.")
+            }
+            Section("Record what is on screen") {
+                Text("Make a shortcut with Take Screenshot followed by Record from Picture. Then set Back Tap to run it, in Settings, Accessibility, Touch.")
             }
             Section {
                 example("irich://add")
                 example("irich://expense?amount=12.5&category=Taxi&account=Cash&remark=Airport")
                 example("irich://income?amount=500&category=Bonus")
                 example("irich://transfer?amount=200&from_account=Cash&to_account=Bank")
+                example("irich://smart")
                 example("irich://stats")
             } header: { Text("Links") } footer: {
                 Text("Links open the entry screen filled in, for you to check and save. You can also give currency, date (2026.01.31), time (18:30), payee, tag (one#two), discount, fee, book, claim=1, noBudget=1 and noCount=1.")

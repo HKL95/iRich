@@ -137,6 +137,7 @@ public extension Database {
     @discardableResult
     mutating func postDue(now: Date = Date()) -> Int {
         let before = transactions.count
+        let known = Set(transactions.map(\.id))
         let p = periods
 
         for i in recurring.indices where !recurring[i].paused {
@@ -145,12 +146,13 @@ public extension Database {
                 let date = rule.date(at: rule.nextIndex, p)
                 guard date <= now, canPost(rule.template) else { break }
                 var t = rule.template
-                t.id = UUID()
+                // Two synced devices record the same occurrence under the same id.
+                t.id = UUID(seed: "recurring.\(rule.id).\(rule.nextIndex)")
                 t.date = date
                 t.source = .recurring
                 t.sourceID = rule.id
                 t.sourceIndex = rule.nextIndex
-                transactions.append(t)
+                if !known.contains(t.id) { transactions.append(t) }
                 recurring[i].nextIndex += 1
             }
         }
@@ -163,7 +165,8 @@ public extension Database {
                 guard alreadyBilled || part.date <= now else { break }
                 installments[i].nextIndex = part.index + 1
                 if alreadyBilled && !plan.recordPostedPeriods { continue }
-                transactions.append(installmentBill(plan, part))
+                let bill = installmentBill(plan, part)
+                if !known.contains(bill.id) { transactions.append(bill) }
             }
         }
 
@@ -173,7 +176,7 @@ public extension Database {
             for part in loan.schedule(p) where part.index >= max(loan.nextIndex, loan.paidPeriods) {
                 guard part.date <= now else { break }
                 accounts[i].loan!.nextIndex = part.index + 1
-                postLoanPart(part, account: accounts[i], loan: loan, payFrom: payFrom)
+                transactions += loanBills(part, account: accounts[i], loan: loan, payFrom: payFrom).filter { !known.contains($0.id) }
             }
         }
         return transactions.count - before
@@ -191,6 +194,7 @@ public extension Database {
 
     private func installmentBill(_ plan: InstallmentPlan, _ part: InstallmentPart) -> Transaction {
         var t = Transaction(ledgerID: plan.ledgerID, kind: .expense, amount: part.total, currency: plan.currency, date: part.date)
+        t.id = UUID(seed: "installment.\(plan.id).\(part.index)")
         t.accountID = plan.accountID
         t.categoryID = plan.categoryID
         t.note = "\(plan.name) (\(part.index + 1)/\(plan.periods))"
@@ -215,6 +219,7 @@ public extension Database {
             let settled = plan.recordPostedPeriods ? 0 : plan.schedule(periods).prefix(plan.postedPeriods).reduce(Decimal(0)) { $0 + $1.principal }
             if plan.principal > settled {
                 var t = Transaction(ledgerID: plan.ledgerID, kind: .expense, amount: plan.principal - settled, currency: plan.currency, date: plan.postedPeriods > 0 ? min(now, plan.firstDate) : now)
+                t.id = UUID(seed: "installment.\(plan.id).full")
                 t.accountID = plan.accountID
                 t.categoryID = plan.categoryID
                 t.note = "\(plan.name) (full amount on card)"
@@ -235,9 +240,11 @@ public extension Database {
 
     // MARK: Loans
 
-    private mutating func postLoanPart(_ part: LoanPart, account loanAccount: Account, loan: LoanTerms, payFrom: UUID) {
+    private func loanBills(_ part: LoanPart, account loanAccount: Account, loan: LoanTerms, payFrom: UUID) -> [Transaction] {
+        var bills: [Transaction] = []
         func make(_ kind: TransactionKind, _ amount: Decimal, _ note: String) -> Transaction {
             var t = Transaction(ledgerID: loan.ledgerID, kind: kind, amount: amount, currency: loanAccount.currency, date: part.date)
+            t.id = UUID(seed: "loan.\(loanAccount.id).\(part.index).\(note)")
             t.accountID = payFrom
             t.note = "\(loanAccount.name) \(note) (\(part.index + 1)/\(loan.periods))"
             t.source = .loan
@@ -248,13 +255,14 @@ public extension Database {
         if part.principal > 0 {
             var t = make(.transfer, part.principal, "repayment")
             t.toAccountID = loanAccount.id
-            transactions.append(t)
+            bills.append(t)
         }
         if part.interest > 0 {
             var t = make(.expense, part.interest, "interest")
             t.categoryID = loan.interestCategoryID
-            transactions.append(t)
+            bills.append(t)
         }
+        return bills
     }
 
     /// Adds or updates a loan account. Repayments already recorded are kept.
@@ -273,6 +281,7 @@ public extension Database {
         if let receiving = loan.receivingAccountID {
             var t = Transaction(ledgerID: loan.ledgerID, kind: .transfer, amount: loan.principal, currency: account.currency,
                                 date: payoutDate ?? min(now, periods.add(.month, -1, to: loan.firstRepayment)))
+            t.id = UUID(seed: "loan.\(account.id).payout")
             t.accountID = account.id
             t.toAccountID = receiving
             t.note = "\(account.name) paid out"

@@ -70,7 +70,7 @@ public extension Database {
         // Refunds take their category from the expense they belong to.
         let refunded = Set(transactions.compactMap(\.refundOf))
         let originals = Dictionary(uniqueKeysWithValues: transactions.filter { refunded.contains($0.id) }.map { ($0.id, $0) })
-        let feeCategory = categories.first { $0.kind == .expense && $0.name == "Interest & fees" }?.id
+        let feeCategory = category(Database.starterID("Interest & fees", .expense))?.id
 
         return transactions.compactMap { t in
             if let ledgerID, t.ledgerID != ledgerID { return nil }

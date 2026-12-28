@@ -17,6 +17,15 @@ final class Store {
     /// Set by links and shortcuts, and picked up by the main screen.
     var pendingLink: LinkAction?
 
+    struct SyncDevice { var id: String; var name: String; var written: Date }
+    private(set) var syncDevices: [SyncDevice] = []
+    private(set) var lastSync: Date?
+    private(set) var syncProblem: String?
+    /// Kept from the first sync on, so later changes and deletions can be told apart.
+    @ObservationIgnored private var log: SyncLog?
+    @ObservationIgnored private var sentLog: SyncLog?
+    @ObservationIgnored private var isSyncing = false
+    @ObservationIgnored private var syncTask: Task<Void, Never>?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private let isDemo: Bool
     private nonisolated static let writer = DispatchQueue(label: "irich.save")
@@ -27,6 +36,7 @@ final class Store {
         return url
     }()
     private nonisolated static var file: URL { folder.appendingPathComponent("data.json") }
+    private nonisolated static var logFile: URL { folder.appendingPathComponent("sync.json") }
     nonisolated static var photoFolder: URL { subfolder("Photos") }
     nonisolated static var backupFolder: URL { subfolder("Backups") }
 
@@ -44,9 +54,10 @@ final class Store {
             return
         }
         guard FileManager.default.fileExists(atPath: Self.file.path) else {
-            db = .starter(baseCurrency: currency)
+            db = .starter(baseCurrency: currency, chinese: Self.isChinese)
             return
         }
+        log = (try? Data(contentsOf: Self.logFile)).flatMap { try? JSONDecoder().decode(SyncLog.self, from: $0) }
         do {
             db = try Database.decode(Data(contentsOf: Self.file))
         } catch {
@@ -57,14 +68,69 @@ final class Store {
                 db = backup
                 notice = "Your data file could not be read, so iRich opened the latest backup. The original file was kept."
             } else {
-                db = .starter(baseCurrency: currency)
+                db = .starter(baseCurrency: currency, chinese: Self.isChinese)
                 notice = "Your data file could not be read and there was no backup. The original file was kept."
             }
         }
     }
 
+    private static var isChinese: Bool { Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true }
+
     func change(_ body: (inout Database) -> Void) {
+        let old = db
         body(&db)
+        log?.record(from: old, to: db)
+        saveSoon()
+        if SyncFolder.url != nil {
+            syncTask?.cancel()
+            syncTask = Task {
+                try? await Task.sleep(for: .seconds(4))
+                if !Task.isCancelled { await sync() }
+            }
+        }
+    }
+
+    // MARK: Sync
+
+    func startSync() {
+        // Compare with an untouched copy, so only what the user really changed counts as an edit.
+        if log == nil {
+            var fresh = SyncLog()
+            fresh.record(from: .starter(baseCurrency: Locale.current.currency?.identifier ?? "USD", chinese: Self.isChinese), to: db)
+            log = fresh
+        }
+        sentLog = nil
+        saveSoon()
+        Task { await sync() }
+    }
+
+    func sync() async {
+        guard !isDemo, !isSyncing, let folder = SyncFolder.url, log != nil else { return }
+        isSyncing = true
+        defer { isSyncing = false }
+        let device = SyncFolder.device
+        let result = await Task.detached { SyncFolder.read(folder, except: device) }.value
+        guard var merged = log else { return }
+        var copy = db
+        for remote in result.remotes { copy.merge(remote.database, remote.file.log, log: &merged) }
+        if merged != log {
+            db = copy
+            log = merged
+            saveSoon()
+        }
+        syncDevices = result.remotes.map { SyncDevice(id: $0.file.device, name: $0.file.name, written: $0.file.written) }
+        syncProblem = result.problem ?? (result.waiting > 0 ? String(localized: "Waiting for iCloud to download changes.") : nil)
+        guard merged != sentLog else { return lastSync = Date() }
+        do {
+            let file = try SyncFile(device: device, name: UIDevice.current.name, log: merged, database: db)
+            let photos = Set(db.transactions.flatMap(\.photos))
+            try await Task.detached { try SyncFolder.write(file, photos: photos, to: folder) }.value
+            sentLog = merged
+            lastSync = Date()
+        } catch { syncProblem = error.localizedDescription }
+    }
+
+    private func saveSoon() {
         saveTask?.cancel()
         saveTask = Task {
             try? await Task.sleep(for: .milliseconds(400))
@@ -82,9 +148,11 @@ final class Store {
 
     private func write() {
         guard !isDemo else { return }
-        let copy = db
+        let copy = db, log = log
+        WatchLink.shared.send(copy)
         Self.writer.async {
             do {
+                if let log { try JSONEncoder().encode(log).write(to: Self.logFile, options: .atomic) }
                 try copy.encoded().write(to: Self.file, options: .atomic)
             } catch {
                 Task { @MainActor in Store.shared.notice = "Your last change could not be saved: \(error.localizedDescription)" }
@@ -101,13 +169,17 @@ final class Store {
         var copy = db
         if copy.postDue() > 0 { change { $0.postDue() } }
         guard !isDemo else { return }
+        Task { await sync() }
         makeDailyBackup()
         Reminders.schedule(db)
+        IRichShortcuts.updateAppShortcutParameters()
     }
 
     func replace(with new: Database) {
-        db = new
-        change { $0.postDue() }
+        change { db in
+            db = new
+            db.postDue()
+        }
     }
 
     // MARK: Backups

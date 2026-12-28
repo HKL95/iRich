@@ -2,7 +2,7 @@
 name: iRich
 options:
   bundleIdPrefix: com.irich
-  deploymentTarget: { iOS: "17.0" }
+  deploymentTarget: { iOS: "17.0", watchOS: "10.0" }
 packages:
   IRichCore: { path: Core }
 settings:
@@ -11,7 +11,6 @@ settings:
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
     GENERATE_INFOPLIST_FILE: NO
-    TARGETED_DEVICE_FAMILY: "1,2"
 targets:
   iRich:
     type: application
@@ -20,9 +19,11 @@ targets:
     dependencies:
       - package: IRichCore
       - target: iRichWidgets
+      - target: iRichWatch
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.irich.app
+        TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     entitlements:
       path: App/iRich.entitlements
@@ -42,6 +43,7 @@ targets:
         UISupportedInterfaceOrientations~ipad:
           [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         ITSAppUsesNonExemptEncryption: false
+        NSLocalNetworkUsageDescription: Let a computer on your Wi-Fi view and edit your records.
         NSFaceIDUsageDescription: Unlock iRich with Face ID.
         NSMicrophoneUsageDescription: Record a transaction by speaking.
         NSSpeechRecognitionUsageDescription: Turn what you say into a transaction.
@@ -54,6 +56,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.irich.app.widgets
+        TARGETED_DEVICE_FAMILY: "1,2"
     entitlements:
       path: Widget/iRichWidgets.entitlements
       properties:
@@ -65,6 +68,26 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
+  iRichWatch:
+    type: application
+    platform: watchOS
+    sources: [Watch, Shared, { path: App/Assets.xcassets }]
+    dependencies:
+      - package: IRichCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.irich.app.watch
+        ASSETCATALOG_COMPILER_APPICON_NAME: WatchIcon
+        TARGETED_DEVICE_FAMILY: "4"
+        SKIP_INSTALL: YES
+    info:
+      path: Watch/Info.plist
+      properties:
+        CFBundleDisplayName: iRich
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: com.irich.app
 schemes:
   iRich:
     build: { targets: { iRich: all } }
