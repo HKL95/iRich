@@ -1,0 +1,2 @@
+# Branches that each add translations merge without conflicts.
+Scripts/zh-Hans.txt merge=union
