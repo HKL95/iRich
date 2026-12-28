@@ -271,7 +271,7 @@ struct GetTotalIntent: AppIntent {
     @Parameter(title: "Ledger", description: "Leave it empty to use the ledger that is open in iRich.") var ledger: LedgerEntity?
 
     static var parameterSummary: some ParameterSummary {
-        When(\.$span, .equalTo, .custom) {
+        When(\GetTotalIntent.$span, .equalTo, SpanChoice.custom) {
             Summary("Get \(\.$figure) for \(\.$span)") { \.$from; \.$to; \.$category; \.$account; \.$payee; \.$tag; \.$ledger }
         } otherwise: {
             Summary("Get \(\.$figure) for \(\.$span)") { \.$category; \.$account; \.$payee; \.$tag; \.$ledger }
@@ -384,7 +384,7 @@ struct GetSummaryIntent: AppIntent {
     @Parameter(title: "To") var to: Date?
     @Parameter(title: "Ledger") var ledger: LedgerEntity?
     static var parameterSummary: some ParameterSummary {
-        When(\.$span, .equalTo, .custom) {
+        When(\GetSummaryIntent.$span, .equalTo, SpanChoice.custom) {
             Summary("Get a summary of \(\.$span)") { \.$from; \.$to; \.$ledger }
         } otherwise: {
             Summary("Get a summary of \(\.$span)") { \.$ledger }
@@ -426,7 +426,7 @@ struct ExportRecordsIntent: AppIntent {
     @Parameter(title: "Ledger", description: "Leave it empty to include every ledger.") var ledger: LedgerEntity?
     @Parameter(title: "Records", description: "Records from Find Record. They replace the period and ledger.") var records: [RecordEntity]?
     static var parameterSummary: some ParameterSummary {
-        When(\.$span, .equalTo, .custom) {
+        When(\ExportRecordsIntent.$span, .equalTo, SpanChoice.custom) {
             Summary("Export \(\.$span) as \(\.$format)") { \.$from; \.$to; \.$ledger; \.$records }
         } otherwise: {
             Summary("Export \(\.$span) as \(\.$format)") { \.$ledger; \.$records }
