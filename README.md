@@ -18,7 +18,15 @@ Each push to `main` runs [the build](.github/workflows/build.yml): the tests on 
 
 The IPA is not signed by Apple, because that needs a developer certificate. Install it with a tool that signs with your own Apple ID, such as Sideloadly or AltStore. With a free Apple ID, the app has to be signed again every 7 days.
 
-To open the project on a Mac:
+## Updating
+
+About, under More, looks for a new build here once a day and hands it to SideStore. It can turn on LocalDevVPN first, which SideStore needs for installing. SideStore still asks before it installs, because iOS doesn't let an app update itself.
+
+SideStore can also list new versions by itself from this source: `https://github.com/HKL95/iRich/releases/latest/download/apps.json`. The build writes it with `Scripts/release.py`. A build that fails the app test is marked as a pre-release and left out.
+
+## Opening the project
+
+On a Mac:
 
 ```
 brew install xcodegen

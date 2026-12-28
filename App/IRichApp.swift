@@ -67,6 +67,7 @@ struct MainView: View {
         .alert("iRich", isPresented: Binding(get: { store.notice != nil }, set: { if !$0 { store.notice = nil } })) {
             Button("OK") {}
         } message: { Text(store.notice ?? "") }
+        .offersUpdates()
         .onAppear {
             guard !opened else { return }
             opened = true

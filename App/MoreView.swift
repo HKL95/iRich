@@ -34,6 +34,7 @@ struct MoreView: View {
                     link("Reminders", "bell") { RemindersView() }
                     link("Preferences", "slider.horizontal.3") { PreferencesView() }
                     link("Shortcuts and links", "link") { ShortcutsHelp() }
+                    link("About", "info.circle") { AboutView() }
                 }
             }
             .navigationTitle("More")
