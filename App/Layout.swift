@@ -18,7 +18,7 @@ enum HomeCard: String, Codable, CaseIterable, Identifiable {
     }
     var icon: String {
         switch self {
-        case .summary: "text.below.photo"
+        case .summary: "dollarsign.circle"
         case .budget: "gauge.with.needle"
         case .calendar: "calendar"
         case .quickAdd: "bolt"

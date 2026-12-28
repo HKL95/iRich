@@ -126,12 +126,11 @@ final class WalkthroughTests: XCTestCase {
         enter("123456")
         XCTAssertTrue(app.buttons["Change passcode"].waitForExistence(timeout: 5))
 
-        // Unlock with the passcode, after one wrong try.
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        // Unlock with the passcode, after one wrong try. The Face ID prompt would cover the keys.
+        app.switches["Face ID or Touch ID"].firstMatch.switches.firstMatch.tap()
         XCUIDevice.shared.press(.home)
         sleep(2)
         app.activate()
-        for name in ["Don’t Allow", "Don't Allow", "Cancel"] where springboard.buttons[name].waitForExistence(timeout: 2) { springboard.buttons[name].tap(); break }
         XCTAssertTrue(app.staticTexts["Enter your passcode"].waitForExistence(timeout: 5))
         shoot("lock-passcode")
         enter("111111")
@@ -139,6 +138,7 @@ final class WalkthroughTests: XCTestCase {
         enter("123456")
         XCTAssertTrue(app.staticTexts["Wrong passcode"].waitForNonExistence(timeout: 3))
         XCTAssertTrue(app.buttons["Change passcode"].isHittable)
+        app.switches["Face ID or Touch ID"].firstMatch.switches.firstMatch.tap()
     }
 
     func testUnlockWithFaceID() throws {
