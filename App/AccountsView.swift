@@ -111,7 +111,7 @@ struct NetWorthView: View {
                         MoneyText(chosen.value, base).font(.system(.title2, design: .rounded).weight(.semibold))
                     }
                 }
-                Chart(history, id: \.date) { point in
+                Chart(history) { point in
                     LineMark(x: .value("Month", point.date, unit: .month), y: .value("Net worth", point.value.double))
                         .foregroundStyle(Color.income).lineStyle(StrokeStyle(lineWidth: 2))
                     if point.date == chosen?.date {
@@ -125,7 +125,7 @@ struct NetWorthView: View {
                 .padding(.vertical, 8)
             }
             Section("By month") {
-                ForEach(history.reversed(), id: \.date) { point in
+                ForEach(history.reversed()) { point in
                     LabeledContent(point.date.formatted(.dateTime.month(.wide).year())) { MoneyText(point.value, base) }
                 }
             }

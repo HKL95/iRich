@@ -106,9 +106,14 @@ final class Listener {
     @ObservationIgnored private var request: SFSpeechAudioBufferRecognitionRequest?
     @ObservationIgnored private var task: SFSpeechRecognitionTask?
 
+    /// Kept off the main actor because the answer arrives on another thread.
+    nonisolated private static func askForSpeech() async -> SFSpeechRecognizerAuthorizationStatus {
+        await withCheckedContinuation { c in SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) } }
+    }
+
     /// Returns a message to show when listening can't start.
     func start() async -> String? {
-        let speech = await withCheckedContinuation { c in SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) } }
+        let speech = await Self.askForSpeech()
         guard speech == .authorized, await AVAudioApplication.requestRecordPermission() else {
             return "Allow the microphone and speech recognition for iRich in the iPhone's Settings app."
         }

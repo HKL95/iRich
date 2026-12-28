@@ -211,7 +211,7 @@ struct TransferPanel: View {
             Section {
                 AccountPicker(title: "From", selection: $t.accountID, none: "Choose")
                 AccountPicker(title: "To", selection: $t.toAccountID, none: "Choose")
-                Button("Swap accounts", systemImage: "arrow.up.arrow.down") { swap(&t.accountID, &t.toAccountID) }
+                Button("Swap accounts", systemImage: "arrow.up.arrow.down") { (t.accountID, t.toAccountID) = (t.toAccountID, t.accountID) }
             }
             Section {
                 AmountField(title: "Fee", value: $t.fee)
@@ -255,7 +255,7 @@ struct Keypad: View {
             }
             .font(.title2)
             .frame(maxWidth: .infinity, minHeight: 46)
-            .background(Color("+−×÷⌫".contains(k) ? .tertiarySystemFill : .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+            .background(Color("+−×÷⌫".contains(k) ? UIColor.tertiarySystemFill : UIColor.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(k == "⌫" ? "Delete" : k == "×" ? "Times" : k == "÷" ? "Divided by" : k == "−" ? "Minus" : String(k))
@@ -323,10 +323,10 @@ struct TagSection: View {
         Section("Tags") {
             ForEach(tags, id: \.self) { Text("#\($0)") }.onDelete { tags.remove(atOffsets: $0) }
             TextField("Add a tag", text: $text).onSubmit { add(text) }.submitLabel(.done)
+                // Keep a tag that was typed but not confirmed with Return.
+                .onDisappear { add(text) }
             Suggestions(options: store.db.allTags.filter { !tags.contains($0) }, text: text) { add($0) }
         }
-        // Keep a tag that was typed but not confirmed with Return.
-        .onDisappear { add(text) }
     }
 
     private func add(_ raw: String) {

@@ -18,7 +18,7 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack {
-            let month = month
+            let month = self.month
             let list = store.db.transactions
                 .filter { $0.ledgerID == ledgerID && $0.date >= month.start && $0.date < month.end }
                 .sorted { $0.date > $1.date }
@@ -212,7 +212,7 @@ struct MonthCalendar: View {
     }
 
     private func short(_ value: Decimal) -> String {
-        value == 0 ? " " : hidden ? "•••" : value.formatted(.number.notation(.compactName).precision(.fractionLength(0...1)))
+        value == 0 ? " " : hidden ? "•••" : value.double.formatted(.number.notation(.compactName).precision(.fractionLength(0...1)))
     }
 }
 
@@ -233,18 +233,29 @@ struct RecordList<Header: View>: View {
         self.header = header()
     }
 
-    private var days: [(day: Date, items: [Transaction])] {
-        Dictionary(grouping: transactions) { Calendar.current.startOfDay(for: $0.date) }
-            .map { (day: $0.key, items: $0.value) }.sorted { $0.day > $1.day }
+    private struct DayGroup: Identifiable {
+        var id: Date
+        var items: [Transaction]
+        var totals: Totals
+    }
+
+    private var days: [DayGroup] {
+        guard !transactions.isEmpty else { return [] }
+        let calendar = Calendar.current, ids = Set(transactions.map(\.id))
+        // Worked out once for the whole list, since each pass reads every record.
+        let entries = Dictionary(grouping: store.db.entries(ledgerID: nil).filter { ids.contains($0.transactionID) }) { calendar.startOfDay(for: $0.date) }
+        return Dictionary(grouping: transactions) { calendar.startOfDay(for: $0.date) }
+            .map { day, items in DayGroup(id: day, items: items, totals: store.db.totals(entries[day] ?? [])) }
+            .sorted { $0.id > $1.id }
     }
 
     var body: some View {
         List(selection: $selection) {
             header
-            ForEach(days, id: \.day) { group in
+            ForEach(days) { group in
                 Section {
                     ForEach(group.items) { row($0) }
-                } header: { DayHeader(day: group.day, ids: Set(group.items.map(\.id))) }
+                } header: { DayHeader(day: group.id, totals: group.totals) }
             }
         }
         .environment(\.editMode, $mode)
@@ -292,17 +303,15 @@ struct RecordList<Header: View>: View {
 struct DayHeader: View {
     @Environment(Store.self) private var store
     var day: Date
-    var ids: Set<UUID>
+    var totals: Totals
 
     var body: some View {
-        let db = store.db
-        let interval = DateInterval(start: day, end: Calendar.current.date(byAdding: .day, value: 1, to: day)!)
-        let totals = db.totals(db.entries(ledgerID: nil, in: interval).filter { ids.contains($0.transactionID) })
+        let currency = store.db.settings.baseCurrency
         HStack {
             Text(day.formatted(.dateTime.weekday(.wide).day().month()))
             Spacer()
-            if totals.income != 0 { MoneyText(totals.income, db.settings.baseCurrency, sign: true) }
-            if totals.expense != 0 { MoneyText(-totals.expense, db.settings.baseCurrency) }
+            if totals.income != 0 { MoneyText(totals.income, currency, sign: true) }
+            if totals.expense != 0 { MoneyText(-totals.expense, currency) }
         }
         .font(.footnote)
         .textCase(nil)
@@ -327,7 +336,8 @@ struct SearchView: View {
                 if filter == SearchFilter() {
                     EmptyNote(title: "Search your records", icon: "magnifyingglass", text: "Look for a note, payee, tag, category, account or amount, or use the filters.")
                 } else {
-                    let totals = store.db.totals(store.db.entries(ledgerID: nil).filter { e in results.contains { $0.id == e.transactionID } })
+                    let ids = Set(results.map(\.id))
+                    let totals = store.db.totals(store.db.entries(ledgerID: nil).filter { ids.contains($0.transactionID) })
                     LabeledContent("\(results.count) records") {
                         HStack { MoneyText(totals.income, store.db.settings.baseCurrency, sign: true); MoneyText(-totals.expense, store.db.settings.baseCurrency) }
                     }

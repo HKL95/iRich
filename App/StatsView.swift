@@ -89,26 +89,26 @@ struct StatsView: View {
             if key == .category { CategoryDonut(slices: slices, currency: store.db.settings.baseCurrency) }
             ForEach(slices) { slice in
                 NavigationLink {
-                    SliceRecords(title: slice.name, ids: ids(entries, slice))
+                    SliceRecords(slice: slice, entries: entries, income: income, key: key)
                 } label: {
                     SliceRow(slice: slice, before: previous.first { $0.id == slice.id }?.amount, tint: income ? .income : .expense)
                 }
             }
         }
     }
-
-    private func ids(_ entries: [StatEntry], _ slice: Slice) -> Set<UUID> {
-        Set(entries.filter { $0.isIncome == income && store.db.slices([$0], income: income, by: key).contains { $0.id == slice.id } }.map(\.transactionID))
-    }
 }
 
 struct SliceRecords: View {
     @Environment(Store.self) private var store
-    var title: String
-    var ids: Set<UUID>
+    var slice: Slice
+    var entries: [StatEntry]
+    var income: Bool
+    var key: SliceKey
+
     var body: some View {
+        let ids = Set(entries.filter { store.db.slices([$0], income: income, by: key).contains { $0.id == slice.id } }.map(\.transactionID))
         RecordList(transactions: store.db.transactions.filter { ids.contains($0.id) }.sorted { $0.date > $1.date }) { EmptyView() }
-            .navigationTitle(title)
+            .navigationTitle(slice.name)
             .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -169,7 +169,7 @@ struct TrendChart: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 if let chosen {
-                    Text(chosen.date.formatted(unit == .month ? .dateTime.month(.wide).year() : .dateTime.day().month()))
+                    Text(unit == .month ? chosen.date.formatted(.dateTime.month(.wide).year()) : chosen.date.formatted(.dateTime.day().month()))
                     MoneyText(chosen.income, currency)
                     Text("in,")
                     MoneyText(chosen.expense, currency)
@@ -218,7 +218,7 @@ struct CategoryDonut: View {
     }
 
     var body: some View {
-        let pieces = pieces
+        let pieces = self.pieces
         Chart(pieces) { piece in
             SectorMark(angle: .value("Amount", piece.amount.double), innerRadius: .ratio(0.68), angularInset: 1.5)
                 .cornerRadius(3)

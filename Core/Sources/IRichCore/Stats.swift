@@ -37,6 +37,12 @@ public struct TrendPoint: Identifiable, Hashable, Sendable {
     public var id: Date { date }
 }
 
+public struct WorthPoint: Identifiable, Hashable, Sendable {
+    public var date: Date
+    public var value: Decimal
+    public var id: Date { date }
+}
+
 public struct BudgetStatus: Hashable, Sendable {
     public var interval: DateInterval
     public var spent: Decimal
@@ -151,13 +157,13 @@ public extension Database {
     }
 
     /// Net worth at the end of each of the last `count` periods, oldest first.
-    func netWorthHistory(_ unit: PeriodUnit, count: Int, now: Date = Date()) -> [(date: Date, value: Decimal)] {
+    func netWorthHistory(_ unit: PeriodUnit, count: Int, now: Date = Date()) -> [WorthPoint] {
         let p = periods
         let current = p.interval(unit, containing: now)
         return (0..<count).reversed().map { back in
             let interval = p.neighbour(unit, of: current, offset: -back)
             let end = min(interval.end.addingTimeInterval(-0.001), now)
-            return (interval.start, netWorth(asOf: end).total)
+            return WorthPoint(date: interval.start, value: netWorth(asOf: end).total)
         }
     }
 

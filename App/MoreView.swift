@@ -446,7 +446,8 @@ struct ExportView: View {
 struct BackupsView: View {
     @Environment(Store.self) private var store
     @State private var file: ShareFile?
-    @State private var picker: Picking?
+    @State private var picking = false
+    @State private var kind = Picking.backup
     @State private var restoring: URL?
     @State private var message: String?
     @State private var folder = BackupFolder.url
@@ -462,13 +463,13 @@ struct BackupsView: View {
                         file = .make("iRich-\(Store.stamp("yyyy-MM-dd-HHmm")).irich", try Backup(database: store.db, withPhotos: true).data())
                     } catch { message = error.localizedDescription }
                 }
-                Button("Restore from a file", systemImage: "arrow.counterclockwise") { picker = .backup }
+                Button("Restore from a file", systemImage: "arrow.counterclockwise") { kind = .backup; picking = true }
             } footer: { Text("A full backup holds all your records, settings and photos. It isn't encrypted, so keep it somewhere private.") }
             Section {
                 if let folder {
                     LabeledContent("Folder", value: folder.lastPathComponent)
                     Button("Stop automatic backup", role: .destructive) { BackupFolder.set(nil); self.folder = nil }
-                } else { Button("Choose a folder", systemImage: "icloud") { picker = .folder } }
+                } else { Button("Choose a folder", systemImage: "icloud") { kind = .folder; picking = true } }
             } header: { Text("Automatic backup") } footer: { Text("Pick a folder in iCloud Drive and iRich saves a full backup there each day you use it.") }
             Section("On this iPhone") {
                 let files = Store.localBackups()
@@ -478,10 +479,9 @@ struct BackupsView: View {
         }
         .navigationTitle("Backups")
         .sheet(item: $file) { ShareSheet(url: $0.url) }
-        .fileImporter(isPresented: Binding(get: { picker != nil }, set: { if !$0 { picker = nil } }),
-                      allowedContentTypes: picker == .folder ? [.folder] : [.data]) { [picker] result in
+        .fileImporter(isPresented: $picking, allowedContentTypes: kind == .folder ? [.folder] : [.data]) { result in
             guard let url = try? result.get() else { return }
-            if picker == .folder {
+            if kind == .folder {
                 BackupFolder.set(url)
                 folder = BackupFolder.url
                 store.refresh()

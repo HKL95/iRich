@@ -1,6 +1,7 @@
 import CryptoKit
 import IRichCore
 import Observation
+import Security
 import SwiftUI
 import UserNotifications
 import WidgetKit
@@ -18,18 +19,18 @@ final class Store {
 
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private let isDemo: Bool
-    @ObservationIgnored private static let writer = DispatchQueue(label: "irich.save")
+    private nonisolated static let writer = DispatchQueue(label: "irich.save")
 
-    static let folder: URL = {
+    nonisolated static let folder: URL = {
         let url = URL.applicationSupportDirectory.appendingPathComponent("iRich", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
     }()
-    private static var file: URL { folder.appendingPathComponent("data.json") }
-    static var photoFolder: URL { subfolder("Photos") }
-    static var backupFolder: URL { subfolder("Backups") }
+    private nonisolated static var file: URL { folder.appendingPathComponent("data.json") }
+    nonisolated static var photoFolder: URL { subfolder("Photos") }
+    nonisolated static var backupFolder: URL { subfolder("Backups") }
 
-    private static func subfolder(_ name: String) -> URL {
+    private nonisolated static func subfolder(_ name: String) -> URL {
         let url = folder.appendingPathComponent(name, isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
@@ -111,7 +112,7 @@ final class Store {
 
     // MARK: Backups
 
-    static func localBackups() -> [URL] {
+    nonisolated static func localBackups() -> [URL] {
         let files = (try? FileManager.default.contentsOfDirectory(at: backupFolder, includingPropertiesForKeys: nil)) ?? []
         return files.filter { $0.pathExtension == "irich" }.sorted { $0.lastPathComponent > $1.lastPathComponent }
     }
@@ -177,7 +178,7 @@ final class Store {
         return name
     }
 
-    static func photo(_ name: String) -> UIImage? {
+    nonisolated static func photo(_ name: String) -> UIImage? {
         UIImage(contentsOfFile: photoFolder.appendingPathComponent(name).path)
     }
 }
