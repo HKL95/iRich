@@ -23,6 +23,11 @@ def changes():
             subject = next((l for l in body.splitlines() if l.strip()), "")
         elif subject.startswith("Merge "):
             continue
+        bullets = [l[2:].strip() for l in body.splitlines() if l.startswith("- ")]
+        if bullets and not subject.startswith("Merge "):
+            # A commit that joins several changes lists them itself.
+            lines += [b for b in bullets if b not in lines]
+            continue
         subject = re.sub(r" \(#\d+\)$", "", subject.strip())
         if subject and subject not in lines:
             lines.append(subject)
