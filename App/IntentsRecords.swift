@@ -455,12 +455,12 @@ struct ExportRecordsIntent: AppIntent {
     }
 }
 
-struct BackUpIntent: AppIntent {
-    static let title: LocalizedStringResource = "Back Up iRich"
+struct MakeBackupIntent: AppIntent {
+    static let title: LocalizedStringResource = "Make Backup File"
     static let description = IntentDescription("Makes a full backup file. Follow it with Save File to keep it in iCloud Drive. The file isn't encrypted.")
 
     @Parameter(title: "Include photos", default: true) var photos: Bool
-    static var parameterSummary: some ParameterSummary { Summary("Back up iRich") { \.$photos } }
+    static var parameterSummary: some ParameterSummary { Summary("Make a backup file") { \.$photos } }
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
