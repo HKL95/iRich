@@ -34,7 +34,7 @@ struct HomeView: View {
                 }
             }
             .onChange(of: offset) { _, _ in chosenDay = nil }
-            .navigationTitle(store.db.ledger(ledgerID)?.name ?? "Records")
+            .navigationTitle(store.db.ledger(ledgerID)?.name ?? String(localized: "Records"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { ledgerMenu }
@@ -135,7 +135,7 @@ struct MonthHeader: View {
         .padding(.vertical, 6)
     }
 
-    private func figure(_ title: String, _ value: Decimal, _ currency: String) -> some View {
+    private func figure(_ title: LocalizedStringKey, _ value: Decimal, _ currency: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.caption).foregroundStyle(.secondary)
             MoneyText(value, currency).font(.headline)
@@ -365,7 +365,7 @@ struct FilterSheet: View {
                 Section {
                     Picker("Type", selection: $filter.kind) {
                         Text("Any").tag(TransactionKind?.none)
-                        ForEach(TransactionKind.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
+                        ForEach(TransactionKind.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
                     }
                     Picker("Ledger", selection: $filter.ledgerID) {
                         Text("Any").tag(UUID?.none)

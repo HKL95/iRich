@@ -11,3 +11,6 @@ shots/
 Payload/
 Widget/Info.plist
 Watch/Info.plist
+Shared/Localizable.xcstrings
+App/AppShortcuts.xcstrings
+App/InfoPlist.xcstrings

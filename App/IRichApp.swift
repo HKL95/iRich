@@ -8,7 +8,10 @@ struct IRichApp: App {
     @Environment(\.scenePhase) private var phase
     @AppStorage("appearance") private var appearance = "system"
 
-    init() { WatchLink.shared.start() }
+    init() {
+        Words.translate = { Bundle.main.localizedString(forKey: $0, value: nil, table: nil) }
+        WatchLink.shared.start()
+    }
 
     var body: some Scene {
         WindowGroup {

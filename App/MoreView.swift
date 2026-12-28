@@ -41,7 +41,7 @@ struct MoreView: View {
         }
     }
 
-    private func link<V: View>(_ title: String, _ icon: String, @ViewBuilder _ view: @escaping () -> V) -> some View {
+    private func link<V: View>(_ title: LocalizedStringKey, _ icon: String, @ViewBuilder _ view: @escaping () -> V) -> some View {
         NavigationLink { view().navigationBarTitleDisplayMode(.inline) } label: { Label(title, systemImage: icon) }
     }
 }
@@ -292,11 +292,14 @@ struct CurrenciesView: View {
                 Button { update() } label: { HStack { Text("Update rates now"); if busy { Spacer(); ProgressView() } } }.disabled(busy)
                 if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
             } footer: {
-                Text("Rates come from the European Central Bank through frankfurter.dev." + (settings.ratesUpdated.map { " Last updated \($0.formatted(date: .abbreviated, time: .shortened))." } ?? ""))
+                VStack(alignment: .leading) {
+                    Text("Rates come from the European Central Bank through frankfurter.dev.")
+                    if let date = settings.ratesUpdated { Text("Last updated \(date.formatted(date: .abbreviated, time: .shortened))") }
+                }
             }
             Section("Value of 1 unit in \(settings.baseCurrency)") {
                 ForEach(settings.rates.keys.filter { $0 != settings.baseCurrency }.sorted(), id: \.self) { code in
-                    AmountField(title: code, value: Binding(get: { store.db.settings.rates[code] ?? 0 }, set: { v in if v > 0 { store.change { $0.settings.rates[code] = v } } }))
+                    AmountField(title: "\(code)", value: Binding(get: { store.db.settings.rates[code] ?? 0 }, set: { v in if v > 0 { store.change { $0.settings.rates[code] = v } } }))
                 }
                 CurrencyPicker(title: "Add a currency", selection: $adding)
                 Button("Add \(adding)") { store.change { $0.settings.rates[adding] = $0.settings.rates[adding] ?? 1 } }
@@ -332,9 +335,9 @@ struct CurrenciesView: View {
                     db.settings.ratesUpdated = Date()
                 }
                 let missing = store.db.currenciesMissingRates
-                message = missing.isEmpty ? "Rates updated." : "Rates updated, but there is none for \(missing.joined(separator: ", ")). Enter it by hand."
+                message = missing.isEmpty ? String(localized: "Rates updated.") : String(localized: "Rates updated, but there is none for \(missing.joined(separator: ", ")). Enter it by hand.")
             } catch {
-                message = "Rates could not be updated. Check your connection, or enter them by hand. Not every currency is covered."
+                message = String(localized: "Rates could not be updated. Check your connection, or enter them by hand. Not every currency is covered.")
             }
             busy = false
         }
@@ -367,7 +370,7 @@ struct ImportView: View {
                     if !preview.skipped.isEmpty { LabeledContent("Lines skipped", value: "\(preview.skipped.count)") }
                     Button("Import \(rows.count) records") {
                         store.change { $0.importRows(rows) }
-                        message = "\(rows.count) records imported."
+                        message = String(localized: "\(rows.count) records imported.")
                         self.preview = nil
                     }
                     .disabled(rows.isEmpty)
@@ -376,7 +379,7 @@ struct ImportView: View {
                     ForEach(rows.prefix(50)) { row in
                         VStack(alignment: .leading, spacing: 2) {
                             HStack {
-                                Text(row.categoryName.isEmpty ? row.transaction.kind.rawValue.capitalized : row.categoryName)
+                                Text(row.categoryName.isEmpty ? tr(row.transaction.kind.rawValue.capitalized) : row.categoryName)
                                 Spacer()
                                 MoneyText(row.transaction.kind == .expense ? -row.transaction.net : row.transaction.net, row.transaction.currency)
                             }
@@ -492,7 +495,7 @@ struct BackupsView: View {
         .confirmationDialog("Replace everything in iRich with this backup? A copy of your current data is kept on this iPhone.",
                             isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }), titleVisibility: .visible, presenting: restoring) { url in
             Button("Restore", role: .destructive) {
-                do { try store.restore(from: url); message = "Backup restored." } catch { message = "That backup could not be restored: \(error.localizedDescription)" }
+                do { try store.restore(from: url); message = String(localized: "Backup restored.") } catch { message = String(localized: "That backup could not be restored: \(error.localizedDescription)") }
             }
         }
     }
@@ -507,7 +510,7 @@ struct SecurityView: View {
     @State private var setting = false
     @State private var code = ""
     @State private var first: String?
-    @State private var message = "Choose a 6-digit passcode"
+    @State private var message: LocalizedStringKey = "Choose a 6-digit passcode"
 
     var body: some View {
         List {

@@ -104,7 +104,7 @@ struct EntryView: View {
                 Button { choose(a) } label: { Label(a.name, systemImage: a.icon) }
             }
         } label: {
-            Label(store.db.account(t.accountID)?.name ?? "No account", systemImage: store.db.account(t.accountID)?.icon ?? "creditcard")
+            Label(store.db.account(t.accountID)?.name ?? String(localized: "No account"), systemImage: store.db.account(t.accountID)?.icon ?? "creditcard")
                 .lineLimit(1)
         }
         .buttonStyle(.bordered)

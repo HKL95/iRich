@@ -240,7 +240,7 @@ struct RecordPictureIntent: AppIntent {
     static let title: LocalizedStringResource = "Record from Picture"
     static let description = IntentDescription("Reads a receipt or a payment screenshot and records it. Put Take Screenshot before it to record what is on screen.")
 
-    @Parameter(title: "Picture", supportedContentTypes: [.image]) var picture: IntentFile
+    @Parameter(title: "Picture", supportedTypeIdentifiers: ["public.image"]) var picture: IntentFile
     static var parameterSummary: some ParameterSummary { Summary("Record from \(\.$picture)") }
 
     @MainActor

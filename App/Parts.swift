@@ -40,7 +40,7 @@ struct IconBadge: View {
 
 /// Text entry for an amount. It updates as you type, so Save never misses the last digit.
 struct AmountField: View {
-    var title: String
+    var title: LocalizedStringKey
     @Binding var value: Decimal
     var allowsNegative = false
     @State private var text = ""
@@ -71,7 +71,7 @@ struct AmountField: View {
 
 /// The same field for a value that may be left empty.
 struct OptionalAmountField: View {
-    var title: String
+    var title: LocalizedStringKey
     @Binding var value: Decimal?
     var body: some View {
         AmountField(title: title, value: Binding(get: { value ?? 0 }, set: { value = $0 == 0 ? nil : $0 }))
@@ -80,9 +80,9 @@ struct OptionalAmountField: View {
 
 struct AccountPicker: View {
     @Environment(Store.self) private var store
-    var title: String
+    var title: LocalizedStringKey
     @Binding var selection: UUID?
-    var none = "None"
+    var none: LocalizedStringKey = "None"
 
     var body: some View {
         Picker(title, selection: $selection) {
@@ -96,10 +96,10 @@ struct AccountPicker: View {
 
 struct CategoryPicker: View {
     @Environment(Store.self) private var store
-    var title = "Category"
+    var title: LocalizedStringKey = "Category"
     var kind: CategoryKind
     @Binding var selection: UUID?
-    var none = "None"
+    var none: LocalizedStringKey = "None"
 
     var body: some View {
         Picker(title, selection: $selection) {
@@ -131,7 +131,7 @@ struct LedgerPicker: View {
 
 struct CurrencyPicker: View {
     @Environment(Store.self) private var store
-    var title = "Currency"
+    var title: LocalizedStringKey = "Currency"
     @Binding var selection: String
 
     private var codes: [String] {
@@ -213,11 +213,11 @@ struct TransactionRow: View {
 
     private var title: String {
         if t.kind == .transfer {
-            return "\(store.db.account(t.accountID)?.name ?? "No account") → \(store.db.account(t.toAccountID)?.name ?? "No account")"
+            return "\(store.db.account(t.accountID)?.name ?? String(localized: "No account")) → \(store.db.account(t.toAccountID)?.name ?? String(localized: "No account"))"
         }
-        if t.refundOf != nil { return "Refund" }
-        if t.claimOf != nil { return "Reimbursement" }
-        return category?.name ?? "Uncategorised"
+        if t.refundOf != nil { return String(localized: "Refund") }
+        if t.claimOf != nil { return String(localized: "Reimbursement") }
+        return category?.name ?? String(localized: "Uncategorised")
     }
 
     private var subtitle: String {
@@ -259,11 +259,11 @@ struct TransactionRow: View {
 }
 
 struct EmptyNote: View {
-    var title: String
+    var title: LocalizedStringKey
     var icon: String
-    var text: String
+    var text: LocalizedStringKey
     var body: some View {
-        ContentUnavailableView(title, systemImage: icon, description: Text(text))
+        ContentUnavailableView { Label(title, systemImage: icon) } description: { Text(text) }
     }
 }
 

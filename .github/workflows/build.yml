@@ -59,6 +59,11 @@ jobs:
           pack iRich.ipa
       - name: Take screenshots
         run: bash Scripts/screenshots.sh
+      - name: List text without a Chinese translation
+        continue-on-error: true
+        run: |
+          xcodebuild -exportLocalizations -project iRich.xcodeproj -localizationPath loc -exportLanguage zh-Hans CODE_SIGNING_ALLOWED=NO > loc.log 2>&1 || tail -20 loc.log
+          python3 Scripts/strings.py loc
       - name: Publish
         run: |
           zip -qj screenshots.zip shots/*.png

@@ -59,7 +59,7 @@ public struct ImportPreview: Sendable {
 public enum ImportError: LocalizedError {
     case noHeader
     public var errorDescription: String? {
-        "No heading row with a date and an amount was found. The file needs columns such as Date, Type, Amount, Category, Account and Note."
+        tr("No heading row with a date and an amount was found. The file needs columns such as Date, Type, Amount, Category, Account and Note.")
     }
 }
 

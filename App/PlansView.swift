@@ -43,7 +43,7 @@ struct BudgetRow: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 IconBadge(icon: category?.icon ?? "tray.full", color: category?.color ?? "blue", size: 30)
-                Text(category == nil ? "Everything" : store.db.categoryPath(budget.categoryID))
+                Text(category == nil ? String(localized: "Everything") : store.db.categoryPath(budget.categoryID))
                 Spacer()
                 MoneyText(status.spent, base)
             }
@@ -130,10 +130,10 @@ struct RecurringView: View {
     }
 
     private func status(_ r: Recurring, _ db: Database, _ p: Periods) -> String {
-        if !db.canPost(r.template) { return "Stopped: its ledger or account was deleted" }
-        if r.paused { return "Paused" }
-        if r.isFinished(p) { return "Finished" }
-        return "Next on \(r.date(at: r.nextIndex, p).formatted(date: .abbreviated, time: .omitted))"
+        if !db.canPost(r.template) { return String(localized: "Stopped: its ledger or account was deleted") }
+        if r.paused { return String(localized: "Paused") }
+        if r.isFinished(p) { return String(localized: "Finished") }
+        return String(localized: "Next on \(r.date(at: r.nextIndex, p).formatted(date: .abbreviated, time: .omitted))")
     }
 }
 
@@ -168,8 +168,8 @@ struct RecurringEditor: View {
             Form {
                 Section { TextField("Name", text: $r.name); TransactionField(t: $r.template) }
                 Section {
-                    Stepper("Every \(r.every) \(r.unit.rawValue)\(r.every == 1 ? "" : "s")", value: $r.every, in: 1...99)
-                    Picker("Unit", selection: $r.unit) { ForEach(PeriodUnit.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) } }.pickerStyle(.segmented)
+                    Stepper("Every \(r.every) × \(tr(r.unit.rawValue.capitalized))", value: $r.every, in: 1...99)
+                    Picker("Unit", selection: $r.unit) { ForEach(PeriodUnit.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0) } }.pickerStyle(.segmented)
                     DatePicker("First time", selection: $r.startDate)
                     Picker("Ends", selection: $ends) { Text("Never").tag(0); Text("On a date").tag(1); Text("After a number of times").tag(2) }
                     if ends == 1 { DatePicker("Last day", selection: Binding(get: { r.endDate ?? Date() }, set: { r.endDate = Calendar.current.startOfDay(for: $0) }), displayedComponents: .date) }
@@ -187,7 +187,7 @@ struct RecurringEditor: View {
     }
 
     private func save() {
-        if r.name.trimmingCharacters(in: .whitespaces).isEmpty { r.name = store.db.category(r.template.categoryID)?.name ?? r.template.kind.rawValue.capitalized }
+        if r.name.trimmingCharacters(in: .whitespaces).isEmpty { r.name = store.db.category(r.template.categoryID)?.name ?? tr(r.template.kind.rawValue.capitalized) }
         r.endDate = ends == 1 ? r.endDate ?? Calendar.current.startOfDay(for: Date()) : nil
         r.maxCount = ends == 2 ? r.maxCount ?? 12 : nil
         let p = store.db.periods
@@ -294,7 +294,7 @@ struct InstallmentEditor: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        if plan.name.isEmpty { plan.name = "Purchase" }
+                        if plan.name.isEmpty { plan.name = String(localized: "Purchase") }
                         store.change { $0.saveInstallment(plan) }
                         dismiss()
                     }
@@ -421,7 +421,7 @@ struct SavingEditor: View {
                     AmountField(title: goal.mode == .flexible ? "Target" : goal.mode == .fixed ? "Each time" : "First amount", value: $goal.amount)
                     if goal.mode == .weeks52 || goal.mode == .days365 { AmountField(title: "Add each time", value: $goal.increment) }
                     if goal.mode == .fixed {
-                        Picker("Every", selection: $goal.unit) { ForEach(PeriodUnit.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) } }
+                        Picker("Every", selection: $goal.unit) { ForEach(PeriodUnit.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0) } }
                         Stepper("\(goal.steps) times", value: $goal.steps, in: 1...600)
                     }
                     DatePicker("Start", selection: $goal.startDate, displayedComponents: .date)

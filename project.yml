@@ -2,6 +2,8 @@
 name: iRich
 options:
   bundleIdPrefix: com.irich
+  developmentLanguage: en
+  preGenCommand: python3 Scripts/strings.py # Makes the string catalogs from Scripts/zh-Hans.txt.
   deploymentTarget: { iOS: "17.0", watchOS: "10.0" }
 packages:
   IRichCore: { path: Core }
@@ -11,6 +13,8 @@ settings:
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
     GENERATE_INFOPLIST_FILE: NO
+    SWIFT_EMIT_LOC_STRINGS: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
 targets:
   iRich:
     type: application
@@ -33,6 +37,7 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: iRich
+        CFBundleLocalizations: [en, zh-Hans]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleURLTypes:
@@ -65,6 +70,7 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: iRich
+        CFBundleLocalizations: [en, zh-Hans]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
@@ -84,6 +90,7 @@ targets:
       path: Watch/Info.plist
       properties:
         CFBundleDisplayName: iRich
+        CFBundleLocalizations: [en, zh-Hans]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WKApplication: true

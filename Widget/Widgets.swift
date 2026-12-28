@@ -33,7 +33,7 @@ extension Entry {
 }
 
 struct Figure: View {
-    var title: String
+    var title: LocalizedStringKey
     var value: String
     var large = false
     var body: some View {
@@ -100,7 +100,7 @@ struct QuickWidgetView: View {
         }
     }
 
-    private func button(_ title: String, _ icon: String, _ host: String) -> some View {
+    private func button(_ title: LocalizedStringKey, _ icon: String, _ host: String) -> some View {
         Link(destination: URL(string: "irich://\(host)")!) {
             VStack(spacing: 3) { Image(systemName: icon).font(.headline); Text(title).font(.caption) }
                 .frame(maxWidth: .infinity, minHeight: 50).background(Color.income.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
@@ -128,7 +128,7 @@ struct PayableWidgetView: View {
             ForEach(rows.prefix(family == .systemSmall ? 2 : 3), id: \.self) { p in
                 VStack(alignment: .leading, spacing: 1) {
                     HStack { Text(p.name).lineLimit(1); Spacer(); if family != .systemSmall { Text(p.amount.money(p.currency)).monospacedDigit() } }.font(.subheadline.weight(.semibold))
-                    Text((family == .systemSmall ? p.amount.money(p.currency) + ", " : "Due ") + p.due.formatted(.dateTime.day().month())).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(family == .systemSmall ? "\(p.amount.money(p.currency)), \(p.due.formatted(.dateTime.day().month()))" : "Due \(p.due.formatted(.dateTime.day().month()))").font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .privacySensitive()
             }

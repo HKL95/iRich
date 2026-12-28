@@ -66,10 +66,10 @@ final class Store {
             try? FileManager.default.moveItem(at: Self.file, to: aside)
             if let backup = Self.localBackups().lazy.compactMap({ try? Backup.read($0).database }).first {
                 db = backup
-                notice = "Your data file could not be read, so iRich opened the latest backup. The original file was kept."
+                notice = String(localized: "Your data file could not be read, so iRich opened the latest backup. The original file was kept.")
             } else {
                 db = .starter(baseCurrency: currency, chinese: Self.isChinese)
-                notice = "Your data file could not be read and there was no backup. The original file was kept."
+                notice = String(localized: "Your data file could not be read and there was no backup. The original file was kept.")
             }
         }
     }
@@ -155,7 +155,7 @@ final class Store {
                 if let log { try JSONEncoder().encode(log).write(to: Self.logFile, options: .atomic) }
                 try copy.encoded().write(to: Self.file, options: .atomic)
             } catch {
-                Task { @MainActor in Store.shared.notice = "Your last change could not be saved: \(error.localizedDescription)" }
+                Task { @MainActor in Store.shared.notice = String(localized: "Your last change could not be saved: \(error.localizedDescription)") }
             }
             if let url = AppGroup.snapshotURL, let data = try? JSONEncoder().encode(WidgetSnapshot(copy)) {
                 try? data.write(to: url, options: .atomic)
@@ -214,7 +214,7 @@ final class Store {
                 try Backup(database: copy, withPhotos: true).data().write(to: external.appendingPathComponent(name), options: .atomic)
                 UserDefaults.standard.set(name, forKey: BackupFolder.lastKey)
             } catch {
-                Task { @MainActor in Store.shared.notice = "The automatic backup to your folder failed: \(error.localizedDescription)" }
+                Task { @MainActor in Store.shared.notice = String(localized: "The automatic backup to your folder failed: \(error.localizedDescription)") }
             }
         }
     }
@@ -320,8 +320,8 @@ enum Reminders {
         if defaults.bool(forKey: dailyKey) {
             let minutes = defaults.object(forKey: timeKey) as? Int ?? 21 * 60
             let content = UNMutableNotificationContent()
-            content.title = "Anything to record today?"
-            content.body = "Add today's spending while you still remember it."
+            content.title = String(localized: "Anything to record today?")
+            content.body = String(localized: "Add today's spending while you still remember it.")
             let when = DateComponents(hour: minutes / 60, minute: minutes % 60)
             center.add(UNNotificationRequest(identifier: "daily", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: true)))
         }
@@ -332,8 +332,8 @@ enum Reminders {
             var when = Calendar.current.dateComponents([.year, .month, .day], from: day)
             when.hour = 10
             let content = UNMutableNotificationContent()
-            content.title = "\(account.name) payment due in 2 days"
-            content.body = "\(credit.statementDue.money(account.currency)) is still unpaid."
+            content.title = String(localized: "\(account.name) payment due in 2 days")
+            content.body = String(localized: "\(credit.statementDue.money(account.currency)) is still unpaid.")
             center.add(UNNotificationRequest(identifier: account.id.uuidString, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
         }
     }

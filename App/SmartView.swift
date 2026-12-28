@@ -45,7 +45,7 @@ struct SmartView: View {
 
     private func read() {
         focused = false
-        guard let t = SmartEntry.parse(text, in: store.db) else { return message = "No amount was found. Try adding one, such as 12.50." }
+        guard let t = SmartEntry.parse(text, in: store.db) else { return message = String(localized: "No amount was found. Try adding one, such as 12.50.") }
         request = EntryRequest(transaction: t, isNew: true)
     }
 
@@ -66,9 +66,9 @@ struct SmartView: View {
         message = nil
         Task {
             defer { busy = false }
-            guard let data = try? await item.loadTransferable(type: Data.self) else { return message = "That picture could not be opened." }
+            guard let data = try? await item.loadTransferable(type: Data.self) else { return message = String(localized: "That picture could not be opened.") }
             let lines = await TextReader.lines(in: data)
-            guard var t = SmartEntry.parseReceipt(lines, in: store.db) else { return message = "No amount was found in that picture." }
+            guard var t = SmartEntry.parseReceipt(lines, in: store.db) else { return message = String(localized: "No amount was found in that picture.") }
             if let name = store.addPhoto(data) { t.photos = [name] }
             request = EntryRequest(transaction: t, isNew: true)
         }
@@ -115,10 +115,10 @@ final class Listener {
     func start() async -> String? {
         let speech = await Self.askForSpeech()
         guard speech == .authorized, await AVAudioApplication.requestRecordPermission() else {
-            return "Allow the microphone and speech recognition for iRich in the iPhone's Settings app."
+            return String(localized: "Allow the microphone and speech recognition for iRich in the iPhone's Settings app.")
         }
         guard let recognizer = SFSpeechRecognizer() ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US")), recognizer.isAvailable else {
-            return "Speech recognition isn't available right now."
+            return String(localized: "Speech recognition isn't available right now.")
         }
         words = ""
         do {
@@ -146,7 +146,7 @@ final class Listener {
             return nil
         } catch {
             stop()
-            return "Listening could not start: \(error.localizedDescription)"
+            return String(localized: "Listening could not start: \(error.localizedDescription)")
         }
     }
 

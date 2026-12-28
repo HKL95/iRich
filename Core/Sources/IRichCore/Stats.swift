@@ -120,17 +120,17 @@ public extension Database {
             case .category:
                 let own = e.categoryID.flatMap { byID[$0] }
                 let top = own?.parentID.flatMap { byID[$0] } ?? own
-                add(top?.id.uuidString ?? "none", top?.name ?? "Uncategorised", top?.id, e.amount)
+                add(top?.id.uuidString ?? "none", top?.name ?? tr("Uncategorised"), top?.id, e.amount)
             case .subcategory:
                 let own = e.categoryID.flatMap { byID[$0] }
-                add(own?.id.uuidString ?? "none", own?.name ?? "Uncategorised", own?.id, e.amount)
+                add(own?.id.uuidString ?? "none", own?.name ?? tr("Uncategorised"), own?.id, e.amount)
             case .payee:
-                add(e.payee, e.payee.isEmpty ? "No payee" : e.payee, nil, e.amount)
+                add(e.payee, e.payee.isEmpty ? tr("No payee") : e.payee, nil, e.amount)
             case .tag:
-                if e.tags.isEmpty { add("", "No tag", nil, e.amount) }
+                if e.tags.isEmpty { add("", tr("No tag"), nil, e.amount) }
                 for tag in e.tags { add(tag, tag, nil, e.amount) }
             case .account:
-                add(e.accountID?.uuidString ?? "none", account(e.accountID)?.name ?? "No account", nil, e.amount)
+                add(e.accountID?.uuidString ?? "none", account(e.accountID)?.name ?? tr("No account"), nil, e.amount)
             }
         }
         let total = amounts.values.reduce(Decimal(0)) { $0 + max($1.sum, 0) }

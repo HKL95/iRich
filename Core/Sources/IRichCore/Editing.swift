@@ -89,7 +89,7 @@ public extension Database {
         var t = Transaction(ledgerID: original.ledgerID, kind: .income, amount: amount, currency: original.currency, date: date)
         t.accountID = accountID
         t.payee = original.payee
-        t.note = "Refund" + (original.note.isEmpty ? "" : ": \(original.note)")
+        t.note = tr("Refund") + (original.note.isEmpty ? "" : ": \(original.note)")
         t.refundOf = id
         t.excludeFromBudget = original.excludeFromBudget
         transactions.append(t)
@@ -128,7 +128,7 @@ public extension Database {
             var t = Transaction(ledgerID: original.ledgerID, kind: gap > 0 ? .expense : .income, amount: abs(gap), currency: original.currency, date: date)
             t.categoryID = gap > 0 ? original.categoryID : nil
             t.payee = original.payee
-            t.note = gap > 0 ? "Not reimbursed" : "Reimbursed above cost"
+            t.note = gap > 0 ? tr("Not reimbursed") : tr("Reimbursed above cost")
             t.source = .claimDifference
             t.sourceID = id
             transactions.append(t)
@@ -138,7 +138,7 @@ public extension Database {
         var payment = Transaction(ledgerID: original.ledgerID, kind: .income, amount: received, currency: original.currency, date: date)
         payment.accountID = accountID
         payment.payee = original.payee
-        payment.note = "Reimbursement" + (original.note.isEmpty ? "" : ": \(original.note)")
+        payment.note = tr("Reimbursement") + (original.note.isEmpty ? "" : ": \(original.note)")
         payment.claimOf = id
         payment.source = .claimPayment
         transactions.append(payment)

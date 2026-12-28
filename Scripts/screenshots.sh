@@ -8,11 +8,14 @@ xcrun simctl boot "$device"
 xcrun simctl bootstatus "$device" -b >/dev/null
 xcrun simctl install "$device" build-sim/Build/Products/Debug-iphonesimulator/iRich.app
 mkdir -p shots
-for look in light dark; do
-  xcrun simctl ui "$device" appearance "$look"
+shoot() { # look, language, name ending
+  xcrun simctl ui "$device" appearance "$1"
   for screen in home entry stats accounts more; do
-    xcrun simctl launch --terminate-running-process "$device" com.irich.app -demo -screen "$screen" >/dev/null
+    xcrun simctl launch --terminate-running-process "$device" com.irich.app -demo -screen "$screen" -AppleLanguages "($2)" >/dev/null
     sleep 6
-    xcrun simctl io "$device" screenshot "shots/$screen-$look.png" >/dev/null
+    xcrun simctl io "$device" screenshot "shots/$screen-$3.png" >/dev/null
   done
-done
+}
+shoot light en light
+shoot dark en dark
+shoot light zh-Hans chinese

@@ -222,7 +222,7 @@ public extension Database {
                 t.id = UUID(seed: "installment.\(plan.id).full")
                 t.accountID = plan.accountID
                 t.categoryID = plan.categoryID
-                t.note = "\(plan.name) (full amount on card)"
+                t.note = "\(plan.name) (\(tr("full amount on card")))"
                 t.excludeFromStats = true
                 t.excludeFromBudget = true
                 t.source = .installment
@@ -246,7 +246,7 @@ public extension Database {
             var t = Transaction(ledgerID: loan.ledgerID, kind: kind, amount: amount, currency: loanAccount.currency, date: part.date)
             t.id = UUID(seed: "loan.\(loanAccount.id).\(part.index).\(note)")
             t.accountID = payFrom
-            t.note = "\(loanAccount.name) \(note) (\(part.index + 1)/\(loan.periods))"
+            t.note = "\(loanAccount.name) \(tr(note)) (\(part.index + 1)/\(loan.periods))"
             t.source = .loan
             t.sourceID = loanAccount.id
             t.sourceIndex = part.index
@@ -284,7 +284,7 @@ public extension Database {
             t.id = UUID(seed: "loan.\(account.id).payout")
             t.accountID = account.id
             t.toAccountID = receiving
-            t.note = "\(account.name) paid out"
+            t.note = "\(account.name) \(tr("paid out"))"
             t.source = .loan
             t.sourceID = account.id
             transactions.append(t)

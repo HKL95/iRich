@@ -85,17 +85,17 @@ public enum AccountType: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .cash: "Cash"
-        case .bank: "Bank account"
-        case .eWallet: "E-wallet"
-        case .creditCard: "Credit card"
-        case .investment: "Investment"
-        case .savings: "Savings"
-        case .prepaid: "Prepaid card"
-        case .loan: "Loan"
-        case .receivable: "Money lent"
-        case .payable: "Money borrowed"
-        case .other: "Other"
+        case .cash: tr("Cash")
+        case .bank: tr("Bank account")
+        case .eWallet: tr("E-wallet")
+        case .creditCard: tr("Credit card")
+        case .investment: tr("Investment")
+        case .savings: tr("Savings")
+        case .prepaid: tr("Prepaid card")
+        case .loan: tr("Loan")
+        case .receivable: tr("Money lent")
+        case .payable: tr("Money borrowed")
+        case .other: tr("Other")
         }
     }
 
@@ -239,10 +239,10 @@ public enum RepaymentMethod: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .equalPayment: "Equal payments"
-        case .equalPrincipal: "Equal principal"
-        case .interestFirst: "Interest first, principal at the end"
-        case .flatInterest: "Equal principal and flat interest"
+        case .equalPayment: tr("Equal payments")
+        case .equalPrincipal: tr("Equal principal")
+        case .interestFirst: tr("Interest first, principal at the end")
+        case .flatInterest: tr("Equal principal and flat interest")
         }
     }
 }
@@ -282,10 +282,10 @@ public enum SavingMode: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .fixed: "Fixed amount"
-        case .flexible: "Flexible"
-        case .weeks52: "52 weeks"
-        case .days365: "365 days"
+        case .fixed: tr("Fixed amount")
+        case .flexible: tr("Flexible")
+        case .weeks52: tr("52 weeks")
+        case .days365: tr("365 days")
         }
     }
 }
@@ -479,8 +479,8 @@ public enum DatabaseError: LocalizedError {
     case newerVersion, noLedger
     public var errorDescription: String? {
         switch self {
-        case .newerVersion: "This file was made by a newer version of iRich. Update the app to open it."
-        case .noLedger: "This file has no ledger in it, so it is not a complete iRich backup."
+        case .newerVersion: tr("This file was made by a newer version of iRich. Update the app to open it.")
+        case .noLedger: tr("This file has no ledger in it, so it is not a complete iRich backup.")
         }
     }
 }

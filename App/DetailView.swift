@@ -22,7 +22,7 @@ struct TransactionDetail: View {
         Form {
             Section {
                 VStack(spacing: 6) {
-                    Text(t.kind.rawValue.capitalized).font(.subheadline).foregroundStyle(.secondary)
+                    Text(t.kind.title).font(.subheadline).foregroundStyle(.secondary)
                     MoneyText(t.net, t.currency).font(.system(.largeTitle, design: .rounded).weight(.semibold))
                 }
                 .frame(maxWidth: .infinity)
@@ -85,8 +85,8 @@ struct TransactionDetail: View {
         let db = store.db
         Section {
             if t.kind != .transfer { LabeledContent("Category", value: db.categoryPath(t.categoryID)) }
-            LabeledContent(t.kind == .transfer ? "From" : "Account", value: db.account(t.accountID)?.name ?? "None")
-            if t.kind == .transfer { LabeledContent("To", value: db.account(t.toAccountID)?.name ?? "None") }
+            LabeledContent(t.kind == .transfer ? "From" : "Account", value: db.account(t.accountID)?.name ?? String(localized: "None"))
+            if t.kind == .transfer { LabeledContent("To", value: db.account(t.toAccountID)?.name ?? String(localized: "None")) }
             if let received = t.toAmount, let to = db.account(t.toAccountID) { LabeledContent("Received") { MoneyText(received, to.currency) } }
             LabeledContent("Date", value: t.date.formatted(date: .long, time: .shortened))
             LabeledContent("Ledger", value: db.ledger(t.ledgerID)?.name ?? "")

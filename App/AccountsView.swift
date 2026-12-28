@@ -193,7 +193,7 @@ struct AccountDetail: View {
 }
 
 extension Account {
-    var balanceTitle: String { type == .creditCard || type == .loan || type == .payable ? "Balance (minus means you owe)" : "Balance" }
+    var balanceTitle: LocalizedStringKey { type == .creditCard || type == .loan || type == .payable ? "Balance (minus means you owe)" : "Balance" }
 }
 
 struct AccountEditor: View {
@@ -286,7 +286,7 @@ struct AccountEditor: View {
 }
 
 struct DayPicker: View {
-    var title: String
+    var title: LocalizedStringKey
     @Binding var selection: Int?
     var body: some View {
         Picker(title, selection: $selection) {

@@ -18,7 +18,7 @@ public extension Database {
     var periods: Periods { Periods(settings: settings) }
 
     func categoryPath(_ id: UUID?) -> String {
-        guard let category = category(id) else { return "Uncategorised" }
+        guard let category = category(id) else { return tr("Uncategorised") }
         if let parent = self.category(category.parentID) { return "\(parent.name) › \(category.name)" }
         return category.name
     }
@@ -139,7 +139,7 @@ public extension Database {
         guard gap != 0 else { return nil }
         var t = Transaction(ledgerID: settings.defaultLedgerID, kind: gap > 0 ? .income : .expense, amount: abs(gap), currency: account.currency, date: date)
         t.accountID = accountID
-        t.note = "Balance adjustment"
+        t.note = tr("Balance adjustment")
         t.excludeFromStats = !countInStats
         t.excludeFromBudget = true
         t.source = .reconcile

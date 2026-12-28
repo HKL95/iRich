@@ -57,3 +57,6 @@ extension Decimal {
         formatted(.currency(code: currency).presentation(.narrow))
     }
 }
+
+/// Translates text that is only known while the app runs.
+func tr(_ english: String) -> String { Bundle.main.localizedString(forKey: english, value: nil, table: nil) }

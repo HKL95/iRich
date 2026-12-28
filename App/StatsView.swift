@@ -61,7 +61,7 @@ struct StatsView: View {
     }
 
     @ViewBuilder private func controls(_ now: DateInterval) -> some View {
-        Picker("Period", selection: $span) { ForEach(Span.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) } }
+        Picker("Period", selection: $span) { ForEach(Span.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0) } }
             .pickerStyle(.segmented)
             .onChange(of: span) { _, _ in offset = 0 }
         if span == .custom {
@@ -82,7 +82,7 @@ struct StatsView: View {
         let slices = store.db.slices(entries, income: income, by: key)
         let previous = store.db.slices(store.db.entries(ledgerID: ledger, in: interval(-1)), income: income, by: key)
         Picker("Show", selection: $income) { Text("Expense").tag(false); Text("Income").tag(true) }.pickerStyle(.segmented)
-        Picker("Group by", selection: $key) { ForEach(SliceKey.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) } }
+        Picker("Group by", selection: $key) { ForEach(SliceKey.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0) } }
         if slices.isEmpty {
             EmptyNote(title: "Nothing to show", icon: "chart.pie", text: "There are no records for this period.")
         } else {
@@ -130,7 +130,7 @@ struct SummaryTiles: View {
         .padding(.vertical, 4)
     }
 
-    private func tile(_ title: String, _ value: Decimal, _ old: Decimal?, small: Bool = false) -> some View {
+    private func tile(_ title: LocalizedStringKey, _ value: Decimal, _ old: Decimal?, small: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.subheadline).foregroundStyle(.secondary)
             MoneyText(value, currency).font(.system(small ? .title3 : .largeTitle, design: .rounded).weight(.semibold))
@@ -146,7 +146,8 @@ struct Change: View {
     var body: some View {
         if before > 0 {
             let change = ((now - before) / before).double
-            Label("\(abs(change).formatted(.percent.precision(.fractionLength(0)))) \(change >= 0 ? "more" : "less") than the period before",
+            let size = abs(change).formatted(.percent.precision(.fractionLength(0)))
+            Label(change >= 0 ? "\(size) more than the period before" : "\(size) less than the period before",
                   systemImage: change >= 0 ? "arrow.up.right" : "arrow.down.right")
                 .font(.caption).foregroundStyle(.secondary)
         }
@@ -213,7 +214,7 @@ struct CategoryDonut: View {
         let positive = slices.filter { $0.amount > 0 }
         var result = positive.prefix(7).map { Piece(id: $0.id, name: $0.name, amount: $0.amount, color: .named(store.db.category($0.categoryID)?.color ?? "gray")) }
         let rest = positive.dropFirst(7).reduce(Decimal(0)) { $0 + $1.amount }
-        if rest > 0 { result.append(Piece(id: "rest", name: "Everything else", amount: rest, color: .gray)) }
+        if rest > 0 { result.append(Piece(id: "rest", name: String(localized: "Everything else"), amount: rest, color: .gray)) }
         return result
     }
 
