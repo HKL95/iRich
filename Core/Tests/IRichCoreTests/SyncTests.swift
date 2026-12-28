@@ -166,4 +166,41 @@ final class SyncTests: XCTestCase {
         move.id = UUID()
         XCTAssertThrowsError(try db.checked(move))
     }
+
+    func testComputerPageManagesBudgetsAccountsAndCategories() throws {
+        var desk = WebDesk(), db = Database.starter(baseCurrency: "SGD")
+        let token = try XCTUnwrap(body(desk.respond(to: post("/api/login", "{\"code\":\"\(desk.code)\"}"), db: &db))["token"] as? String)
+        func send(_ path: String, _ json: String) -> String? { body(desk.respond(to: post(path, json, token: token), db: &db))["error"] as? String }
+        XCTAssertNotNil(body(desk.respond(to: post("/api/account", "{}"), db: &db))["error"])
+
+        let budget = "{\"ledgerID\":\"\(db.ledgers[0].id)\",\"period\":\"month\",\"amount\":\"300\"}"
+        XCTAssertNil(send("/api/budget", budget))
+        XCTAssertNotNil(send("/api/budget", budget))
+        XCTAssertEqual(db.budgets.map(\.amount), [300])
+
+        XCTAssertNil(send("/api/account", #"{"name":" Bank ","type":"bank","currency":"USD","balance":"100"}"#))
+        let bank = try XCTUnwrap(db.accounts.last)
+        XCTAssertEqual(bank.name, "Bank")
+        XCTAssertNil(send("/api/account", "{\"id\":\"\(bank.id)\",\"name\":\"Main\",\"type\":\"bank\",\"currency\":\"USD\",\"balance\":\"80\"}"))
+        XCTAssertEqual(db.balance(bank.id), 80)
+        XCTAssertNotNil(send("/api/account", #"{"name":"","type":"bank","currency":"USD","balance":"0"}"#))
+
+        let food = db.categories.first { $0.name == "Food" }!
+        XCTAssertNil(send("/api/category", "{\"name\":\"Tea\",\"kind\":\"expense\",\"parentID\":\"\(food.id)\"}"))
+        XCTAssertNotNil(send("/api/category", "{\"name\":\"Tea\",\"kind\":\"income\",\"parentID\":\"\(food.id)\"}"))
+        XCTAssertTrue(db.children(of: food.id).contains { $0.name == "Tea" })
+    }
+
+    func testBulkEditChangesAllOrNothing() throws {
+        var desk = WebDesk(), db = Database.starter(baseCurrency: "SGD")
+        let token = try XCTUnwrap(body(desk.respond(to: post("/api/login", "{\"code\":\"\(desk.code)\"}"), db: &db))["token"] as? String)
+        for text in ["lunch 5", "taxi 6", "salary 100"] { db.save(try XCTUnwrap(SmartEntry.parse(text, in: db))) }
+        let food = db.categories.first { $0.name == "Food" }!, ids = db.transactions.map { "\"\($0.id)\"" }, before = db.transactions
+        let mixed = post("/api/batch", "{\"ids\":[\(ids.joined(separator: ","))],\"categoryID\":\"\(food.id)\",\"tag\":\"#x\"}", token: token)
+        XCTAssertNotNil(body(desk.respond(to: mixed, db: &db))["error"])
+        XCTAssertEqual(db.transactions, before)
+        let same = post("/api/batch", "{\"ids\":[\(ids.prefix(2).joined(separator: ","))],\"categoryID\":\"\(food.id)\",\"tag\":\"#x\"}", token: token)
+        XCTAssertNil(body(desk.respond(to: same, db: &db))["error"])
+        XCTAssertEqual(db.transactions.map(\.tags), [["x"], ["x"], []])
+    }
 }

@@ -22,6 +22,7 @@ struct IRichApp: App {
                 .onOpenURL { url in store.pendingLink = Links.action(for: url, in: store.db) }
         }
         .onChange(of: phase) { _, new in
+            DeskServer.shared.follow(new)
             if new == .active { store.refresh() }
             if new == .background { store.flush() }
         }

@@ -8,6 +8,7 @@ struct MoreView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section { link("Edit on a computer", "desktopcomputer") { DeskView() } }
                 Section("Plan") {
                     link("Budgets", "gauge.with.needle") { BudgetsView() }
                     link("Recurring", "repeat") { RecurringView() }
@@ -26,7 +27,6 @@ struct MoreView: View {
                     link("Export", "square.and.arrow.up") { ExportView() }
                     link("Backups", "externaldrive") { BackupsView() }
                     link("Sync and family", "arrow.triangle.2.circlepath.icloud") { SyncView() }
-                    link("Edit on a computer", "desktopcomputer") { DeskView() }
                 }
                 Section("App") {
                     Toggle(isOn: $hidden) { Label("Hide amounts", systemImage: "eye.slash") }
@@ -604,7 +604,16 @@ struct ShortcutsHelp: View {
     var body: some View {
         List {
             Section("Shortcuts app and Siri") {
-                Text("Search for iRich in the Shortcuts app. You can add expenses, income and transfers, record from text or a picture, use a template, and ask for totals, balances and budgets.")
+                Text("Search for iRich in the Shortcuts app. Every action has more details under its arrow, such as tags, ledger and currency.")
+                Text("Under Saving, choose whether iRich saves right away, asks you first, or opens the filled-in record.")
+                Text("Find Record filters and sorts your records. Pass what it finds to Change Records, Delete Records or Export Records.")
+            }
+            Section("Ideas for automations") {
+                Text("Every evening: Get Summary, then Show Notification.")
+                Text("Every Sunday: Back Up iRich, then Save File.")
+                Text("On the first of the month: Export Records for last month, then Send Email.")
+                Text("When you arrive at work: Switch Ledger.")
+                Text("When a bank message arrives: Record from Text with the message.")
             }
             Section("Record Apple Pay by itself") {
                 Text("1. In the Shortcuts app, open Automation, tap +, and choose Transaction.")
@@ -621,6 +630,7 @@ struct ShortcutsHelp: View {
                 example("irich://income?amount=500&category=Bonus")
                 example("irich://transfer?amount=200&from_account=Cash&to_account=Bank")
                 example("irich://smart")
+                example("irich://computer")
                 example("irich://stats")
             } header: { Text("Links") } footer: {
                 Text("Links open the entry screen filled in, for you to check and save. You can also give currency, date (2026.01.31), time (18:30), payee, tag (one#two), discount, fee, book, claim=1, noBudget=1 and noCount=1.")
