@@ -67,10 +67,14 @@ jobs:
         run: bash Scripts/screenshots.sh
       - name: Collect the screenshots
         if: always()
-        run: zip -qj screenshots.zip shots/*.png
+        run: zip -qj screenshots.zip shots/*
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: screens, path: screenshots.zip }
+      - name: TEMPORARY pictures to look at
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "look-${{ github.run_number }}" screenshots.zip --repo "$GITHUB_REPOSITORY" --draft --title "Temporary pictures" --notes "Safe to delete."
       - name: List text without a Chinese translation
         continue-on-error: true
         run: |
