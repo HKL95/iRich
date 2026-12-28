@@ -26,7 +26,7 @@ struct HomeView: View {
                 .sorted { $0.date > $1.date }
             RecordList(transactions: shown(list)) {
                 Section {
-                    MonthBar(month: month, offset: $offset)
+                    MonthBar(month: month, offset: $offset).listRowSeparator(.hidden)
                     ForEach(layout.visibleCards) { card($0, month) }
                 }
                 if list.isEmpty {
