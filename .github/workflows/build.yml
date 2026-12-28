@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, "claude/**"]
     paths-ignore: ["**.md"]
   workflow_dispatch:
 
@@ -79,8 +79,9 @@ jobs:
 
   publish:
     needs: [test, ipa, screens]
+    # Other branches are only built and tested.
     # The IPA is still published when the walkthrough fails, so its pictures can be looked at.
-    if: ${{ !cancelled() && needs.test.result == 'success' && needs.ipa.result == 'success' }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.test.result == 'success' && needs.ipa.result == 'success' }}
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
