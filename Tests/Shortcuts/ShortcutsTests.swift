@@ -126,4 +126,92 @@ final class ShortcutsTests: XCTestCase {
         store.pendingLink = nil
         _ = try await intent.perform()
     }
+
+    func testFindChangeAndDelete() async throws {
+        // Everything Find Record does: filter, sort and limit.
+        let query = RecordQuery()
+        let food = [RecordTest { $0.category.localizedCaseInsensitiveContains("Food") }, RecordTest { $0.amount >= 20 }]
+        let sort = EntityQuerySort(by: \RecordEntity.$amount, order: .descending)
+        let found = try await query.entities(matching: food, mode: .and, sortedBy: [sort], limit: 3)
+        XCTAssertEqual(found.count, 3)
+        XCTAssertGreaterThanOrEqual(found[0].amount, found[1].amount)
+        XCTAssertTrue(found.allSatisfy { $0.category.contains("Food") && $0.amount >= 20 })
+
+        let change = ChangeRecordsIntent()
+        change.records = found
+        change.addTags = ["#trip", "trip"]
+        change.note = "Checked"
+        let changed = try await change.perform().value
+        XCTAssertEqual(changed?.count, 3)
+        XCTAssertTrue(found.allSatisfy { store.db.transaction($0.id)?.tags.filter { $0 == "trip" }.count == 1 })
+
+        let delete = DeleteRecordsIntent()
+        delete.records = found
+        delete.ask = false
+        let count = store.db.transactions.count
+        _ = try await delete.perform()
+        XCTAssertEqual(store.db.transactions.count, count - 3)
+    }
+
+    func testExtraDetails() async throws {
+        let intent = AddExpenseIntent()
+        intent.amount = 40
+        intent.discount = 5
+        intent.currency = "usd"
+        intent.tags = ["Work", "#Work", " Trip "]
+        intent.claim = true
+        intent.payee = "Hotel"
+        let record = try await intent.perform().value
+        XCTAssertEqual(record??.amount, 35)
+        XCTAssertEqual(newest.currency, "USD")
+        XCTAssertEqual(newest.tags, ["Work", "Trip"])
+        XCTAssertEqual(newest.claim, .pending)
+
+        let back = RecordReimbursementIntent()
+        back.record = RecordEntity(newest, store.db)
+        let id = newest.id
+        _ = try await back.perform()
+        XCTAssertEqual(store.db.transaction(id)?.claim, .settled)
+
+        intent.currency = "coins"
+        do { _ = try await intent.perform(); XCTFail("A made-up currency was accepted") } catch {}
+    }
+
+    func testBudgetSummaryAndFiles() async throws {
+        let set = SetBudgetIntent()
+        set.amount = 900
+        set.period = .month
+        _ = try await set.perform()
+        let get = GetBudgetIntent()
+        get.period = .month
+        get.figure = .limit
+        let limit = try await get.perform().value
+        XCTAssertEqual(limit, 900)
+
+        let summary = GetSummaryIntent()
+        summary.span = .month
+        let text = try await summary.perform().value
+        XCTAssertTrue(try XCTUnwrap(text).contains("Spent"))
+
+        let export = ExportRecordsIntent()
+        export.span = .month
+        export.format = .csv
+        let csv = try await export.perform().value
+        XCTAssertGreaterThan(try XCTUnwrap(csv).data.count, 500)
+
+        let backup = BackUpIntent()
+        backup.photos = false
+        let file = try await backup.perform().value
+        let restored = try JSONDecoder().decode(Backup.self, from: try XCTUnwrap(file).data)
+        XCTAssertEqual(restored.database.transactions.count, store.db.transactions.count)
+    }
+
+    func testMatchBalance() async throws {
+        let intent = MatchBalanceIntent()
+        intent.account = try await account("Everyday Bank")
+        intent.balance = 1234.5
+        intent.count = false
+        _ = try await intent.perform()
+        XCTAssertEqual(store.db.balance(intent.account.id), Decimal(string: "1234.5"))
+    }
 }

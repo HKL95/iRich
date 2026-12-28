@@ -42,6 +42,7 @@ struct MainView: View {
     @State private var tab = Tab.home
     @State private var entry: EntryRequest?
     @State private var smart = false
+    @State private var computer = false
     @AppStorage("quickOpen") private var quickOpen = false
     @State private var opened = false
 
@@ -56,6 +57,12 @@ struct MainView: View {
         }
         .sheet(item: $entry) { EntryView(request: $0) }
         .sheet(isPresented: $smart) { SmartView() }
+        .sheet(isPresented: $computer) {
+            NavigationStack {
+                DeskView().navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { computer = false } } }
+            }
+        }
         .alert("iRich", isPresented: Binding(get: { store.notice != nil }, set: { if !$0 { store.notice = nil } })) {
             Button("OK") {}
         } message: { Text(store.notice ?? "") }
@@ -95,6 +102,7 @@ struct MainView: View {
         case .accounts: tab = .accounts
         case .stats: tab = .stats
         case .smart: smart = true
+        case .computer: computer = true
         case .add(let kind): add(kind)
         case .draft(let t): entry = EntryRequest(transaction: t, isNew: true)
         }

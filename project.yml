@@ -117,19 +117,7 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.irich.app.shortcutstests
-  # Has no target app, so it checks the copy that is already installed.
-  iRichInShortcutsTests:
-    type: bundle.ui-testing
-    platform: iOS
-    sources: [Tests/ShortcutsApp]
-    settings:
-      base:
-        GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: com.irich.app.inshortcutstests
 schemes:
-  InShortcuts:
-    build: { targets: { iRichInShortcutsTests: [test] } }
-    test: { targets: [iRichInShortcutsTests] }
   iRich:
     build: { targets: { iRich: all, iRichTests: [test], iRichShortcutsTests: [test] } }
     test: { targets: [iRichShortcutsTests, iRichTests] }
