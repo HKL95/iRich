@@ -41,6 +41,7 @@ The lists come from each app's App Store page and iCost's help site.
 | Change or delete many records at once | Yes | Not listed |
 | Entry by text, speech, and receipt or screenshot | Yes | Not listed |
 | Siri, Shortcuts and links | Yes | Not listed |
+| Shortcuts that find, change, delete and export records, back up, set budgets and switch ledger | Not listed | Not listed |
 | Home Screen and Lock Screen widgets | Yes | Yes |
 | Passcode with Face ID and a delay | Yes | Yes |
 | Hide amounts, dark mode, and opening straight to a new record | Yes | Not listed |
@@ -50,7 +51,7 @@ The lists come from each app's App Store page and iCost's help site.
 | Apple Pay payments recorded by a Shortcuts automation | Yes | Not listed |
 | Syncing between devices through a shared iCloud Drive folder | Yes | Yes |
 | Sharing with family through the same folder | Yes | Not listed |
-| View and edit on a computer over Wi-Fi | Not listed | Yes |
+| View and edit records, budgets, accounts and categories on a computer over Wi-Fi | Not listed | Yes |
 | Apple Watch app | Yes | Not listed |
 | Share a record as a picture | Yes | Not listed |
 | English and Chinese interface | Yes | Not listed |
@@ -63,5 +64,5 @@ These come from installing the app outside the App Store, without a paid Apple d
 - **Syncing** sends changes a few seconds after you make them and checks for others every 30 seconds while the app is open. iCloud Drive decides how fast the files travel. Nothing syncs while the app is closed. Apple's own live sync needs a paid account.
 - **Family sharing** covers everything in the shared folder. You can't share one ledger and keep another private.
 - **The Apple Watch app** comes in its own IPA, `iRich-with-watch.ipa`. A free Apple ID or some installers may refuse it.
-- **Computer editing** uses an unencrypted connection, protected by a code. Use it on Wi-Fi you trust, with the iPhone screen left open.
+- **Computer editing** uses an unencrypted connection, protected by a code. Use it on Wi-Fi you trust. iRich has to stay open on the iPhone, because iOS stops the connection when you leave the app.
 - **Recording Apple Pay payments** needs a one-time automation in the Shortcuts app. Apple gives apps no other way to see payments.
