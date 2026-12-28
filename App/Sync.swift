@@ -6,6 +6,8 @@ enum SyncFolder {
     private static let bookmarkKey = "syncFolder"
     private static let ext = "irichsync"
 
+    static var isSet: Bool { UserDefaults.standard.data(forKey: bookmarkKey) != nil }
+
     static var url: URL? {
         guard let data = UserDefaults.standard.data(forKey: bookmarkKey) else { return nil }
         var stale = false

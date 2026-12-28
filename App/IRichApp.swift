@@ -1,10 +1,10 @@
 import IRichCore
-import LocalAuthentication
 import SwiftUI
 
 @main
 struct IRichApp: App {
     @State private var store = Store.shared
+    @State private var layout = Layout.shared
     @Environment(\.scenePhase) private var phase
     @AppStorage("appearance") private var appearance = "system"
 
@@ -15,9 +15,10 @@ struct IRichApp: App {
 
     var body: some Scene {
         WindowGroup {
-            LockGate { MainView() }
+            LockGate(appearance: appearance) { MainView() }
                 .environment(store)
-                .tint(.income)
+                .tint(layout.accentColor)
+                .fontDesign(layout.font.design)
                 .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
                 .onOpenURL { url in store.pendingLink = Links.action(for: url, in: store.db) }
         }
@@ -28,7 +29,26 @@ struct IRichApp: App {
     }
 }
 
-enum Tab: String { case home, stats, accounts, more }
+enum Tab: String, Codable, CaseIterable {
+    case home, stats, accounts, more
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .home: "Records"
+        case .stats: "Statistics"
+        case .accounts: "Accounts"
+        case .more: "More"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .home: "list.bullet.rectangle"
+        case .stats: "chart.pie"
+        case .accounts: "creditcard"
+        case .more: "ellipsis"
+        }
+    }
+}
 
 /// What the entry sheet should open with.
 struct EntryRequest: Identifiable {
@@ -39,7 +59,8 @@ struct EntryRequest: Identifiable {
 
 struct MainView: View {
     @Environment(Store.self) private var store
-    @State private var tab = Tab.home
+    @State private var tab = Layout.shared.startTab
+    @Namespace private var zoom
     @State private var entry: EntryRequest?
     @State private var smart = false
     @AppStorage("quickOpen") private var quickOpen = false
@@ -48,13 +69,20 @@ struct MainView: View {
     var body: some View {
         @Bindable var store = store
         TabView(selection: $tab) {
-            HomeView(add: { add($0) }, smart: { smart = true })
-                .tabItem { Label("Records", systemImage: "list.bullet.rectangle") }.tag(Tab.home)
-            StatsView().tabItem { Label("Statistics", systemImage: "chart.pie") }.tag(Tab.stats)
-            AccountsView().tabItem { Label("Accounts", systemImage: "creditcard") }.tag(Tab.accounts)
-            MoreView().tabItem { Label("More", systemImage: "ellipsis") }.tag(Tab.more)
+            ForEach(Layout.shared.tabs, id: \.self) { item in
+                Group {
+                    switch item {
+                    case .home: HomeView(add: { add($0) }, smart: { smart = true }, zoom: zoom)
+                    case .stats: StatsView()
+                    case .accounts: AccountsView()
+                    case .more: MoreView()
+                    }
+                }
+                .tabItem { Label(item.title, systemImage: item.icon) }.tag(item)
+            }
         }
-        .sheet(item: $entry) { EntryView(request: $0) }
+        .sensoryFeedback(.selection, trigger: tab)
+        .sheet(item: $entry) { EntryView(request: $0).navigationTransition(.zoom(sourceID: "add", in: zoom)) }
         .sheet(isPresented: $smart) { SmartView() }
         .alert("iRich", isPresented: Binding(get: { store.notice != nil }, set: { if !$0 { store.notice = nil } })) {
             Button("OK") {}
@@ -97,161 +125,6 @@ struct MainView: View {
         case .smart: smart = true
         case .add(let kind): add(kind)
         case .draft(let t): entry = EntryRequest(transaction: t, isNew: true)
-        }
-    }
-}
-
-// MARK: Lock
-
-struct LockGate<Content: View>: View {
-    @ViewBuilder var content: Content
-    @Environment(\.scenePhase) private var phase
-    @AppStorage("lockDelay") private var delay = 0
-    @AppStorage("useBiometrics") private var biometrics = true
-    @State private var locked = Passcode.isSet
-    @State private var leftAt: Date?
-
-    private var state: LockCover.State {
-        locked ? .locked : phase != .active && Passcode.isSet ? .covered : .open
-    }
-
-    var body: some View {
-        ZStack {
-            // While locked the content stays in place but can't be seen, touched or read out.
-            content.accessibilityHidden(locked)
-            if state != .open { Rectangle().fill(.background).ignoresSafeArea() }
-        }
-        .background(LockCover(state: state, biometrics: biometrics) { locked = false })
-        .onChange(of: phase) { _, new in
-            if new == .background { leftAt = Date() }
-            if new == .active, let left = leftAt {
-                if Passcode.isSet, Date().timeIntervalSince(left) >= Double(delay) { locked = true }
-                leftAt = nil
-            }
-        }
-    }
-}
-
-/// Sheets sit above the main window, so the lock goes in a window of its own.
-struct LockCover: UIViewRepresentable {
-    enum State { case open, covered, locked }
-    var state: State
-    var biometrics: Bool
-    var unlock: () -> Void
-
-    final class Coordinator {
-        var window: UIWindow?
-        var shown = State.open
-    }
-    func makeCoordinator() -> Coordinator { Coordinator() }
-    func makeUIView(context: Context) -> UIView { UIView() }
-
-    func updateUIView(_ view: UIView, context: Context) {
-        let coordinator = context.coordinator, cover = self
-        DispatchQueue.main.async {
-            guard cover.state != coordinator.shown else { return }
-            if cover.state == .open {
-                coordinator.window?.isHidden = true
-                coordinator.window = nil
-                coordinator.shown = .open
-                return
-            }
-            guard let scene = view.window?.windowScene else { return }
-            let window = coordinator.window ?? UIWindow(windowScene: scene)
-            window.windowLevel = .alert + 1
-            window.rootViewController = cover.state == .locked
-                ? UIHostingController(rootView: AnyView(LockView(biometrics: cover.biometrics, unlock: cover.unlock)))
-                : UIHostingController(rootView: AnyView(Color(.systemBackground).ignoresSafeArea()))
-            window.isHidden = false
-            coordinator.window = window
-            coordinator.shown = cover.state
-        }
-    }
-}
-
-struct LockView: View {
-    var biometrics: Bool
-    var unlock: () -> Void
-    @State private var code = ""
-    @State private var wrong = 0
-    @State private var waitUntil = Date.distantPast
-    @State private var asked = false
-
-    var body: some View {
-        VStack(spacing: 28) {
-            Spacer()
-            Image(systemName: "lock.fill").font(.largeTitle).foregroundStyle(.secondary)
-            Text(wrong == 0 ? "Enter your passcode" : "Wrong passcode").font(.headline)
-            PinPad(code: $code) { check() }
-            if biometrics { Button("Use Face ID or Touch ID") { authenticate() } }
-            Spacer()
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(.systemBackground))
-        .onAppear {
-            guard biometrics, !asked else { return }
-            asked = true
-            authenticate()
-        }
-    }
-
-    private func check() {
-        defer { code = "" }
-        guard Date() >= waitUntil else { return }
-        if Passcode.matches(code) { return unlock() }
-        wrong += 1
-        // Slow down guessing after a few misses.
-        if wrong >= 5 { waitUntil = Date().addingTimeInterval(Double(min(300, 15 * (wrong - 4)))) }
-    }
-
-    private func authenticate() {
-        let context = LAContext()
-        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else { return }
-        context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Unlock iRich") { ok, _ in
-            if ok { DispatchQueue.main.async { unlock() } }
-        }
-    }
-}
-
-struct PinPad: View {
-    @Binding var code: String
-    var length = 6
-    var done: () -> Void
-
-    var body: some View {
-        VStack(spacing: 24) {
-            HStack(spacing: 14) {
-                ForEach(0..<length, id: \.self) { i in
-                    Circle().strokeBorder(Color.primary, lineWidth: 1.5)
-                        .background(Circle().fill(i < code.count ? Color.primary : Color.clear))
-                        .frame(width: 14, height: 14)
-                }
-            }
-            .accessibilityLabel("\(code.count) of \(length) digits entered")
-            Grid(horizontalSpacing: 22, verticalSpacing: 14) {
-                ForEach(0..<3, id: \.self) { row in
-                    GridRow { ForEach(1..<4, id: \.self) { digit(String(row * 3 + $0)) } }
-                }
-                GridRow {
-                    Color.clear.frame(width: 72, height: 72)
-                    digit("0")
-                    Button { if !code.isEmpty { code.removeLast() } } label: {
-                        Image(systemName: "delete.left").font(.title2).frame(width: 72, height: 72)
-                    }
-                    .accessibilityLabel("Delete")
-                }
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    private func digit(_ value: String) -> some View {
-        Button {
-            guard code.count < length else { return }
-            code += value
-            if code.count == length { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { done() } }
-        } label: {
-            Text(value).font(.title).frame(width: 72, height: 72).background(Color(.secondarySystemFill), in: Circle())
         }
     }
 }

@@ -43,6 +43,12 @@ public struct WorthPoint: Identifiable, Hashable, Sendable {
     public var id: Date { date }
 }
 
+public struct DayGroup: Identifiable, Hashable, Sendable {
+    public var id: Date
+    public var items: [Transaction]
+    public var totals: Totals
+}
+
 public struct BudgetStatus: Hashable, Sendable {
     public var interval: DateInterval
     public var spent: Decimal
@@ -160,11 +166,34 @@ public extension Database {
     func netWorthHistory(_ unit: PeriodUnit, count: Int, now: Date = Date()) -> [WorthPoint] {
         let p = periods
         let current = p.interval(unit, containing: now)
-        return (0..<count).reversed().map { back in
-            let interval = p.neighbour(unit, of: current, offset: -back)
-            let end = min(interval.end.addingTimeInterval(-0.001), now)
-            return WorthPoint(date: interval.start, value: netWorth(asOf: end).total)
+        let intervals = (0..<count).reversed().map { p.neighbour(unit, of: current, offset: -$0) }
+        let worths = netWorth(at: intervals.map { min($0.end.addingTimeInterval(-0.001), now) })
+        return zip(intervals, worths).map { WorthPoint(date: $0.start, value: $1.total) }
+    }
+
+    /// Transactions by day, newest day first, each with that day's totals.
+    func dayGroups(_ list: [Transaction], calendar: Calendar = .current) -> [DayGroup] {
+        guard !list.isEmpty else { return [] }
+        let ids = Set(list.map(\.id))
+        let entries = Dictionary(entries(ledgerID: nil).lazy.filter { ids.contains($0.transactionID) }.map { ($0.transactionID, $0) }, uniquingKeysWith: { $1 })
+        var groups: [DayGroup] = [], index: [Date: Int] = [:]
+        // Finding the start of a day is slow, so it is only looked up when the day changes.
+        var day: DateInterval?, current = 0
+        for t in list {
+            if day.map({ t.date >= $0.start && t.date < $0.end }) != true {
+                let next = calendar.dateInterval(of: .day, for: t.date) ?? DateInterval(start: calendar.startOfDay(for: t.date), duration: 86400)
+                day = next
+                current = index[next.start] ?? groups.count
+                if current == groups.count {
+                    index[next.start] = current
+                    groups.append(DayGroup(id: next.start, items: [], totals: Totals()))
+                }
+            }
+            groups[current].items.append(t)
+            guard let e = entries[t.id] else { continue }
+            if e.isIncome { groups[current].totals.income += e.amount } else { groups[current].totals.expense += e.amount }
         }
+        return groups.sorted { $0.id > $1.id }
     }
 
     // MARK: Budgets

@@ -42,6 +42,7 @@ struct StatsView: View {
                     NavigationLink { YearView() } label: { Label("Year in review", systemImage: "sparkles") }
                 }
             }
+            .listLook()
             .navigationTitle("Statistics")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
