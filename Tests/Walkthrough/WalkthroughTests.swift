@@ -30,14 +30,30 @@ final class WalkthroughTests: XCTestCase {
     func testEveryPageUnderMore() {
         continueAfterFailure = true
         open("more")
-        for name in ["Budgets", "Recurring", "Installments", "Savings", "Reimbursements", "Categories", "Ledgers", "Templates", "Currencies", "Import",
-                     "Export", "Backups", "Sync and family", "Edit on a computer", "Layout and look", "Passcode", "Reminders", "Preferences", "Shortcuts and links"] {
+        for name in ["Edit on a computer", "Budgets", "Recurring", "Installments", "Savings", "Reimbursements", "Categories", "Ledgers", "Templates", "Currencies", "Import",
+                     "Export", "Backups", "Sync and family", "Layout and look", "Passcode", "Reminders", "Preferences", "Shortcuts and links", "About"] {
             row(name).tap()
             XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 5), "\(name) did not open")
             shoot("more-\(name)")
             app.navigationBars.buttons.firstMatch.tap()
             XCTAssertTrue(app.navigationBars["More"].waitForExistence(timeout: 5))
         }
+    }
+
+    func testFindAnUpdate() {
+        open("more")
+        row("About").tap()
+        row("Check for updates").tap()
+        let update = app.buttons["Update to iRich 0.1.999"].firstMatch
+        XCTAssertTrue(update.waitForExistence(timeout: 5))
+        update.tap()
+        XCTAssertTrue(app.navigationBars["Update"].waitForExistence(timeout: 5))
+        shoot("flow-update")
+        app.swipeUp()
+        XCTAssertTrue(app.buttons["Install with SideStore"].waitForExistence(timeout: 5))
+        shoot("flow-update-install")
+        app.buttons["Later"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 5))
     }
 
     func testAddAnExpenseAndOpenIt() {

@@ -10,7 +10,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "0.1.0" # GitHub replaces the last number with the build number.
     CURRENT_PROJECT_VERSION: "1"
     GENERATE_INFOPLIST_FILE: NO
     SWIFT_EMIT_LOC_STRINGS: YES
@@ -43,6 +43,7 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.irich.app
             CFBundleURLSchemes: [irich]
+        LSApplicationQueriesSchemes: [sidestore, localdevvpn]
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UISupportedInterfaceOrientations~ipad:

@@ -37,6 +37,9 @@ struct StatsView: View {
                 }
                 Section { SummaryTiles(totals: totals, before: before, currency: db.settings.baseCurrency) }
                 Section("Income and expense") { TrendChart(points: db.trend(entries, in: now, by: bucket(now)), unit: bucket(now), currency: db.settings.baseCurrency) }
+                Section {
+                    NavigationLink { ChartsView(ledger: ledger) } label: { Label("More charts", systemImage: "chart.xyaxis.line") }
+                }
                 Section { breakdown(entries, now) }
                 Section {
                     NavigationLink { YearView() } label: { Label("Year in review", systemImage: "sparkles") }
@@ -207,6 +210,8 @@ struct CategoryDonut: View {
     @Environment(Store.self) private var store
     var slices: [Slice]
     var currency: String
+    @State private var angle: Double?
+    @State private var picked: String?
 
     private struct Piece: Identifiable { var id: String; var name: String; var amount: Decimal; var color: Color }
 
@@ -220,19 +225,29 @@ struct CategoryDonut: View {
     }
 
     var body: some View {
-        let pieces = self.pieces
+        let pieces = self.pieces, chosen = pieces.first { $0.id == picked }
         Chart(pieces) { piece in
             SectorMark(angle: .value("Amount", piece.amount.double), innerRadius: .ratio(0.68), angularInset: 1.5)
                 .cornerRadius(3)
                 .foregroundStyle(piece.color)
+                .opacity(chosen == nil || chosen?.id == piece.id ? 1 : 0.35)
                 .accessibilityLabel(piece.name)
                 .accessibilityValue(piece.amount.money(currency))
         }
         .chartLegend(.hidden)
+        .chartAngleSelection(value: $angle)
+        .onChange(of: angle) { old, new in
+            guard let new else { return }
+            var end = 0.0
+            let hit = pieces.first { end += $0.amount.double; return new <= end }?.id
+            // Tapping the same part again goes back to the total.
+            withAnimation(.snappy) { picked = old == nil && hit == picked ? nil : hit }
+        }
+        .sensoryFeedback(.selection, trigger: picked)
         .chartBackground { _ in
             VStack(spacing: 2) {
-                Text("Total").font(.caption).foregroundStyle(.secondary)
-                MoneyText(slices.reduce(0) { $0 + $1.amount }, currency).font(.headline)
+                if let chosen { Text(chosen.name).font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: 110) } else { Text("Total").font(.caption).foregroundStyle(.secondary) }
+                MoneyText(chosen?.amount ?? slices.reduce(0) { $0 + $1.amount }, currency).font(.headline)
             }
         }
         .frame(height: 190)

@@ -8,6 +8,7 @@ struct MoreView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section { link("Edit on a computer", "desktopcomputer") { DeskView() } }
                 Section("Plan") {
                     link("Budgets", "gauge.with.needle") { BudgetsView() }
                     link("Recurring", "repeat") { RecurringView() }
@@ -24,9 +25,8 @@ struct MoreView: View {
                 Section("Data") {
                     link("Import", "square.and.arrow.down") { ImportView() }
                     link("Export", "square.and.arrow.up") { ExportView() }
-                    link("Backups", "externaldrive") { BackupsView() }
+                    link("Backups", "icloud") { BackupsView() }
                     link("Sync and family", "arrow.triangle.2.circlepath.icloud") { SyncView() }
-                    link("Edit on a computer", "desktopcomputer") { DeskView() }
                 }
                 Section("App") {
                     Toggle(isOn: $hidden) { Label("Hide amounts", systemImage: "eye.slash") }
@@ -35,6 +35,7 @@ struct MoreView: View {
                     link("Reminders", "bell") { RemindersView() }
                     link("Preferences", "slider.horizontal.3") { PreferencesView() }
                     link("Shortcuts and links", "link") { ShortcutsHelp() }
+                    link("About", "info.circle") { AboutView() }
                 }
             }
             .listLook()
@@ -346,67 +347,134 @@ struct CurrenciesView: View {
     }
 }
 
-// MARK: Import, export and backups
+// MARK: Import and export
 
 struct ImportView: View {
     @Environment(Store.self) private var store
     @State private var choosing = false
+    @State private var reading = false
     @State private var preview: ImportPreview?
+    @State private var newAccounts: [String] = []
     @State private var includeDuplicates = false
+    @State private var ledger: UUID?
+    @State private var done: ImportResult?
     @State private var message: String?
 
     var body: some View {
         List {
             Section {
-                Button("Choose a CSV file", systemImage: "doc.badge.plus") { choosing = true }
+                Button("Choose a file", systemImage: "doc.badge.plus") { choosing = true }.disabled(reading)
+                if reading { HStack { Text("Reading the file"); Spacer(); ProgressView() } }
                 if let message { Text(message) }
+                if let done {
+                    Button("Undo this import", systemImage: "arrow.uturn.backward", role: .destructive) {
+                        store.change { $0.undoImport(done) }
+                        self.done = nil
+                        message = String(localized: "The import was undone.")
+                    }
+                }
             } footer: {
-                Text("Works with files from iRich, WeChat Pay and Alipay, and with any sheet that has Date and Amount headings. Save Excel files as CSV first.")
+                Text(done == nil ? "Works with Excel and CSV files from iCost and iRich, bills from WeChat Pay and Alipay, and any sheet that has Date and Amount headings."
+                     : "Check your account balances. If one is off, open the account and match it to the real balance.")
             }
-            if let preview {
-                let duplicates = preview.rows.filter(\.isDuplicate).count
-                let rows = preview.rows.filter { includeDuplicates || !$0.isDuplicate }
-                Section {
-                    LabeledContent("Records found", value: "\(preview.rows.count)")
-                    if duplicates > 0 { Toggle("Include \(duplicates) you already have", isOn: $includeDuplicates) }
-                    if !preview.skipped.isEmpty { LabeledContent("Lines skipped", value: "\(preview.skipped.count)") }
-                    Button("Import \(rows.count) records") {
-                        store.change { $0.importRows(rows) }
-                        message = String(localized: "\(rows.count) records imported.")
-                        self.preview = nil
-                    }
-                    .disabled(rows.isEmpty)
-                }
-                Section("Preview") {
-                    ForEach(rows.prefix(50)) { row in
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack {
-                                Text(row.categoryName.isEmpty ? tr(row.transaction.kind.rawValue.capitalized) : row.categoryName)
-                                Spacer()
-                                MoneyText(row.transaction.kind == .expense ? -row.transaction.net : row.transaction.net, row.transaction.currency)
-                            }
-                            Text([row.transaction.date.formatted(date: .abbreviated, time: .omitted), row.accountName, row.transaction.payee, row.transaction.note].filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                    }
+            if preview == nil, done == nil {
+                Section("Moving from iCost") {
+                    Text("1. In iCost, open Settings, then Bill Export, and export all your records.")
+                    Text("2. Save the file to the Files app.")
+                    Text("3. Choose it here. You can look through the records before anything is saved.")
                 }
             }
+            if let preview { summary(preview) }
         }
         .navigationTitle("Import")
-        .fileImporter(isPresented: $choosing, allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .plainText]) { result in
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [.spreadsheet, UTType(filenameExtension: "xlsx") ?? .spreadsheet, .commaSeparatedText, .tabSeparatedText, .plainText]) { result in
             message = nil
             preview = nil
-            do {
-                let url = try result.get()
-                let ok = url.startAccessingSecurityScopedResource()
-                defer { if ok { url.stopAccessingSecurityScopedResource() } }
-                let data = try Data(contentsOf: url)
-                // Alipay saves its bills in an older Chinese encoding.
-                let gb18030 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
-                guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: gb18030) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
-                preview = try store.db.previewImport(text)
-            } catch { message = error.localizedDescription }
+            done = nil
+            switch result {
+            case .success(let url): read(url)
+            case .failure(let error): message = error.localizedDescription
+            }
         }
+    }
+
+    @ViewBuilder private func summary(_ preview: ImportPreview) -> some View {
+        let duplicates = preview.rows.filter(\.isDuplicate).count
+        let rows = preview.rows.filter { includeDuplicates || !$0.isDuplicate }
+        Section {
+            LabeledContent("Records found", value: "\(preview.rows.count)")
+            if duplicates > 0 { Toggle("Include \(duplicates) you already have", isOn: $includeDuplicates) }
+            if !newAccounts.isEmpty { LabeledContent("New accounts", value: newAccounts.joined(separator: ", ")) }
+            if store.db.ledgers.filter({ !$0.archived }).count > 1, preview.rows.contains(where: \.ledgerName.isEmpty) {
+                Picker("Ledger", selection: $ledger) {
+                    ForEach(store.db.ledgers.filter { !$0.archived }) { Text($0.name).tag(Optional($0.id)) }
+                }
+            }
+            if !preview.skipped.isEmpty {
+                NavigationLink { SkippedLinesView(lines: preview.skipped) } label: { LabeledContent("Lines skipped", value: "\(preview.skipped.count)") }
+            }
+            Button("Import \(rows.count) records") {
+                store.change { done = $0.importRows(rows, into: ledger) }
+                message = String(localized: "\(rows.count) records imported.")
+                self.preview = nil
+            }
+            .disabled(rows.isEmpty)
+        }
+        Section("Preview") {
+            ForEach(rows.prefix(50)) { row in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text(row.categoryName.isEmpty ? tr(row.transaction.kind.rawValue.capitalized) : row.categoryName)
+                        Spacer()
+                        MoneyText(row.transaction.kind == .expense ? -row.transaction.net : row.transaction.net, row.transaction.currency)
+                    }
+                    Text([row.transaction.date.formatted(date: .abbreviated, time: .omitted),
+                          row.toAccountName.isEmpty || row.transaction.kind != .transfer ? row.accountName : "\(row.accountName) → \(row.toAccountName)",
+                          row.transaction.payee, row.transaction.note].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+        }
+    }
+
+    private func read(_ url: URL) {
+        reading = true
+        let db = store.db
+        ledger = db.settings.defaultLedgerID
+        Task {
+            do {
+                // Years of records take a moment, so keep the screen responsive meanwhile.
+                let found = try await Task.detached(priority: .userInitiated) {
+                    let ok = url.startAccessingSecurityScopedResource()
+                    defer { if ok { url.stopAccessingSecurityScopedResource() } }
+                    let data = try Data(contentsOf: url)
+                    if XLSX.isWorkbook(data) { return try db.previewImport(sheets: XLSX.read(data)) }
+                    // Alipay saves its bills in an older Chinese encoding.
+                    let gb18030 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
+                    guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: gb18030) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
+                    return try db.previewImport(text)
+                }.value
+                newAccounts = db.newAccounts(in: found.rows)
+                preview = found
+            } catch { message = error.localizedDescription }
+            reading = false
+        }
+    }
+}
+
+/// The lines an import leaves out, so nothing goes missing without the user knowing.
+struct SkippedLinesView: View {
+    var lines: [ImportPreview.Skipped]
+
+    var body: some View {
+        List(lines) { line in
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Line \(line.line): \(line.reason)")
+                Text(line.text).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Lines skipped")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -447,59 +515,6 @@ struct ExportView: View {
         }
         .navigationTitle("Export")
         .sheet(item: $file) { ShareSheet(url: $0.url) }
-    }
-}
-
-struct BackupsView: View {
-    @Environment(Store.self) private var store
-    @State private var file: ShareFile?
-    @State private var picking = false
-    @State private var kind = Picking.backup
-    @State private var restoring: URL?
-    @State private var message: String?
-    @State private var folder = BackupFolder.url
-
-    enum Picking { case folder, backup }
-
-    var body: some View {
-        List {
-            if let message { Text(message) }
-            Section {
-                Button("Save a full backup", systemImage: "square.and.arrow.up") {
-                    do {
-                        file = .make("iRich-\(Store.stamp("yyyy-MM-dd-HHmm")).irich", try Backup(database: store.db, withPhotos: true).data())
-                    } catch { message = error.localizedDescription }
-                }
-                Button("Restore from a file", systemImage: "arrow.counterclockwise") { kind = .backup; picking = true }
-            } footer: { Text("A full backup holds all your records, settings and photos. It isn't encrypted, so keep it somewhere private.") }
-            Section {
-                if let folder {
-                    LabeledContent("Folder", value: folder.lastPathComponent)
-                    Button("Stop automatic backup", role: .destructive) { BackupFolder.set(nil); self.folder = nil }
-                } else { Button("Choose a folder", systemImage: "icloud") { kind = .folder; picking = true } }
-            } header: { Text("Automatic backup") } footer: { Text("Pick a folder in iCloud Drive and iRich saves a full backup there each day you use it.") }
-            Section("On this iPhone") {
-                let files = Store.localBackups()
-                if files.isEmpty { Text("The first daily backup is made after you add a record.").foregroundStyle(.secondary) }
-                ForEach(files, id: \.self) { url in Button(url.deletingPathExtension().lastPathComponent) { restoring = url } }
-            }
-        }
-        .navigationTitle("Backups")
-        .sheet(item: $file) { ShareSheet(url: $0.url) }
-        .fileImporter(isPresented: $picking, allowedContentTypes: kind == .folder ? [.folder] : [.data]) { result in
-            guard let url = try? result.get() else { return }
-            if kind == .folder {
-                BackupFolder.set(url)
-                folder = BackupFolder.url
-                store.refresh()
-            } else { restoring = url }
-        }
-        .confirmationDialog("Replace everything in iRich with this backup? A copy of your current data is kept on this iPhone.",
-                            isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }), titleVisibility: .visible, presenting: restoring) { url in
-            Button("Restore", role: .destructive) {
-                do { try store.restore(from: url); message = String(localized: "Backup restored.") } catch { message = String(localized: "That backup could not be restored: \(error.localizedDescription)") }
-            }
-        }
     }
 }
 
@@ -606,7 +621,16 @@ struct ShortcutsHelp: View {
     var body: some View {
         List {
             Section("Shortcuts app and Siri") {
-                Text("Search for iRich in the Shortcuts app. You can add expenses, income and transfers, record from text or a picture, use a template, and ask for totals, balances and budgets.")
+                Text("Search for iRich in the Shortcuts app. Every action has more details under its arrow, such as tags, ledger and currency.")
+                Text("Under Saving, choose whether iRich saves right away, asks you first, or opens the filled-in record.")
+                Text("Find Record filters and sorts your records. Pass what it finds to Change Records, Delete Records or Export Records.")
+            }
+            Section("Ideas for automations") {
+                Text("Every evening: Get Summary, then Show Notification.")
+                Text("Every Sunday: Make Backup File, then Save File.")
+                Text("On the first of the month: Export Records for last month, then Send Email.")
+                Text("When you arrive at work: Switch Ledger.")
+                Text("When a bank message arrives: Record from Text with the message.")
             }
             Section("Record Apple Pay by itself") {
                 Text("1. In the Shortcuts app, open Automation, tap +, and choose Transaction.")
@@ -623,6 +647,7 @@ struct ShortcutsHelp: View {
                 example("irich://income?amount=500&category=Bonus")
                 example("irich://transfer?amount=200&from_account=Cash&to_account=Bank")
                 example("irich://smart")
+                example("irich://computer")
                 example("irich://stats")
             } header: { Text("Links") } footer: {
                 Text("Links open the entry screen filled in, for you to check and save. You can also give currency, date (2026.01.31), time (18:30), payee, tag (one#two), discount, fee, book, claim=1, noBudget=1 and noCount=1.")

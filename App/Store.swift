@@ -27,11 +27,17 @@ final class Store {
     @ObservationIgnored private var isSyncing = false
     @ObservationIgnored private var syncTask: Task<Void, Never>?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored let isDemo: Bool
+
+    /// The state of the backups in the user's folder. See Backups.swift.
+    var isBackingUp = false
+    var lastBackup = UserDefaults.standard.object(forKey: BackupFolder.lastKey) as? Date
+    var backupProblem: String?
+    @ObservationIgnored var backupToken = UIBackgroundTaskIdentifier.invalid
+    /// Goes up with every change, to tell whether a backup is still up to date once it is written.
+    @ObservationIgnored private(set) var revision = 0
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
-    /// Goes up with every change, so slow work can tell that the data moved on in the meantime.
-    @ObservationIgnored private var revision = 0
     @ObservationIgnored private var savedRevision = -1
-    @ObservationIgnored private let isDemo: Bool
     private nonisolated static let writer = DispatchQueue(label: "irich.save")
     /// Apart from saving, so a big backup never holds up a save.
     private nonisolated static let backups = DispatchQueue(label: "irich.backup", qos: .utility)
@@ -152,6 +158,8 @@ final class Store {
     }
 
     private func saveSoon() {
+        revision += 1
+        BackupFolder.isDue = true
         saveTask?.cancel()
         saveTask = Task {
             try? await Task.sleep(for: .milliseconds(400))
@@ -167,6 +175,7 @@ final class Store {
             write()
         }
         Self.writer.sync {}
+        backUpIfDue()
     }
 
     private func write() {
@@ -202,6 +211,7 @@ final class Store {
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled else { return }
             makeDailyBackup()
+            backUpIfDue()
             let copy = db
             Task.detached(priority: .utility) {
                 Reminders.schedule(copy)
@@ -238,38 +248,11 @@ final class Store {
         guard !db.transactions.isEmpty else { return }
         let copy = db
         Self.backups.async {
-            // Finding the outside folder can take a while when it is in iCloud, so it happens here too.
-            let isNew = !FileManager.default.fileExists(atPath: local.path), external = BackupFolder.url
-            guard isNew || (external != nil && UserDefaults.standard.string(forKey: BackupFolder.lastKey) != name) else { return }
-            // Photos stay on the phone already, so only the outside copy carries them.
-            if isNew { try? Backup(database: copy, withPhotos: false).data().write(to: local, options: .atomic) }
+            guard !FileManager.default.fileExists(atPath: local.path) else { return }
+            // Photos stay on the phone already.
+            try? Backup(database: copy, withPhotos: false).data().write(to: local, options: .atomic)
             for old in Self.localBackups().dropFirst(14) { try? FileManager.default.removeItem(at: old) }
-            guard let external else { return }
-            let ok = external.startAccessingSecurityScopedResource()
-            defer { if ok { external.stopAccessingSecurityScopedResource() } }
-            do {
-                try Backup(database: copy, withPhotos: true).data().write(to: external.appendingPathComponent(name), options: .atomic)
-                UserDefaults.standard.set(name, forKey: BackupFolder.lastKey)
-            } catch {
-                Task { @MainActor in Store.shared.notice = String(localized: "The automatic backup to your folder failed: \(error.localizedDescription)") }
-            }
         }
-    }
-
-    /// Restores a backup, first keeping a copy of what is there now.
-    func restore(from url: URL) throws {
-        let ok = url.startAccessingSecurityScopedResource()
-        defer { if ok { url.stopAccessingSecurityScopedResource() } }
-        let backup = try Backup.read(url)
-        let current = Self.backupFolder.appendingPathComponent("iRich-\(Self.stamp("yyyy-MM-dd-HHmmss"))-before-restore.irich")
-        try Backup(database: db, withPhotos: false).data().write(to: current, options: .atomic)
-        for (name, data) in backup.photos {
-            // Only plain file names, so a crafted backup can't write elsewhere.
-            guard name == (name as NSString).lastPathComponent, !name.hasPrefix(".") else { continue }
-            try data.write(to: Self.photoFolder.appendingPathComponent(name), options: .atomic)
-        }
-        replace(with: backup.database)
-        flush()
     }
 
     // MARK: Photos
@@ -289,57 +272,6 @@ final class Store {
 
     nonisolated static func photo(_ name: String) -> UIImage? {
         UIImage(contentsOfFile: photoFolder.appendingPathComponent(name).path)
-    }
-}
-
-/// One file holding everything: the data and, if wanted, the photos.
-struct Backup: Codable {
-    var app = "iRich"
-    var content: Data
-    var photos: [String: Data]
-    var database: Database
-
-    enum CodingKeys: String, CodingKey { case app, content, photos }
-
-    init(database: Database, withPhotos: Bool) throws {
-        self.database = database
-        content = try database.encoded()
-        photos = [:]
-        if withPhotos {
-            for name in Set(database.transactions.flatMap(\.photos)) {
-                photos[name] = try? Data(contentsOf: Store.photoFolder.appendingPathComponent(name))
-            }
-        }
-    }
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        content = try c.decode(Data.self, forKey: .content)
-        photos = try c.decode([String: Data].self, forKey: .photos)
-        database = try Database.decode(content)
-    }
-
-    func data() throws -> Data { try JSONEncoder().encode(self) }
-    static func read(_ url: URL) throws -> Backup { try JSONDecoder().decode(Backup.self, from: Data(contentsOf: url)) }
-}
-
-/// The folder the user picked for automatic backups, such as one in iCloud Drive.
-enum BackupFolder {
-    private static let key = "backupFolder"
-    static let lastKey = "lastFolderBackup"
-
-    static var url: URL? {
-        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
-        var stale = false
-        return try? URL(resolvingBookmarkData: data, bookmarkDataIsStale: &stale)
-    }
-
-    static func set(_ url: URL?) {
-        UserDefaults.standard.removeObject(forKey: lastKey)
-        guard let url else { return UserDefaults.standard.removeObject(forKey: key) }
-        let ok = url.startAccessingSecurityScopedResource()
-        defer { if ok { url.stopAccessingSecurityScopedResource() } }
-        UserDefaults.standard.set(try? url.bookmarkData(), forKey: key)
     }
 }
 
