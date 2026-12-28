@@ -27,21 +27,4 @@ xcrun simctl spawn "$device" notifyutil -p com.apple.BiometricKit.enrollmentChan
 # Then use the app like a person would. A failed step fails the build, after its pictures are saved.
 xcrun simctl ui "$device" appearance light
 TEST_RUNNER_SHOTS="$PWD/shots" xcodebuild test-without-building -project iRich.xcodeproj -scheme iRich \
-  -destination "id=$device" -derivedDataPath build-sim 2>&1 | grep -E "error:|Test Case .*(passed|failed|skipped)|\*\*" || true
-
-# TEMPORARY: film the Face ID unlock, new and old.
-film() { # project folder, name
-  xcrun simctl io "$device" recordVideo --codec h264 --force "$PWD/shots/$2.mov" & rec=$!
-  sleep 2
-  (cd "$1" && TEST_RUNNER_SHOTS="$PWD/shots" xcodebuild test-without-building -project iRich.xcodeproj -scheme iRich -destination "id=$device" -derivedDataPath build-sim \
-    -only-testing:iRichTests/WalkthroughTests/testUnlockWithFaceID 2>&1 | grep -E "error:|Test Case|skipped" ) || true
-  kill -INT $rec; wait $rec || true
-}
-xcrun simctl ui "$device" appearance dark
-film . unlock-new
-git fetch -q --depth=1 origin 270f3fb93a0d 2>/dev/null || git fetch -q origin main
-git worktree add -f old origin/main 2>/dev/null || git worktree add -f old FETCH_HEAD
-cp Tests/Walkthrough/WalkthroughTests.swift old/Tests/Walkthrough/
-mkdir -p old/shots
-(cd old && xcodegen -q && xcodebuild build-for-testing -project iRich.xcodeproj -scheme iRich -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build-sim ARCHS=arm64 CODE_SIGN_IDENTITY=- -quiet)
-film old unlock-old
+  -destination "id=$device" -derivedDataPath build-sim 2>&1 | grep -E "error:|Test Case .*(passed|failed)|\*\*"
