@@ -1,0 +1,619 @@
+import IRichCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct MoreView: View {
+    @AppStorage("hideAmounts") private var hidden = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Plan") {
+                    link("Budgets", "gauge.with.needle") { BudgetsView() }
+                    link("Recurring", "repeat") { RecurringView() }
+                    link("Installments", "square.stack.3d.up") { InstallmentsView() }
+                    link("Savings", "star") { SavingsView() }
+                    link("Reimbursements", "person.badge.clock") { ClaimsView() }
+                }
+                Section("Organise") {
+                    link("Categories", "square.grid.2x2") { CategoriesView() }
+                    link("Ledgers", "books.vertical") { LedgersView() }
+                    link("Templates", "bolt") { TemplatesView() }
+                    link("Currencies", "dollarsign.arrow.circlepath") { CurrenciesView() }
+                }
+                Section("Data") {
+                    link("Import", "square.and.arrow.down") { ImportView() }
+                    link("Export", "square.and.arrow.up") { ExportView() }
+                    link("Backups", "externaldrive") { BackupsView() }
+                }
+                Section("App") {
+                    Toggle(isOn: $hidden) { Label("Hide amounts", systemImage: "eye.slash") }
+                    link("Passcode", "lock") { SecurityView() }
+                    link("Reminders", "bell") { RemindersView() }
+                    link("Preferences", "slider.horizontal.3") { PreferencesView() }
+                    link("Shortcuts and links", "link") { ShortcutsHelp() }
+                }
+            }
+            .navigationTitle("More")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    private func link<V: View>(_ title: String, _ icon: String, @ViewBuilder _ view: @escaping () -> V) -> some View {
+        NavigationLink { view().navigationBarTitleDisplayMode(.inline) } label: { Label(title, systemImage: icon) }
+    }
+}
+
+// MARK: Categories
+
+struct CategoriesView: View {
+    @Environment(Store.self) private var store
+    @State private var kind = CategoryKind.expense
+    @State private var editing: Category?
+
+    var body: some View {
+        let db = store.db
+        List {
+            Picker("Type", selection: $kind) { Text("Expense").tag(CategoryKind.expense); Text("Income").tag(CategoryKind.income) }.pickerStyle(.segmented)
+            Section {
+                ForEach(db.topCategories(kind)) { c in
+                    NavigationLink { SubcategoriesView(parentID: c.id) } label: {
+                        HStack(spacing: 12) {
+                            IconBadge(icon: c.icon, color: c.color, size: 32)
+                            Text(c.name)
+                            Spacer()
+                            let count = db.children(of: c.id).count
+                            if count > 0 { Text("\(count)").foregroundStyle(.secondary) }
+                        }
+                    }
+                }
+                .onMove { from, to in reorder(db.topCategories(kind), from, to) }
+            }
+            let archived = db.categories.filter { $0.kind == kind && $0.archived }
+            if !archived.isEmpty { Section("Archived") { ForEach(archived) { c in Button(c.name) { editing = c } } } }
+        }
+        .navigationTitle("Categories")
+        .toolbar {
+            EditButton()
+            Button("Add category", systemImage: "plus") { editing = Category(kind: kind, name: "", icon: "tag", color: "blue", order: db.topCategories(kind).count) }
+        }
+        .sheet(item: $editing) { CategoryEditor(category: $0) }
+    }
+
+    private func reorder(_ list: [Category], _ from: IndexSet, _ to: Int) { store.reorder(list, from, to) }
+}
+
+extension Store {
+    func reorder(_ list: [Category], _ from: IndexSet, _ to: Int) {
+        var ids = list.map(\.id)
+        ids.move(fromOffsets: from, toOffset: to)
+        change { db in
+            for (n, id) in ids.enumerated() { if let i = db.categories.firstIndex(where: { $0.id == id }) { db.categories[i].order = n } }
+        }
+    }
+}
+
+struct SubcategoriesView: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    var parentID: UUID
+    @State private var editing: Category?
+
+    var body: some View {
+        if let parent = store.db.category(parentID) {
+            let children = store.db.children(of: parentID)
+            List {
+                Section { Button("Edit \(parent.name)") { editing = parent } }
+                Section("Subcategories") {
+                    ForEach(children) { c in Button { editing = c } label: { Label(c.name, systemImage: c.icon) }.foregroundStyle(.primary) }
+                        .onMove { from, to in store.reorder(children, from, to) }
+                    Button("Add subcategory", systemImage: "plus") {
+                        editing = Category(kind: parent.kind, name: "", icon: parent.icon, color: parent.color, parentID: parentID, order: children.count)
+                    }
+                }
+            }
+            .navigationTitle(parent.name)
+            .toolbar { EditButton() }
+            .sheet(item: $editing) { CategoryEditor(category: $0) }
+        } else { Color.clear.onAppear { dismiss() } }
+    }
+}
+
+struct CategoryEditor: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State var category: Category
+    @State private var merging = false
+    @State private var target: UUID?
+
+    private var exists: Bool { store.db.category(category.id) != nil }
+    private var used: Int { store.db.transactions.filter { $0.categoryID == category.id }.count }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Name", text: $category.name)
+                    if store.db.children(of: category.id).isEmpty {
+                        Picker("Inside", selection: $category.parentID) {
+                            Text("Top level").tag(UUID?.none)
+                            ForEach(store.db.topCategories(category.kind).filter { $0.id != category.id }) { Text($0.name).tag(Optional($0.id)) }
+                        }
+                    }
+                    if exists { Toggle("Archived", isOn: $category.archived) }
+                }
+                Section("Look") { ColorRow(selection: $category.color); IconGrid(selection: $category.icon, color: category.color) }
+                if exists {
+                    Section {
+                        Button("Delete or merge", role: .destructive) { merging = true }
+                    } footer: { Text("\(used) records use this category. You can move them to another one.") }
+                }
+            }
+            .navigationTitle(exists ? "Edit category" : "New category")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        store.change { db in
+                            if let i = db.categories.firstIndex(where: { $0.id == category.id }) { db.categories[i] = category } else { db.categories.append(category) }
+                        }
+                        dismiss()
+                    }
+                    .disabled(category.name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .sheet(isPresented: $merging) { mergeSheet }
+        }
+    }
+
+    private var mergeSheet: some View {
+        NavigationStack {
+            Form {
+                Section { CategoryPicker(title: "Move records to", kind: category.kind, selection: $target, none: "No category") }
+                    footer: { Text("\(category.name) and any budget for it will be deleted.") }
+                Button("Move and delete", role: .destructive) {
+                    store.change { $0.mergeCategory(category.id, into: target) }
+                    merging = false
+                    dismiss()
+                }
+                .disabled(target == category.id || store.db.category(target)?.parentID == category.id)
+            }
+            .navigationTitle("Delete category")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { merging = false } } }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
+// MARK: Ledgers
+
+struct LedgersView: View {
+    @Environment(Store.self) private var store
+    @State private var editing: Ledger?
+
+    var body: some View {
+        let db = store.db
+        List {
+            Section {
+                ForEach(db.ledgers.filter { !$0.archived }) { row($0) }
+            } footer: { Text("Keep separate books, for example for a trip or a business. Accounts are shared between ledgers.") }
+            let archived = db.ledgers.filter(\.archived)
+            if !archived.isEmpty { Section("Archived") { ForEach(archived) { row($0) } } }
+        }
+        .navigationTitle("Ledgers")
+        .toolbar { Button("Add ledger", systemImage: "plus") { editing = Ledger(name: "") } }
+        .sheet(item: $editing) { LedgerEditor(ledger: $0) }
+    }
+
+    private func row(_ ledger: Ledger) -> some View {
+        Button { editing = ledger } label: {
+            HStack(spacing: 12) {
+                IconBadge(icon: ledger.icon, color: ledger.color, size: 32)
+                Text(ledger.name)
+                Spacer()
+                if store.db.settings.defaultLedgerID == ledger.id { Text("In use").font(.caption).foregroundStyle(.secondary) }
+            }
+        }
+        .foregroundStyle(.primary)
+    }
+}
+
+struct LedgerEditor: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State var ledger: Ledger
+    @State private var confirming = false
+
+    private var exists: Bool { store.db.ledger(ledger.id) != nil }
+    private var isLast: Bool { !store.db.ledgers.contains { $0.id != ledger.id && !$0.archived } }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Name", text: $ledger.name)
+                    if exists { Toggle("Archived", isOn: $ledger.archived).disabled(isLast) }
+                }
+                Section("Look") { ColorRow(selection: $ledger.color); IconGrid(selection: $ledger.icon, color: ledger.color) }
+                if exists {
+                    Section {
+                        Button("Copy with its budgets") { copy(false) }
+                        Button("Copy with budgets and records") { copy(true) }
+                    } footer: { Text("Copied records don't change your account balances.") }
+                    Section { Button("Delete ledger and its records", role: .destructive) { confirming = true }.disabled(isLast) }
+                }
+            }
+            .navigationTitle(exists ? "Edit ledger" : "New ledger")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(ledger.name.isEmpty) }
+            }
+            .confirmationDialog("Delete \(ledger.name) and every record in it?", isPresented: $confirming, titleVisibility: .visible) {
+                Button("Delete", role: .destructive) { store.change { $0.deleteLedger(ledger.id) }; dismiss() }
+            }
+        }
+    }
+
+    private func copy(_ records: Bool) {
+        store.change { $0.copyLedger(ledger.id, name: "\(ledger.name) copy", withTransactions: records) }
+        dismiss()
+    }
+
+    private func save() {
+        store.change { db in
+            if let i = db.ledgers.firstIndex(where: { $0.id == ledger.id }) { db.ledgers[i] = ledger } else { db.ledgers.append(ledger) }
+            if ledger.archived, db.settings.defaultLedgerID == ledger.id, let open = db.ledgers.first(where: { !$0.archived }) { db.settings.defaultLedgerID = open.id }
+        }
+        dismiss()
+    }
+}
+
+// MARK: Currencies
+
+struct CurrenciesView: View {
+    @Environment(Store.self) private var store
+    @State private var base = ""
+    @State private var adding = "USD"
+    @State private var busy = false
+    @State private var message: String?
+
+    var body: some View {
+        let settings = store.db.settings
+        List {
+            Section {
+                if !base.isEmpty { CurrencyPicker(title: "Main currency", selection: $base) }
+            } footer: { Text("Totals, budgets and net worth use this currency. Budget limits keep their number when you change it.") }
+            Section {
+                Button { update() } label: { HStack { Text("Update rates now"); if busy { Spacer(); ProgressView() } } }.disabled(busy)
+                if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
+            } footer: {
+                Text("Rates come from the European Central Bank through frankfurter.dev." + (settings.ratesUpdated.map { " Last updated \($0.formatted(date: .abbreviated, time: .shortened))." } ?? ""))
+            }
+            Section("Value of 1 unit in \(settings.baseCurrency)") {
+                ForEach(settings.rates.keys.filter { $0 != settings.baseCurrency }.sorted(), id: \.self) { code in
+                    AmountField(title: code, value: Binding(get: { store.db.settings.rates[code] ?? 0 }, set: { v in if v > 0 { store.change { $0.settings.rates[code] = v } } }))
+                }
+                CurrencyPicker(title: "Add a currency", selection: $adding)
+                Button("Add \(adding)") { store.change { $0.settings.rates[adding] = $0.settings.rates[adding] ?? 1 } }
+            }
+        }
+        .navigationTitle("Currencies")
+        .onAppear { base = settings.baseCurrency }
+        .onChange(of: base) { old, new in
+            guard !old.isEmpty, new != store.db.settings.baseCurrency else { return }
+            store.change { db in
+                // Restate the saved rates in the new currency where one is known.
+                let previous = db.settings.baseCurrency
+                if let pivot = db.settings.rates[new], pivot > 0 {
+                    var rates = db.settings.rates.mapValues { ($0 / pivot).rounded(8) }
+                    rates[previous] = (1 / pivot).rounded(8)
+                    rates[new] = nil
+                    db.settings.rates = rates
+                } else { db.settings.rates = [:] }
+                db.settings.baseCurrency = new
+            }
+        }
+    }
+
+    private func update() {
+        busy = true
+        message = nil
+        let base = store.db.settings.baseCurrency
+        Task {
+            do {
+                let rates = try await Rates.fetch(base: base)
+                store.change { db in
+                    db.settings.rates.merge(rates) { $1 }
+                    db.settings.ratesUpdated = Date()
+                }
+                let missing = store.db.currenciesMissingRates
+                message = missing.isEmpty ? "Rates updated." : "Rates updated, but there is none for \(missing.joined(separator: ", ")). Enter it by hand."
+            } catch {
+                message = "Rates could not be updated. Check your connection, or enter them by hand. Not every currency is covered."
+            }
+            busy = false
+        }
+    }
+}
+
+// MARK: Import, export and backups
+
+struct ImportView: View {
+    @Environment(Store.self) private var store
+    @State private var choosing = false
+    @State private var preview: ImportPreview?
+    @State private var includeDuplicates = false
+    @State private var message: String?
+
+    var body: some View {
+        List {
+            Section {
+                Button("Choose a CSV file", systemImage: "doc.badge.plus") { choosing = true }
+                if let message { Text(message) }
+            } footer: {
+                Text("Works with files from iRich, WeChat Pay and Alipay, and with any sheet that has Date and Amount headings. Save Excel files as CSV first.")
+            }
+            if let preview {
+                let duplicates = preview.rows.filter(\.isDuplicate).count
+                let rows = preview.rows.filter { includeDuplicates || !$0.isDuplicate }
+                Section {
+                    LabeledContent("Records found", value: "\(preview.rows.count)")
+                    if duplicates > 0 { Toggle("Include \(duplicates) you already have", isOn: $includeDuplicates) }
+                    if !preview.skipped.isEmpty { LabeledContent("Lines skipped", value: "\(preview.skipped.count)") }
+                    Button("Import \(rows.count) records") {
+                        store.change { $0.importRows(rows) }
+                        message = "\(rows.count) records imported."
+                        self.preview = nil
+                    }
+                    .disabled(rows.isEmpty)
+                }
+                Section("Preview") {
+                    ForEach(rows.prefix(50)) { row in
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack {
+                                Text(row.categoryName.isEmpty ? row.transaction.kind.rawValue.capitalized : row.categoryName)
+                                Spacer()
+                                MoneyText(row.transaction.kind == .expense ? -row.transaction.net : row.transaction.net, row.transaction.currency)
+                            }
+                            Text([row.transaction.date.formatted(date: .abbreviated, time: .omitted), row.accountName, row.transaction.payee, row.transaction.note].filter { !$0.isEmpty }.joined(separator: " · "))
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Import")
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .plainText]) { result in
+            message = nil
+            preview = nil
+            do {
+                let url = try result.get()
+                let ok = url.startAccessingSecurityScopedResource()
+                defer { if ok { url.stopAccessingSecurityScopedResource() } }
+                let data = try Data(contentsOf: url)
+                // Alipay saves its bills in an older Chinese encoding.
+                let gb18030 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
+                guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: gb18030) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
+                preview = try store.db.previewImport(text)
+            } catch { message = error.localizedDescription }
+        }
+    }
+}
+
+struct ExportView: View {
+    @Environment(Store.self) private var store
+    @State private var ledger: UUID?
+    @State private var all = true
+    @State private var interval = DateInterval(start: Calendar.current.startOfDay(for: Date().addingTimeInterval(-30 * 86400)), end: Calendar.current.startOfDay(for: Date().addingTimeInterval(86400)))
+    @State private var file: ShareFile?
+
+    private var records: [Transaction] {
+        store.db.transactions.filter { t in
+            (ledger == nil || t.ledgerID == ledger) && (all || (t.date >= interval.start && t.date < interval.end))
+        }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                Picker("Ledger", selection: $ledger) {
+                    Text("All ledgers").tag(UUID?.none)
+                    ForEach(store.db.ledgers) { Text($0.name).tag(Optional($0.id)) }
+                }
+                Toggle("All dates", isOn: $all)
+                if !all { DateRangeRows(interval: $interval) }
+                LabeledContent("Records", value: "\(records.count)")
+            }
+            Section {
+                Button("Export to Excel", systemImage: "tablecells") {
+                    file = .make("iRich-\(Store.stamp("yyyy-MM-dd")).xlsx", XLSX.write(store.db.exportRows(records), numberColumns: [2, 4, 5, 10]))
+                }
+                Button("Export to CSV", systemImage: "doc.text") {
+                    // The mark at the start tells Excel the file is UTF-8.
+                    file = .make("iRich-\(Store.stamp("yyyy-MM-dd")).csv", Data(("\u{FEFF}" + CSV.write(store.db.exportRows(records))).utf8))
+                }
+            }
+            .disabled(records.isEmpty)
+        }
+        .navigationTitle("Export")
+        .sheet(item: $file) { ShareSheet(url: $0.url) }
+    }
+}
+
+struct BackupsView: View {
+    @Environment(Store.self) private var store
+    @State private var file: ShareFile?
+    @State private var picker: Picking?
+    @State private var restoring: URL?
+    @State private var message: String?
+    @State private var folder = BackupFolder.url
+
+    enum Picking { case folder, backup }
+
+    var body: some View {
+        List {
+            if let message { Text(message) }
+            Section {
+                Button("Save a full backup", systemImage: "square.and.arrow.up") {
+                    do {
+                        file = .make("iRich-\(Store.stamp("yyyy-MM-dd-HHmm")).irich", try Backup(database: store.db, withPhotos: true).data())
+                    } catch { message = error.localizedDescription }
+                }
+                Button("Restore from a file", systemImage: "arrow.counterclockwise") { picker = .backup }
+            } footer: { Text("A full backup holds all your records, settings and photos. It isn't encrypted, so keep it somewhere private.") }
+            Section {
+                if let folder {
+                    LabeledContent("Folder", value: folder.lastPathComponent)
+                    Button("Stop automatic backup", role: .destructive) { BackupFolder.set(nil); self.folder = nil }
+                } else { Button("Choose a folder", systemImage: "icloud") { picker = .folder } }
+            } header: { Text("Automatic backup") } footer: { Text("Pick a folder in iCloud Drive and iRich saves a full backup there each day you use it.") }
+            Section("On this iPhone") {
+                let files = Store.localBackups()
+                if files.isEmpty { Text("The first daily backup is made after you add a record.").foregroundStyle(.secondary) }
+                ForEach(files, id: \.self) { url in Button(url.deletingPathExtension().lastPathComponent) { restoring = url } }
+            }
+        }
+        .navigationTitle("Backups")
+        .sheet(item: $file) { ShareSheet(url: $0.url) }
+        .fileImporter(isPresented: Binding(get: { picker != nil }, set: { if !$0 { picker = nil } }),
+                      allowedContentTypes: picker == .folder ? [.folder] : [.data]) { [picker] result in
+            guard let url = try? result.get() else { return }
+            if picker == .folder {
+                BackupFolder.set(url)
+                folder = BackupFolder.url
+                store.refresh()
+            } else { restoring = url }
+        }
+        .confirmationDialog("Replace everything in iRich with this backup? A copy of your current data is kept on this iPhone.",
+                            isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }), titleVisibility: .visible, presenting: restoring) { url in
+            Button("Restore", role: .destructive) {
+                do { try store.restore(from: url); message = "Backup restored." } catch { message = "That backup could not be restored: \(error.localizedDescription)" }
+            }
+        }
+    }
+}
+
+// MARK: Security, reminders and preferences
+
+struct SecurityView: View {
+    @AppStorage("lockDelay") private var delay = 0
+    @AppStorage("useBiometrics") private var biometrics = true
+    @State private var isOn = Passcode.isSet
+    @State private var setting = false
+    @State private var code = ""
+    @State private var first: String?
+    @State private var message = "Choose a 6-digit passcode"
+
+    var body: some View {
+        List {
+            Section {
+                Toggle("Passcode", isOn: Binding(get: { isOn }, set: { on in
+                    if on { start() } else { _ = Passcode.set(nil); isOn = false }
+                }))
+                if isOn {
+                    Button("Change passcode") { start() }
+                    Toggle("Face ID or Touch ID", isOn: $biometrics)
+                    Picker("Ask again", selection: $delay) {
+                        Text("Right away").tag(0); Text("After 1 minute").tag(60); Text("After 5 minutes").tag(300); Text("After 15 minutes").tag(900)
+                    }
+                }
+            } footer: { Text("If you forget the passcode, the only way back in is to reinstall iRich and restore a backup.") }
+        }
+        .navigationTitle("Passcode")
+        .sheet(isPresented: $setting) {
+            VStack(spacing: 28) { Text(message).font(.headline); PinPad(code: $code) { next() } }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func start() { code = ""; first = nil; message = "Choose a 6-digit passcode"; setting = true }
+
+    private func next() {
+        defer { code = "" }
+        guard let chosen = first else { first = code; message = "Enter it again"; return }
+        guard chosen == code else { first = nil; message = "Those didn't match. Choose a passcode"; return }
+        if Passcode.set(code) { isOn = true; setting = false } else { first = nil; message = "The passcode could not be saved" }
+    }
+}
+
+struct RemindersView: View {
+    @Environment(Store.self) private var store
+    @AppStorage(Reminders.dailyKey) private var daily = false
+    @AppStorage(Reminders.timeKey) private var minutes = 21 * 60
+    @AppStorage(Reminders.cardKey) private var card = false
+    @State private var denied = false
+
+    var body: some View {
+        List {
+            Section {
+                Toggle("Remind me to record each day", isOn: $daily)
+                if daily {
+                    DatePicker("Time", selection: Binding(
+                        get: { Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: Date())! },
+                        set: { let c = Calendar.current.dateComponents([.hour, .minute], from: $0); minutes = c.hour! * 60 + c.minute! }), displayedComponents: .hourAndMinute)
+                }
+                Toggle("Remind me 2 days before a card is due", isOn: $card)
+            } footer: { if denied { Text("Notifications are off for iRich. Turn them on in the iPhone's Settings app.") } }
+        }
+        .navigationTitle("Reminders")
+        .onChange(of: daily) { _, on in apply(on) }
+        .onChange(of: card) { _, on in apply(on) }
+        .onChange(of: minutes) { _, _ in Reminders.schedule(store.db) }
+    }
+
+    private func apply(_ on: Bool) {
+        Task {
+            if on { denied = !(await Reminders.allow()) }
+            Reminders.schedule(store.db)
+        }
+    }
+}
+
+struct PreferencesView: View {
+    @Environment(Store.self) private var store
+    @AppStorage("appearance") private var appearance = "system"
+    @AppStorage("quickOpen") private var quickOpen = false
+
+    var body: some View {
+        Form {
+            Picker("Appearance", selection: $appearance) { Text("Match iPhone").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark") }
+            Toggle("Open straight to a new record", isOn: $quickOpen)
+            Section {
+                Picker("Month starts on day", selection: setting(\.monthStartDay)) { ForEach(1..<29, id: \.self) { Text("\($0)").tag($0) } }
+                Picker("Week starts on", selection: setting(\.weekStart)) { Text("Sunday").tag(1); Text("Monday").tag(2); Text("Saturday").tag(7) }
+            } footer: { Text("Set the month to start on payday to budget from one salary to the next.") }
+            AccountPicker(title: "Account for new records", selection: setting(\.defaultAccountID))
+        }
+        .navigationTitle("Preferences")
+    }
+
+    private func setting<T>(_ path: WritableKeyPath<Settings, T>) -> Binding<T> {
+        Binding(get: { store.db.settings[keyPath: path] }, set: { v in store.change { $0.settings[keyPath: path] = v } })
+    }
+}
+
+struct ShortcutsHelp: View {
+    var body: some View {
+        List {
+            Section("Shortcuts app and Siri") {
+                Text("Search for iRich in the Shortcuts app. Add Expense records an amount you give it. Record from Text reads a sentence, such as a bank message.")
+                Text("With an automation, a shortcut can record each Apple Pay payment as it happens.")
+            }
+            Section {
+                example("irich://add")
+                example("irich://expense?amount=12.5&category=Taxi&account=Cash&remark=Airport")
+                example("irich://income?amount=500&category=Bonus")
+                example("irich://transfer?amount=200&from_account=Cash&to_account=Bank")
+                example("irich://stats")
+            } header: { Text("Links") } footer: {
+                Text("Links open the entry screen filled in, for you to check and save. You can also give currency, date (2026.01.31), time (18:30), payee, tag (one#two), discount, fee, book, claim=1, noBudget=1 and noCount=1.")
+            }
+        }
+        .navigationTitle("Shortcuts and links")
+    }
+
+    private func example(_ text: String) -> some View { Text(text).font(.footnote.monospaced()).textSelection(.enabled) }
+}

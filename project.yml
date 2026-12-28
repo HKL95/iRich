@@ -1,0 +1,70 @@
+# XcodeGen turns this file into iRich.xcodeproj. Run: xcodegen
+name: iRich
+options:
+  bundleIdPrefix: com.irich
+  deploymentTarget: { iOS: "17.0" }
+packages:
+  IRichCore: { path: Core }
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    GENERATE_INFOPLIST_FILE: NO
+    TARGETED_DEVICE_FAMILY: "1,2"
+targets:
+  iRich:
+    type: application
+    platform: iOS
+    sources: [App, Shared]
+    dependencies:
+      - package: IRichCore
+      - target: iRichWidgets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.irich.app
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    entitlements:
+      path: App/iRich.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.irich.app]
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: iRich
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleURLTypes:
+          - CFBundleURLName: com.irich.app
+            CFBundleURLSchemes: [irich]
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad:
+          [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        ITSAppUsesNonExemptEncryption: false
+        NSFaceIDUsageDescription: Unlock iRich with Face ID.
+        NSMicrophoneUsageDescription: Record a transaction by speaking.
+        NSSpeechRecognitionUsageDescription: Turn what you say into a transaction.
+  iRichWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [Widget, Shared]
+    dependencies:
+      - package: IRichCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.irich.app.widgets
+    entitlements:
+      path: Widget/iRichWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.irich.app]
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: iRich
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
+schemes:
+  iRich:
+    build: { targets: { iRich: all } }

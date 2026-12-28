@@ -5,4 +5,8 @@ build/
 DerivedData/
 *.ipa
 App/Info.plist
+*.entitlements
+build-sim/
+shots/
+Payload/
 Widget/Info.plist

@@ -1,0 +1,58 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Runs on Linux first, because Mac minutes cost ten times as much.
+  test:
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+        working-directory: Core
+
+  ipa:
+    needs: test
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the Xcode project
+        run: brew install xcodegen && xcodegen
+      - name: Build for iPhone
+        run: |
+          set -o pipefail
+          xcodebuild build -project iRich.xcodeproj -scheme iRich -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} | tee build.log | grep -E "error:|warning: .*App/|BUILD" || { grep -E "error:|BUILD" build.log; exit 1; }
+      - name: Package the IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/iRich.app Payload/
+          # A throwaway signature that carries the app group, so the tool that
+          # installs the IPA knows to ask for it when signing with your Apple ID.
+          codesign -f -s - --entitlements Widget/iRichWidgets.entitlements Payload/iRich.app/PlugIns/iRichWidgets.appex
+          codesign -f -s - --entitlements App/iRich.entitlements Payload/iRich.app
+          zip -qry iRich.ipa Payload
+      - name: Take screenshots
+        run: bash Scripts/screenshots.sh
+      - name: Publish
+        run: |
+          zip -qj screenshots.zip shots/*.png
+          gh release create "build-${{ github.run_number }}" iRich.ipa screenshots.zip --target "$GITHUB_SHA" --prerelease \
+            --title "Build ${{ github.run_number }}" --notes "Unsigned IPA. Install it with a tool that signs with your Apple ID, such as Sideloadly or AltStore."

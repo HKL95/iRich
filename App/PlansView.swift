@@ -1,0 +1,537 @@
+import IRichCore
+import SwiftUI
+
+// MARK: Budgets
+
+struct BudgetsView: View {
+    @Environment(Store.self) private var store
+    @State private var editing: Budget?
+
+    var body: some View {
+        let db = store.db, ledger = db.settings.defaultLedgerID
+        let budgets = db.budgets.filter { $0.ledgerID == ledger }
+        List {
+            if budgets.isEmpty { EmptyNote(title: "No budgets yet", icon: "gauge.with.needle", text: "Set a limit for everything or for one category, by week, month or year.") }
+            ForEach([PeriodUnit.week, .month, .year], id: \.self) { unit in
+                let rows = budgets.filter { $0.period == unit }.sorted { ($0.categoryID == nil ? 0 : 1) < ($1.categoryID == nil ? 0 : 1) }
+                if !rows.isEmpty {
+                    Section(unit == .week ? "Weekly" : unit == .month ? "Monthly" : "Yearly") {
+                        ForEach(rows) { budget in
+                            Button { editing = budget } label: { BudgetRow(budget: budget) }.buttonStyle(.plain)
+                        }
+                        .onDelete { offsets in
+                            let ids = offsets.map { rows[$0].id }
+                            store.change { $0.budgets.removeAll { ids.contains($0.id) } }
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Budgets")
+        .toolbar {
+            Button("Add budget", systemImage: "plus") { editing = Budget(ledgerID: ledger, period: .month, amount: 0, startDate: Date()) }
+        }
+        .sheet(item: $editing) { BudgetEditor(budget: $0) }
+    }
+}
+
+struct BudgetRow: View {
+    @Environment(Store.self) private var store
+    var budget: Budget
+    var body: some View {
+        let status = store.db.budgetStatus(budget), category = store.db.category(budget.categoryID), base = store.db.settings.baseCurrency
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                IconBadge(icon: category?.icon ?? "tray.full", color: category?.color ?? "blue", size: 30)
+                Text(category == nil ? "Everything" : store.db.categoryPath(budget.categoryID))
+                Spacer()
+                MoneyText(status.spent, base)
+            }
+            BudgetBar(status: status, currency: base)
+            if status.carried != 0 {
+                HStack(spacing: 4) { Text("Carried over"); MoneyText(status.carried, base, sign: true) }.font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+    }
+}
+
+struct BudgetEditor: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State var budget: Budget
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                CategoryPicker(title: "For", kind: .expense, selection: $budget.categoryID, none: "Everything")
+                Picker("Every", selection: $budget.period) { Text("Week").tag(PeriodUnit.week); Text("Month").tag(PeriodUnit.month); Text("Year").tag(PeriodUnit.year) }
+                AmountField(title: "Limit (\(store.db.settings.baseCurrency))", value: $budget.amount)
+                Section {
+                    Toggle("Carry over what's left", isOn: $budget.carryForward)
+                    if budget.carryForward { DatePicker("Counting from", selection: $budget.startDate, displayedComponents: .date) }
+                } footer: { Text("Unspent money is added to the next period. Overspending is taken off it.") }
+            }
+            .navigationTitle("Budget")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        store.change { db in
+                            // One budget per category and period keeps the figures unambiguous.
+                            db.budgets.removeAll { $0.id == budget.id || ($0.ledgerID == budget.ledgerID && $0.categoryID == budget.categoryID && $0.period == budget.period) }
+                            db.budgets.append(budget)
+                        }
+                        dismiss()
+                    }
+                    .disabled(budget.amount <= 0)
+                }
+            }
+        }
+    }
+}
+
+// MARK: Recurring
+
+struct RecurringView: View {
+    @Environment(Store.self) private var store
+    @State private var editing: Recurring?
+
+    var body: some View {
+        let db = store.db, p = db.periods
+        List {
+            if db.recurring.isEmpty { EmptyNote(title: "Nothing repeats yet", icon: "repeat", text: "Add rent, salary, subscriptions or regular transfers, and iRich records them on time.") }
+            ForEach(db.recurring) { r in
+                Button { editing = r } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack { Text(r.name); Spacer(); MoneyText(r.template.net, r.template.currency) }
+                        Text(status(r, db, p)).font(.caption).foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .onMove { from, to in store.change { $0.recurring.move(fromOffsets: from, toOffset: to) } }
+            .onDelete { offsets in store.change { $0.recurring.remove(atOffsets: offsets) } }
+        }
+        .navigationTitle("Recurring")
+        .toolbar {
+            EditButton()
+            Button("Add", systemImage: "plus") {
+                let s = db.settings
+                var t = Transaction(ledgerID: s.defaultLedgerID, kind: .expense, amount: 0, currency: db.account(s.defaultAccountID)?.currency ?? s.baseCurrency, date: Date())
+                t.accountID = s.defaultAccountID
+                editing = Recurring(name: "", template: t, unit: .month, startDate: Date())
+            }
+        }
+        .sheet(item: $editing) { RecurringEditor(rule: $0) }
+    }
+
+    private func status(_ r: Recurring, _ db: Database, _ p: Periods) -> String {
+        if !db.canPost(r.template) { return "Stopped: its ledger or account was deleted" }
+        if r.paused { return "Paused" }
+        if r.isFinished(p) { return "Finished" }
+        return "Next on \(r.date(at: r.nextIndex, p).formatted(date: .abbreviated, time: .omitted))"
+    }
+}
+
+/// A row that opens the keypad screen to fill in what a plan should record.
+struct TransactionField: View {
+    @Environment(Store.self) private var store
+    @Binding var t: Transaction
+    @State private var editing: EntryRequest?
+    var body: some View {
+        Button { editing = EntryRequest(transaction: t, isNew: t.amount == 0) } label: {
+            if t.amount == 0 { Text("Set the amount and category") } else { TransactionRow(t: t).foregroundStyle(Color.primary) }
+        }
+        .sheet(item: $editing) { request in EntryView(request: request) { t = $0 } }
+    }
+}
+
+struct RecurringEditor: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    private let original: Recurring
+    @State private var r: Recurring
+    @State private var ends = 0
+
+    init(rule: Recurring) {
+        original = rule
+        _r = State(initialValue: rule)
+        _ends = State(initialValue: rule.endDate != nil ? 1 : rule.maxCount != nil ? 2 : 0)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section { TextField("Name", text: $r.name); TransactionField(t: $r.template) }
+                Section {
+                    Stepper("Every \(r.every) \(r.unit.rawValue)\(r.every == 1 ? "" : "s")", value: $r.every, in: 1...99)
+                    Picker("Unit", selection: $r.unit) { ForEach(PeriodUnit.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) } }.pickerStyle(.segmented)
+                    DatePicker("First time", selection: $r.startDate)
+                    Picker("Ends", selection: $ends) { Text("Never").tag(0); Text("On a date").tag(1); Text("After a number of times").tag(2) }
+                    if ends == 1 { DatePicker("Last day", selection: Binding(get: { r.endDate ?? Date() }, set: { r.endDate = Calendar.current.startOfDay(for: $0) }), displayedComponents: .date) }
+                    if ends == 2 { Stepper("\(r.maxCount ?? 12) times", value: Binding(get: { r.maxCount ?? 12 }, set: { r.maxCount = $0 }), in: 1...999) }
+                } footer: { Text("Changes apply to future records only. If the first time is in the past, the missed ones are added.") }
+                Toggle("Paused", isOn: $r.paused)
+            }
+            .navigationTitle("Recurring")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(r.template.amount <= 0) }
+            }
+        }
+    }
+
+    private func save() {
+        if r.name.trimmingCharacters(in: .whitespaces).isEmpty { r.name = store.db.category(r.template.categoryID)?.name ?? r.template.kind.rawValue.capitalized }
+        r.endDate = ends == 1 ? r.endDate ?? Calendar.current.startOfDay(for: Date()) : nil
+        r.maxCount = ends == 2 ? r.maxCount ?? 12 : nil
+        let p = store.db.periods
+        let exists = store.db.recurring.contains { $0.id == r.id }
+        if exists, r.unit != original.unit || r.every != original.every || r.startDate != original.startDate {
+            // Past occurrences are recorded already, so carry on from the first new date after today.
+            r.nextIndex = 0
+            if original.nextIndex > 0 { while r.date(at: r.nextIndex, p) <= Date() { r.nextIndex += 1 } }
+        } else if exists, original.paused, !r.paused {
+            // Nothing is owed for the time it was paused.
+            while r.date(at: r.nextIndex, p) <= Date() { r.nextIndex += 1 }
+        }
+        store.change { db in
+            if let i = db.recurring.firstIndex(where: { $0.id == r.id }) { db.recurring[i] = r } else { db.recurring.append(r) }
+            db.postDue()
+        }
+        dismiss()
+    }
+}
+
+// MARK: Installments
+
+struct InstallmentsView: View {
+    @Environment(Store.self) private var store
+    @State private var editing: InstallmentPlan?
+    @State private var deleting: InstallmentPlan?
+
+    var body: some View {
+        let db = store.db
+        List {
+            if db.installments.isEmpty { EmptyNote(title: "No installment plans", icon: "square.stack.3d.up", text: "Split a big purchase into monthly bills, with or without interest.") }
+            ForEach(db.installments) { plan in
+                let done = min(max(plan.nextIndex, plan.postedPeriods), plan.periods)
+                Button { editing = plan } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack { Text(plan.name); Spacer(); MoneyText(plan.principal + plan.totalInterest, plan.currency) }
+                        ProgressView(value: Double(done), total: Double(max(plan.periods, 1)))
+                        Text("\(done) of \(plan.periods) billed").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .swipeActions { Button("Delete", systemImage: "trash") { deleting = plan }.tint(.red) }
+            }
+        }
+        .navigationTitle("Installments")
+        .toolbar {
+            Button("Add", systemImage: "plus") {
+                let s = db.settings
+                var plan = InstallmentPlan(name: "", ledgerID: s.defaultLedgerID, currency: s.baseCurrency, principal: 0, periods: 12, firstDate: Calendar.current.startOfDay(for: Date()))
+                plan.accountID = db.accounts.first { $0.type == .creditCard && !$0.archived }?.id
+                editing = plan
+            }
+        }
+        .sheet(item: $editing) { InstallmentEditor(plan: $0) }
+        .confirmationDialog("Delete this plan?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible, presenting: deleting) { plan in
+            Button("Delete plan, keep its bills", role: .destructive) { store.change { $0.removeInstallment(plan.id, keepBills: true) } }
+            Button("Delete plan and its bills", role: .destructive) { store.change { $0.removeInstallment(plan.id, keepBills: false) } }
+        }
+    }
+}
+
+struct InstallmentEditor: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State var plan: InstallmentPlan
+
+    var body: some View {
+        let parts = plan.schedule(store.db.periods)
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("What did you buy?", text: $plan.name)
+                    AmountField(title: "Price", value: $plan.principal)
+                    AmountField(title: "Total interest", value: $plan.totalInterest)
+                    CurrencyPicker(selection: $plan.currency)
+                    Stepper("Monthly bills: \(plan.periods)", value: $plan.periods, in: 1...120)
+                    DatePicker("First bill", selection: $plan.firstDate, displayedComponents: .date)
+                }
+                Section {
+                    AccountPicker(title: "Account", selection: $plan.accountID)
+                    CategoryPicker(kind: .expense, selection: $plan.categoryID)
+                    LedgerPicker(selection: $plan.ledgerID)
+                }
+                Section {
+                    Stepper("Already billed: \(plan.postedPeriods)", value: $plan.postedPeriods, in: 0...plan.periods)
+                    if plan.postedPeriods > 0 { Toggle("Record those bills too", isOn: $plan.recordPostedPeriods) }
+                    Picker("Card balance", selection: $plan.debt) { Text("Grows with each bill").tag(DebtRecognition.perPeriod); Text("Takes the full price now").tag(DebtRecognition.upfront) }
+                    Picker("Interest", selection: $plan.interest) { Text("Spread evenly").tag(InterestPosting.spread); Text("All in the first bill").tag(InterestPosting.firstPeriod) }
+                    Picker("Leftover cents", selection: $plan.rounding) { Text("First bill").tag(RoundingSlot.first); Text("Last bill").tag(RoundingSlot.last) }
+                } footer: { Text("Saving rebuilds the bills this plan has already recorded.") }
+                if plan.principal > 0 {
+                    Section("Bills") {
+                        ForEach(parts, id: \.index) { part in
+                            LabeledContent("\(part.index + 1). \(part.date.formatted(date: .abbreviated, time: .omitted))") { MoneyText(part.total, plan.currency) }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Installments")
+            .navigationBarTitleDisplayMode(.inline)
+            .onChange(of: plan.periods) { _, n in plan.postedPeriods = min(plan.postedPeriods, n) }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        if plan.name.isEmpty { plan.name = "Purchase" }
+                        store.change { $0.saveInstallment(plan) }
+                        dismiss()
+                    }
+                    .disabled(plan.principal <= 0)
+                }
+            }
+        }
+    }
+}
+
+// MARK: Templates
+
+struct TemplatesView: View {
+    @Environment(Store.self) private var store
+    @State private var editing: Template?
+
+    var body: some View {
+        let list = store.db.templates.sorted { $0.order < $1.order }
+        List {
+            if list.isEmpty { EmptyNote(title: "No templates yet", icon: "bolt", text: "Save something you buy often, then record it with two taps from the Records screen.") }
+            ForEach(list) { template in
+                Button { editing = template } label: {
+                    VStack(alignment: .leading) { Text(template.name).font(.headline); TransactionRow(t: template.transaction) }
+                }
+                .buttonStyle(.plain)
+            }
+            .onDelete { offsets in let ids = offsets.map { list[$0].id }; store.change { $0.templates.removeAll { ids.contains($0.id) } } }
+            .onMove { from, to in
+                var moved = list
+                moved.move(fromOffsets: from, toOffset: to)
+                for i in moved.indices { moved[i].order = i }
+                store.change { $0.templates = moved }
+            }
+        }
+        .navigationTitle("Templates")
+        .toolbar {
+            EditButton()
+            Button("Add", systemImage: "plus") {
+                let s = store.db.settings
+                var t = Transaction(ledgerID: s.defaultLedgerID, kind: .expense, amount: 0, currency: s.baseCurrency, date: Date())
+                t.accountID = s.defaultAccountID
+                var template = Template(name: "", transaction: t)
+                template.order = list.count
+                editing = template
+            }
+        }
+        .sheet(item: $editing) { TemplateEditor(template: $0) }
+    }
+}
+
+struct TemplateEditor: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State var template: Template
+    var body: some View {
+        NavigationStack {
+            Form { TextField("Name", text: $template.name); TransactionField(t: $template.transaction) }
+                .navigationTitle("Template")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") {
+                            store.change { db in
+                                if let i = db.templates.firstIndex(where: { $0.id == template.id }) { db.templates[i] = template } else { db.templates.append(template) }
+                            }
+                            dismiss()
+                        }
+                        .disabled(template.name.isEmpty || template.transaction.amount <= 0)
+                    }
+                }
+        }
+    }
+}
+
+// MARK: Savings
+
+struct SavingsView: View {
+    @Environment(Store.self) private var store
+    @State private var editing: SavingGoal?
+
+    var body: some View {
+        List {
+            if store.db.savings.isEmpty { EmptyNote(title: "No savings goals yet", icon: "star", text: "Save a fixed amount, take the 52-week or 365-day challenge, or work towards a target.") }
+            ForEach(store.db.savings) { goal in
+                NavigationLink { SavingDetail(id: goal.id) } label: {
+                    HStack(spacing: 12) {
+                        IconBadge(icon: goal.icon, color: goal.color)
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack { Text(goal.name); Spacer(); Text(goal.fraction.formatted(.percent.precision(.fractionLength(0)))).foregroundStyle(.secondary) }
+                            ProgressView(value: goal.fraction).tint(.named(goal.color))
+                            HStack(spacing: 4) { MoneyText(goal.saved, goal.currency); Text("of"); MoneyText(goal.target, goal.currency) }
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .onDelete { offsets in store.change { $0.savings.remove(atOffsets: offsets) } }
+            .onMove { from, to in store.change { $0.savings.move(fromOffsets: from, toOffset: to) } }
+        }
+        .navigationTitle("Savings")
+        .toolbar {
+            Button("Add", systemImage: "plus") {
+                editing = SavingGoal(name: "", currency: store.db.settings.baseCurrency, mode: .fixed, startDate: Calendar.current.startOfDay(for: Date()), amount: 0)
+            }
+        }
+        .sheet(item: $editing) { SavingEditor(goal: $0) }
+    }
+}
+
+struct SavingEditor: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State var goal: SavingGoal
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("What are you saving for?", text: $goal.name)
+                    Picker("Plan", selection: $goal.mode) { ForEach(SavingMode.allCases, id: \.self) { Text($0.title).tag($0) } }.disabled(!goal.deposits.isEmpty)
+                    CurrencyPicker(selection: $goal.currency).disabled(!goal.deposits.isEmpty)
+                    AmountField(title: goal.mode == .flexible ? "Target" : goal.mode == .fixed ? "Each time" : "First amount", value: $goal.amount)
+                    if goal.mode == .weeks52 || goal.mode == .days365 { AmountField(title: "Add each time", value: $goal.increment) }
+                    if goal.mode == .fixed {
+                        Picker("Every", selection: $goal.unit) { ForEach(PeriodUnit.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) } }
+                        Stepper("\(goal.steps) times", value: $goal.steps, in: 1...600)
+                    }
+                    DatePicker("Start", selection: $goal.startDate, displayedComponents: .date)
+                    if goal.mode == .flexible {
+                        DatePicker("Finish by", selection: Binding(get: { goal.endDate ?? Date().addingTimeInterval(180 * 86400) }, set: { goal.endDate = $0 }), in: goal.startDate..., displayedComponents: .date)
+                    }
+                    LabeledContent("Total", value: goal.target.money(goal.currency))
+                }
+                Section { AccountPicker(title: "Kept in", selection: $goal.accountID) } footer: { Text("Choose an account to record a transfer into it with each deposit.") }
+                Section("Look") { ColorRow(selection: $goal.color); IconGrid(selection: $goal.icon, color: goal.color) }
+            }
+            .navigationTitle("Savings goal")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        if goal.mode == .flexible, goal.endDate == nil { goal.endDate = Date().addingTimeInterval(180 * 86400) }
+                        store.change { db in
+                            if let i = db.savings.firstIndex(where: { $0.id == goal.id }) { db.savings[i] = goal } else { db.savings.append(goal) }
+                        }
+                        dismiss()
+                    }
+                    .disabled(goal.name.isEmpty || goal.amount <= 0)
+                }
+            }
+        }
+    }
+}
+
+struct SavingDetail: View {
+    @Environment(Store.self) private var store
+    var id: UUID
+    @State private var from: UUID?
+    @State private var free: Decimal = 0
+    @State private var editing: SavingGoal?
+
+    var body: some View {
+        if let goal = store.db.savings.first(where: { $0.id == id }) {
+            let p = store.db.periods, planned = goal.planned
+            List {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        MoneyText(goal.saved, goal.currency).font(.system(.largeTitle, design: .rounded).weight(.semibold))
+                        ProgressView(value: goal.fraction).tint(.named(goal.color))
+                        HStack(spacing: 4) { Text("Target"); MoneyText(goal.target, goal.currency) }.font(.caption).foregroundStyle(.secondary)
+                    }
+                    if let end = goal.endDate, goal.mode == .flexible { LabeledContent("Finish by", value: end.formatted(date: .abbreviated, time: .omitted)) }
+                    if goal.accountID != nil { AccountPicker(title: "Move money from", selection: $from, none: "Don't record a transfer") }
+                }
+                Section("Add any amount") {
+                    AmountField(title: "Amount", value: $free)
+                    Button("Add deposit") { store.change { $0.deposit(free, to: id, step: nil, from: from) }; free = 0 }.disabled(free <= 0)
+                }
+                if !planned.isEmpty {
+                    Section("Plan") {
+                        ForEach(planned.indices, id: \.self) { step in
+                            Button { toggle(goal, step, planned[step]) } label: {
+                                HStack {
+                                    Image(systemName: goal.isDone(step) ? "checkmark.circle.fill" : "circle").foregroundStyle(goal.isDone(step) ? Color.income : .secondary)
+                                    Text("\(step + 1). \(goal.date(ofStep: step, p).formatted(date: .abbreviated, time: .omitted))")
+                                    Spacer()
+                                    MoneyText(planned[step], goal.currency)
+                                }
+                            }
+                            .foregroundStyle(.primary)
+                        }
+                    }
+                }
+                let extra = goal.deposits.filter { $0.step == nil }.sorted { $0.date > $1.date }
+                if !extra.isEmpty {
+                    Section("Other deposits") {
+                        ForEach(extra) { d in LabeledContent(d.date.formatted(date: .abbreviated, time: .omitted)) { MoneyText(d.amount, goal.currency) } }
+                            .onDelete { offsets in let ids = offsets.map { extra[$0].id }; store.change { db in ids.forEach { db.removeDeposit($0, from: id) } } }
+                    }
+                }
+            }
+            .navigationTitle(goal.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Edit") { editing = goal } }
+            .sheet(item: $editing) { SavingEditor(goal: $0) }
+        }
+    }
+
+    private func toggle(_ goal: SavingGoal, _ step: Int, _ amount: Decimal) {
+        store.change { db in
+            if let done = goal.deposits.first(where: { $0.step == step }) { db.removeDeposit(done.id, from: id) } else { db.deposit(amount, to: id, step: step, from: from) }
+        }
+    }
+}
+
+// MARK: Reimbursements
+
+struct ClaimsView: View {
+    @Environment(Store.self) private var store
+    @State private var claiming: Transaction?
+
+    var body: some View {
+        let db = store.db, pending = db.pendingClaims
+        let settled = db.transactions.filter { $0.claim == .settled }.sorted { $0.date > $1.date }
+        List {
+            if pending.isEmpty && settled.isEmpty { EmptyNote(title: "Nothing to claim", icon: "person.badge.clock", text: "Turn on To be reimbursed when you add an expense someone will pay back.") }
+            if !pending.isEmpty {
+                Section {
+                    LabeledContent("Waiting for") { MoneyText(pending.reduce(0) { $0 + db.toBase($1.net - db.refunded($1.id), $1.currency) }, db.settings.baseCurrency) }
+                    ForEach(pending) { t in Button { claiming = t } label: { TransactionRow(t: t, showsDate: true) }.buttonStyle(.plain) }
+                } header: { Text("Waiting") } footer: { Text("Tap an expense when the money arrives. These don't count as spending.") }
+            }
+            if !settled.isEmpty { Section("Reimbursed") { ForEach(settled) { TransactionRow(t: $0, showsDate: true) } } }
+        }
+        .navigationTitle("Reimbursements")
+        .sheet(item: $claiming) { ClaimSheet(expense: $0) }
+    }
+}
