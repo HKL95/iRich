@@ -8,6 +8,8 @@ import glob, json, re, sys
 import xml.etree.ElementTree as ET
 
 PHRASES = {
+    "Give me my summary from ${applicationName}": "给我${applicationName}的摘要",
+    "Read a receipt with ${applicationName}": "用${applicationName}识别小票",
     "Add an expense in ${applicationName}": "用${applicationName}记支出",
     "Add income in ${applicationName}": "用${applicationName}记收入",
     "Record in ${applicationName}": "用${applicationName}记账",

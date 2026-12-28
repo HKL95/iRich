@@ -27,8 +27,20 @@ final class Store {
     @ObservationIgnored private var isSyncing = false
     @ObservationIgnored private var syncTask: Task<Void, Never>?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
-    @ObservationIgnored private let isDemo: Bool
+    @ObservationIgnored let isDemo: Bool
+
+    /// The state of the backups in the user's folder. See Backups.swift.
+    var isBackingUp = false
+    var lastBackup = UserDefaults.standard.object(forKey: BackupFolder.lastKey) as? Date
+    var backupProblem: String?
+    @ObservationIgnored var backupToken = UIBackgroundTaskIdentifier.invalid
+    /// Goes up with every change, to tell whether a backup is still up to date once it is written.
+    @ObservationIgnored private(set) var revision = 0
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var savedRevision = -1
     private nonisolated static let writer = DispatchQueue(label: "irich.save")
+    /// Apart from saving, so a big backup never holds up a save.
+    private nonisolated static let backups = DispatchQueue(label: "irich.backup", qos: .utility)
 
     nonisolated static let folder: URL = {
         let url = URL.applicationSupportDirectory.appendingPathComponent("iRich", isDirectory: true)
@@ -79,9 +91,10 @@ final class Store {
     func change(_ body: (inout Database) -> Void) {
         let old = db
         body(&db)
+        revision += 1
         log?.record(from: old, to: db)
         saveSoon()
-        if SyncFolder.url != nil {
+        if SyncFolder.isSet {
             syncTask?.cancel()
             syncTask = Task {
                 try? await Task.sleep(for: .seconds(4))
@@ -100,37 +113,53 @@ final class Store {
             log = fresh
         }
         sentLog = nil
+        revision += 1
         saveSoon()
         Task { await sync() }
     }
 
     func sync() async {
-        guard !isDemo, !isSyncing, let folder = SyncFolder.url, log != nil else { return }
+        guard !isDemo, !isSyncing, SyncFolder.isSet, let log else { return }
         isSyncing = true
         defer { isSyncing = false }
-        let device = SyncFolder.device
-        let result = await Task.detached { SyncFolder.read(folder, except: device) }.value
-        guard var merged = log else { return }
-        var copy = db
-        for remote in result.remotes { copy.merge(remote.database, remote.file.log, log: &merged) }
-        if merged != log {
-            db = copy
-            log = merged
+        let device = SyncFolder.device, name = UIDevice.current.name
+        let start = revision, before = db, sent = sentLog
+        // Reading, combining and writing all happen away from the main thread, so the screen never waits for them.
+        let result = await Task.detached(priority: .utility) { () -> (folder: URL, remotes: [SyncDevice], problem: String?, db: Database, log: SyncLog, changed: Bool)? in
+            guard let folder = SyncFolder.url else { return nil }
+            let found = SyncFolder.read(folder, except: device)
+            var copy = before, merged = log
+            for remote in found.remotes { copy.merge(remote.database, remote.file.log, log: &merged) }
+            return (folder, found.remotes.map { SyncDevice(id: $0.file.device, name: $0.file.name, written: $0.file.written) },
+                    found.problem ?? (found.waiting > 0 ? String(localized: "Waiting for iCloud to download changes.") : nil), copy, merged, merged != log)
+        }.value
+        guard let result else { return }
+        // Something was recorded while this ran. The sync that follows the change picks everything up.
+        guard revision == start else { return }
+        if result.changed {
+            db = result.db
+            self.log = result.log
+            revision += 1
             saveSoon()
         }
-        syncDevices = result.remotes.map { SyncDevice(id: $0.file.device, name: $0.file.name, written: $0.file.written) }
-        syncProblem = result.problem ?? (result.waiting > 0 ? String(localized: "Waiting for iCloud to download changes.") : nil)
-        guard merged != sentLog else { return lastSync = Date() }
+        syncDevices = result.remotes
+        syncProblem = result.problem
+        let merged = result.log, copy = result.db
         do {
-            let file = try SyncFile(device: device, name: UIDevice.current.name, log: merged, database: db)
-            let photos = Set(db.transactions.flatMap(\.photos))
-            try await Task.detached { try SyncFolder.write(file, photos: photos, to: folder) }.value
-            sentLog = merged
+            let wrote = try await Task.detached(priority: .utility) { () -> Bool in
+                guard merged != sent else { return false }
+                let file = try SyncFile(device: device, name: name, log: merged, database: copy)
+                try SyncFolder.write(file, photos: Set(copy.transactions.flatMap(\.photos)), to: result.folder)
+                return true
+            }.value
+            if wrote { sentLog = merged }
             lastSync = Date()
         } catch { syncProblem = error.localizedDescription }
     }
 
     private func saveSoon() {
+        revision += 1
+        BackupFolder.isDue = true
         saveTask?.cancel()
         saveTask = Task {
             try? await Task.sleep(for: .milliseconds(400))
@@ -141,21 +170,28 @@ final class Store {
 
     /// Saves now and waits for it, for when the app is about to be suspended.
     func flush() {
-        saveTask?.cancel()
-        write()
+        if savedRevision != revision {
+            saveTask?.cancel()
+            write()
+        }
         Self.writer.sync {}
+        backUpIfDue()
     }
 
     private func write() {
         guard !isDemo else { return }
         let copy = db, log = log
+        savedRevision = revision
         WatchLink.shared.send(copy)
         Self.writer.async {
             do {
                 if let log { try JSONEncoder().encode(log).write(to: Self.logFile, options: .atomic) }
                 try copy.encoded().write(to: Self.file, options: .atomic)
             } catch {
-                Task { @MainActor in Store.shared.notice = String(localized: "Your last change could not be saved: \(error.localizedDescription)") }
+                Task { @MainActor in
+                    Store.shared.savedRevision = -1
+                    Store.shared.notice = String(localized: "Your last change could not be saved: \(error.localizedDescription)")
+                }
             }
             if let url = AppGroup.snapshotURL, let data = try? JSONEncoder().encode(WidgetSnapshot(copy)) {
                 try? data.write(to: url, options: .atomic)
@@ -169,10 +205,20 @@ final class Store {
         var copy = db
         if copy.postDue() > 0 { change { $0.postDue() } }
         guard !isDemo else { return }
-        Task { await sync() }
-        makeDailyBackup()
-        Reminders.schedule(db)
-        IRichShortcuts.updateAppShortcutParameters()
+        // The rest can wait until the app has finished opening, and mostly runs away from the main thread.
+        refreshTask?.cancel()
+        refreshTask = Task {
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            makeDailyBackup()
+            backUpIfDue()
+            let copy = db
+            Task.detached(priority: .utility) {
+                Reminders.schedule(copy)
+                IRichShortcuts.updateAppShortcutParameters()
+            }
+            await sync()
+        }
     }
 
     func replace(with new: Database) {
@@ -199,40 +245,14 @@ final class Store {
     private func makeDailyBackup() {
         let name = "iRich-\(Self.stamp("yyyy-MM-dd")).irich"
         let local = Self.backupFolder.appendingPathComponent(name)
-        let isNew = !FileManager.default.fileExists(atPath: local.path)
-        let external = BackupFolder.url
-        guard isNew || UserDefaults.standard.string(forKey: BackupFolder.lastKey) != name, !db.transactions.isEmpty else { return }
+        guard !db.transactions.isEmpty else { return }
         let copy = db
-        Self.writer.async {
-            // Photos stay on the phone already, so only the outside copy carries them.
-            if isNew { try? Backup(database: copy, withPhotos: false).data().write(to: local, options: .atomic) }
+        Self.backups.async {
+            guard !FileManager.default.fileExists(atPath: local.path) else { return }
+            // Photos stay on the phone already.
+            try? Backup(database: copy, withPhotos: false).data().write(to: local, options: .atomic)
             for old in Self.localBackups().dropFirst(14) { try? FileManager.default.removeItem(at: old) }
-            guard let external else { return }
-            let ok = external.startAccessingSecurityScopedResource()
-            defer { if ok { external.stopAccessingSecurityScopedResource() } }
-            do {
-                try Backup(database: copy, withPhotos: true).data().write(to: external.appendingPathComponent(name), options: .atomic)
-                UserDefaults.standard.set(name, forKey: BackupFolder.lastKey)
-            } catch {
-                Task { @MainActor in Store.shared.notice = String(localized: "The automatic backup to your folder failed: \(error.localizedDescription)") }
-            }
         }
-    }
-
-    /// Restores a backup, first keeping a copy of what is there now.
-    func restore(from url: URL) throws {
-        let ok = url.startAccessingSecurityScopedResource()
-        defer { if ok { url.stopAccessingSecurityScopedResource() } }
-        let backup = try Backup.read(url)
-        let current = Self.backupFolder.appendingPathComponent("iRich-\(Self.stamp("yyyy-MM-dd-HHmmss"))-before-restore.irich")
-        try Backup(database: db, withPhotos: false).data().write(to: current, options: .atomic)
-        for (name, data) in backup.photos {
-            // Only plain file names, so a crafted backup can't write elsewhere.
-            guard name == (name as NSString).lastPathComponent, !name.hasPrefix(".") else { continue }
-            try data.write(to: Self.photoFolder.appendingPathComponent(name), options: .atomic)
-        }
-        replace(with: backup.database)
-        flush()
     }
 
     // MARK: Photos
@@ -252,57 +272,6 @@ final class Store {
 
     nonisolated static func photo(_ name: String) -> UIImage? {
         UIImage(contentsOfFile: photoFolder.appendingPathComponent(name).path)
-    }
-}
-
-/// One file holding everything: the data and, if wanted, the photos.
-struct Backup: Codable {
-    var app = "iRich"
-    var content: Data
-    var photos: [String: Data]
-    var database: Database
-
-    enum CodingKeys: String, CodingKey { case app, content, photos }
-
-    init(database: Database, withPhotos: Bool) throws {
-        self.database = database
-        content = try database.encoded()
-        photos = [:]
-        if withPhotos {
-            for name in Set(database.transactions.flatMap(\.photos)) {
-                photos[name] = try? Data(contentsOf: Store.photoFolder.appendingPathComponent(name))
-            }
-        }
-    }
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        content = try c.decode(Data.self, forKey: .content)
-        photos = try c.decode([String: Data].self, forKey: .photos)
-        database = try Database.decode(content)
-    }
-
-    func data() throws -> Data { try JSONEncoder().encode(self) }
-    static func read(_ url: URL) throws -> Backup { try JSONDecoder().decode(Backup.self, from: Data(contentsOf: url)) }
-}
-
-/// The folder the user picked for automatic backups, such as one in iCloud Drive.
-enum BackupFolder {
-    private static let key = "backupFolder"
-    static let lastKey = "lastFolderBackup"
-
-    static var url: URL? {
-        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
-        var stale = false
-        return try? URL(resolvingBookmarkData: data, bookmarkDataIsStale: &stale)
-    }
-
-    static func set(_ url: URL?) {
-        UserDefaults.standard.removeObject(forKey: lastKey)
-        guard let url else { return UserDefaults.standard.removeObject(forKey: key) }
-        let ok = url.startAccessingSecurityScopedResource()
-        defer { if ok { url.stopAccessingSecurityScopedResource() } }
-        UserDefaults.standard.set(try? url.bookmarkData(), forKey: key)
     }
 }
 
@@ -345,7 +314,24 @@ enum Passcode {
         kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "iRich", kSecAttrAccount as String: "passcode",
     ]
 
-    static var isSet: Bool { stored != nil }
+    /// Remembered, because this is asked each time the app comes and goes and the keychain is slow to answer.
+    private static var known: Bool?
+    /// Sample data never touches the real passcode.
+    private static var demo: String?
+    private static let isDemo = ProcessInfo.processInfo.arguments.contains("-demo")
+
+    static var isSet: Bool {
+        if isDemo { return demo != nil }
+        if let known { return known }
+        switch SecItemCopyMatching(query as CFDictionary, nil) {
+        case errSecSuccess: known = true
+        case errSecItemNotFound: known = false
+        // The iPhone itself is still locked, so the answer isn't known yet. Stay locked to be safe.
+        case errSecInteractionNotAllowed: return true
+        default: return false
+        }
+        return known == true
+    }
 
     private static var stored: Data? {
         var q = query, result: CFTypeRef?
@@ -360,6 +346,8 @@ enum Passcode {
     }
 
     static func set(_ code: String?) -> Bool {
+        if isDemo { demo = code; return true }
+        known = nil
         SecItemDelete(query as CFDictionary)
         guard let code else { return true }
         let salt = Data((0..<16).map { _ in UInt8.random(in: 0...255) })
@@ -370,6 +358,7 @@ enum Passcode {
     }
 
     static func matches(_ code: String) -> Bool {
+        if isDemo { return code == demo }
         guard let stored, stored.count == 48 else { return false }
         return hash(code, Data(stored.prefix(16))) == Data(stored.suffix(32))
     }

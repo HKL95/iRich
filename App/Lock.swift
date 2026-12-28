@@ -1,0 +1,254 @@
+import LocalAuthentication
+import SwiftUI
+
+/// Decides when the app is hidden and when it needs the passcode.
+@MainActor @Observable
+final class LockModel {
+    enum State { case open, covered, locked }
+
+    private(set) var state: State = Passcode.isSet ? .locked : .open
+    private(set) var misses = 0
+    @ObservationIgnored private var phase = ScenePhase.inactive
+    @ObservationIgnored private var leftAt: Date?
+    @ObservationIgnored private var asked = false
+    @ObservationIgnored private var asking = false
+    /// The Face ID prompt makes the app inactive for up to a second after it succeeds.
+    /// The app is already unlocked then, so it must not be covered again.
+    @ObservationIgnored private var justUnlocked = false
+    @ObservationIgnored private var waitUntil = Date.distantPast
+
+    private var usesBiometrics: Bool { UserDefaults.standard.object(forKey: "useBiometrics") as? Bool ?? true }
+
+    func moved(to new: ScenePhase) {
+        phase = new
+        switch new {
+        case .background:
+            leftAt = Date()
+            justUnlocked = false
+            if state == .open, Passcode.isSet { state = .covered }
+        case .inactive:
+            lockIfAwayTooLong()
+            if state == .open, !justUnlocked, Passcode.isSet { state = .covered }
+        case .active:
+            lockIfAwayTooLong()
+            justUnlocked = false
+            if state == .covered { state = .open }
+            if state == .locked, usesBiometrics, !asked { askForFace() }
+        @unknown default: break
+        }
+    }
+
+    private func lockIfAwayTooLong() {
+        guard let left = leftAt else { return }
+        leftAt = nil
+        // Coming back to the lock page offers Face ID again.
+        if state == .locked { return asked = false }
+        guard Passcode.isSet, Date().timeIntervalSince(left) >= UserDefaults.standard.double(forKey: "lockDelay") else { return }
+        asked = false
+        state = .locked
+    }
+
+    func askForFace() {
+        guard !asking else { return }
+        asked = true
+        let context = LAContext()
+        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else { return }
+        asking = true
+        context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Unlock iRich") { ok, _ in
+            Task { @MainActor in
+                self.asking = false
+                if ok { self.unlock() }
+            }
+        }
+    }
+
+    func check(_ code: String) async {
+        guard Date() >= waitUntil else { return misses += 1 }
+        // The check is slow on purpose, so it runs away from the screen's own work.
+        if await Task.detached(priority: .userInitiated, operation: { Passcode.matches(code) }).value { return unlock() }
+        misses += 1
+        // Slow down guessing after a few misses.
+        if misses >= 5 { waitUntil = Date().addingTimeInterval(Double(min(300, 15 * (misses - 4)))) }
+    }
+
+    private func unlock() {
+        // If the app was left while Face ID was finishing, it has to be asked for again.
+        guard state == .locked, phase != .background else { return }
+        misses = 0
+        waitUntil = .distantPast
+        justUnlocked = phase != .active
+        state = .open
+    }
+}
+
+struct LockGate<Content: View>: View {
+    var appearance: String
+    @ViewBuilder var content: Content
+    @Environment(\.scenePhase) private var phase
+    @State private var model = LockModel()
+
+    var body: some View {
+        ZStack {
+            // While locked the content stays in place, ready to show, but can't be seen, touched or read out.
+            content.accessibilityHidden(model.state == .locked)
+            if model.state != .open { Rectangle().fill(.background).ignoresSafeArea() }
+        }
+        .background(LockCover(model: model, state: model.state, appearance: appearance))
+        .onChange(of: phase, initial: true) { _, new in model.moved(to: new) }
+    }
+}
+
+/// Sheets sit above the main window, so the lock goes in a window of its own.
+/// The window is made once and kept, which lets it appear at once and fade away over the finished screen.
+struct LockCover: UIViewRepresentable {
+    var model: LockModel
+    var state: LockModel.State
+    var appearance: String
+
+    func makeUIView(context: Context) -> Anchor { Anchor() }
+
+    func updateUIView(_ anchor: Anchor, context: Context) {
+        anchor.cover = self
+        anchor.apply()
+    }
+
+    final class Anchor: UIView {
+        var cover: LockCover?
+        private var lock: UIWindow?
+        private var fade: UIViewPropertyAnimator?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            apply()
+        }
+
+        func apply() {
+            guard let cover else { return }
+            cover.state == .open ? hide() : show(cover)
+        }
+
+        private func show(_ cover: LockCover) {
+            guard let scene = window?.windowScene else { return }
+            fade?.stopAnimation(true)
+            fade = nil
+            let lock = self.lock ?? UIWindow(windowScene: scene)
+            if self.lock == nil {
+                lock.windowLevel = .alert + 1
+                let page = UIHostingController(rootView: LockView(model: cover.model))
+                page.view.backgroundColor = .systemBackground
+                lock.rootViewController = page
+                self.lock = lock
+            }
+            // Match the app's own light or dark setting, so unlocking doesn't flash from one to the other.
+            lock.overrideUserInterfaceStyle = cover.appearance == "dark" ? .dark : cover.appearance == "light" ? .light : .unspecified
+            lock.alpha = 1
+            lock.transform = .identity
+            lock.isUserInteractionEnabled = true
+            lock.isHidden = false
+        }
+
+        private func hide() {
+            guard let lock, !lock.isHidden, fade == nil else { return }
+            lock.isUserInteractionEnabled = false
+            let animator = UIViewPropertyAnimator(duration: 0.25, curve: .easeOut) {
+                lock.alpha = 0
+                if !UIAccessibility.isReduceMotionEnabled { lock.transform = CGAffineTransform(scaleX: 1.08, y: 1.08) }
+            }
+            animator.addCompletion { [weak self] _ in
+                lock.isHidden = true
+                self?.fade = nil
+            }
+            fade = animator
+            animator.startAnimation()
+        }
+    }
+}
+
+/// The same page covers the app in the app switcher and asks for the passcode, so nothing jumps between the two.
+struct LockView: View {
+    var model: LockModel
+    @State private var code = ""
+    @AppStorage("useBiometrics") private var biometrics = true
+
+    var body: some View {
+        VStack(spacing: 28) {
+            Spacer()
+            Image(systemName: "lock.fill").font(.largeTitle).foregroundStyle(.tint)
+            VStack(spacing: 28) {
+                Text(model.misses == 0 ? "Enter your passcode" : "Wrong passcode").font(.headline)
+                PinPad(code: $code, misses: model.misses) {
+                    let entered = code
+                    Task {
+                        await model.check(entered)
+                        code = ""
+                    }
+                }
+                if biometrics { Button("Use Face ID or Touch ID") { model.askForFace() } }
+            }
+            .opacity(model.state == .covered ? 0 : 1)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(.systemBackground))
+        .tint(Layout.shared.accentColor)
+        .onChange(of: model.state) { _, state in if state == .locked { code = "" } }
+    }
+}
+
+struct PinPad: View {
+    @Binding var code: String
+    var length = 6
+    /// Counts wrong tries, so the dots shake each time it goes up.
+    var misses = 0
+    var done: () -> Void
+
+    var body: some View {
+        VStack(spacing: 24) {
+            HStack(spacing: 14) {
+                ForEach(0..<length, id: \.self) { i in
+                    Circle().strokeBorder(Color.primary, lineWidth: 1.5)
+                        .background(Circle().fill(i < code.count ? Color.primary : Color.clear))
+                        .frame(width: 14, height: 14)
+                        .scaleEffect(i < code.count ? 1.15 : 1)
+                }
+            }
+            .animation(.snappy(duration: 0.15), value: code.count)
+            .keyframeAnimator(initialValue: 0.0, trigger: misses) { dots, x in dots.offset(x: x) } keyframes: { _ in
+                KeyframeTrack {
+                    LinearKeyframe(-10.0, duration: 0.06)
+                    LinearKeyframe(10.0, duration: 0.08)
+                    LinearKeyframe(-6.0, duration: 0.08)
+                    SpringKeyframe(0.0, duration: 0.2)
+                }
+            }
+            .sensoryFeedback(.error, trigger: misses)
+            .accessibilityLabel("\(code.count) of \(length) digits entered")
+            Grid(horizontalSpacing: 22, verticalSpacing: 14) {
+                ForEach(0..<3, id: \.self) { row in
+                    GridRow { ForEach(1..<4, id: \.self) { digit(String(row * 3 + $0)) } }
+                }
+                GridRow {
+                    Color.clear.frame(width: 72, height: 72)
+                    digit("0")
+                    Button { if !code.isEmpty { code.removeLast() } } label: {
+                        Image(systemName: "delete.left").font(.title2).frame(width: 72, height: 72)
+                    }
+                    .accessibilityLabel("Delete")
+                }
+            }
+            .buttonStyle(PressStyle())
+        }
+        .sensoryFeedback(.selection, trigger: code.count)
+    }
+
+    private func digit(_ value: String) -> some View {
+        Button {
+            guard code.count < length else { return }
+            code += value
+            // Let the last dot fill in before the answer is checked.
+            if code.count == length { DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { done() } }
+        } label: {
+            Text(value).font(.title).frame(width: 72, height: 72).background(Color(.secondarySystemFill), in: Circle())
+        }
+    }
+}

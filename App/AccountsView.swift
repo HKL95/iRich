@@ -43,6 +43,8 @@ struct AccountsView: View {
                     }
                 }
             }
+            .listLook()
+            .animation(Layout.shared.motion, value: visible.map(\.id))
             .navigationTitle("Accounts")
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: UUID.self) { AccountDetail(id: $0) }
@@ -77,7 +79,7 @@ struct AccountRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            IconBadge(icon: account.icon, color: account.color)
+            IconBadge(icon: account.icon, color: account.color, size: Layout.shared.density.badge)
             VStack(alignment: .leading, spacing: 2) {
                 Text(account.name)
                 if let credit = store.db.creditStatus(account.id), credit.statementDue > 0 {

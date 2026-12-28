@@ -19,6 +19,7 @@ struct MoneyText: View {
     var body: some View {
         Text(hidden ? "••••" : (sign && amount > 0 ? "+" : "") + amount.money(currency))
             .monospacedDigit()
+            .contentTransition(.numericText(value: amount.double))
             .accessibilityLabel(hidden ? "Hidden amount" : amount.money(currency))
     }
 }
@@ -29,11 +30,13 @@ struct IconBadge: View {
     var size: CGFloat = 36
 
     var body: some View {
+        let style = Layout.shared.icons, tint = Color.named(color)
         Image(systemName: icon)
-            .font(.system(size: size * 0.45, weight: .semibold))
-            .foregroundStyle(Color.named(color))
+            .font(.system(size: size * (style == .plain ? 0.58 : 0.45), weight: .semibold))
+            .foregroundStyle(style == .solid ? Color.white : tint)
             .frame(width: size, height: size)
-            .background(Color.named(color).opacity(0.15), in: RoundedRectangle(cornerRadius: size * 0.3))
+            .background(style == .plain ? .clear : style == .solid ? tint : tint.opacity(0.15),
+                        in: RoundedRectangle(cornerRadius: size * (style == .round ? 0.5 : 0.3)))
             .accessibilityHidden(true)
     }
 }
@@ -239,7 +242,7 @@ struct TransactionRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            IconBadge(icon: icon.0, color: icon.1)
+            IconBadge(icon: icon.0, color: icon.1, size: Layout.shared.density.badge)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).lineLimit(1)
                 if !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
@@ -253,6 +256,7 @@ struct TransactionRow: View {
                 if !t.photos.isEmpty { Image(systemName: "paperclip").font(.caption2).foregroundStyle(.secondary) }
             }
         }
+        .padding(.vertical, Layout.shared.density.padding)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }

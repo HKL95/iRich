@@ -33,9 +33,11 @@ jobs:
       - name: Build for iPhone
         run: |
           set -o pipefail
+          # Every build gets its own version, such as 0.1.23, because SideStore compares versions and not build numbers.
+          version="$(sed -nE 's/.*MARKETING_VERSION: "([0-9]+\.[0-9]+).*/\1/p' project.yml).${{ github.run_number }}"
           xcodebuild build -project iRich.xcodeproj -scheme iRich -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} | tee build.log | grep -E "error:|warning: .*App/|BUILD" || { grep -E "error:|BUILD" build.log; exit 1; }
+            CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} MARKETING_VERSION="$version" | tee build.log | grep -E "error:|warning: .*App/|BUILD" || { grep -E "error:|BUILD" build.log; exit 1; }
       - name: Package the IPA
         run: |
           # A throwaway signature that carries the app group, so the tool that
@@ -86,9 +88,14 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
       - uses: actions/download-artifact@v4
         with: { merge-multiple: true }
+      # iRich's About page reads these releases. It needs the build-N tag, the iRich.ipa name, and the pre-release
+      # mark on builds that failed the app test, which are only offered to people who want early builds.
       - name: Publish
         run: |
-          gh release create "build-${{ github.run_number }}" iRich.ipa iRich-with-watch.ipa screenshots.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "Build ${{ github.run_number }}${{ needs.screens.result != 'success' && ' (app test failed)' || '' }}" --notes "Needs iOS 26 or later. Unsigned IPA. Install it with a tool that signs with your Apple ID, such as Sideloadly or AltStore."
+          version=$(python3 Scripts/release.py iRich.ipa "${{ github.run_number }}")
+          gh release create "build-${{ github.run_number }}" iRich.ipa iRich-with-watch.ipa screenshots.zip apps.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "iRich $version${{ needs.screens.result != 'success' && ' (app test failed)' || '' }}" --notes-file notes.md ${{ needs.screens.result == 'success' && '--latest' || '--prerelease' }}

@@ -6,6 +6,8 @@ enum SyncFolder {
     private static let bookmarkKey = "syncFolder"
     private static let ext = "irichsync"
 
+    static var isSet: Bool { UserDefaults.standard.data(forKey: bookmarkKey) != nil }
+
     static var url: URL? {
         guard let data = UserDefaults.standard.data(forKey: bookmarkKey) else { return nil }
         var stale = false
@@ -73,11 +75,7 @@ enum SyncFolder {
         let ok = folder.startAccessingSecurityScopedResource()
         defer { if ok { folder.stopAccessingSecurityScopedResource() } }
         let data = try JSONEncoder().encode(file)
-        var failure: NSError?, inner: Error?
-        NSFileCoordinator().coordinate(writingItemAt: folder.appendingPathComponent("\(file.device).\(ext)"), options: .forReplacing, error: &failure) { url in
-            do { try data.write(to: url, options: .atomic) } catch { inner = error }
-        }
-        if let problem = failure ?? inner { throw problem }
+        try coordinatedWrite(data, to: folder.appendingPathComponent("\(file.device).\(ext)"))
         copyPhotos(photos, folder)
     }
 
@@ -95,13 +93,26 @@ enum SyncFolder {
         }
     }
 
-    private static func coordinatedRead(_ url: URL) throws -> Data {
+    /// Reads a file, first downloading it if only iCloud has it. Gives up after two minutes, for when the phone is offline.
+    static func coordinatedRead(_ url: URL) throws -> Data {
         var failure: NSError?, inner: Error?, data = Data()
-        NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &failure) { url in
+        let coordinator = NSFileCoordinator()
+        let giveUp = DispatchWorkItem { coordinator.cancel() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 120, execute: giveUp)
+        defer { giveUp.cancel() }
+        coordinator.coordinate(readingItemAt: url, options: .withoutChanges, error: &failure) { url in
             do { data = try Data(contentsOf: url) } catch { inner = error }
         }
         if let problem = failure ?? inner { throw problem }
         return data
+    }
+
+    static func coordinatedWrite(_ data: Data, to url: URL) throws {
+        var failure: NSError?, inner: Error?
+        NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &failure) { url in
+            do { try data.write(to: url, options: .atomic) } catch { inner = error }
+        }
+        if let problem = failure ?? inner { throw problem }
     }
 }
 

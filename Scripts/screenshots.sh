@@ -20,6 +20,10 @@ shoot light en light
 shoot dark en dark
 shoot light zh-Hans chinese
 
+# Gives the simulator a face to recognise, for the unlock test.
+xcrun simctl spawn "$device" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
+xcrun simctl spawn "$device" notifyutil -p com.apple.BiometricKit.enrollmentChanged
+
 # Then use the app like a person would. A failed step fails the build, after its pictures are saved.
 xcrun simctl ui "$device" appearance light
 TEST_RUNNER_SHOTS="$PWD/shots" xcodebuild test-without-building -project iRich.xcodeproj -scheme iRich \
