@@ -391,7 +391,7 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(try db.previewImport(text).rows.filter(\.isDuplicate).count, 2)
         var fresh = Database.starter(baseCurrency: "SGD")
         let preview = try fresh.previewImport(text)
-        XCTAssertEqual(preview.skipped, [])
+        XCTAssertEqual(preview.skipped.count, 0)
         fresh.importRows(preview.rows)
         XCTAssertEqual(fresh.balance(fresh.accounts[0].id), 88)
         XCTAssertEqual(fresh.accounts.count, 1)
@@ -414,7 +414,7 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(preview.rows.map(\.transaction.kind), [.expense, .income])
         XCTAssertEqual(preview.rows[0].transaction.amount, 28)
         XCTAssertEqual(preview.rows[0].transaction.payee, "面馆")
-        XCTAssertEqual(preview.skipped, [6])
+        XCTAssertEqual(preview.skipped.map(\.line), [6])
         XCTAssertThrowsError(try db.previewImport("hello,world\n1,2"))
     }
 

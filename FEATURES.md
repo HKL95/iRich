@@ -45,7 +45,7 @@ The lists come from each app's App Store page and iCost's help site.
 | Home Screen and Lock Screen widgets | Yes | Yes |
 | Passcode with Face ID and a delay | Yes | Yes |
 | Hide amounts, dark mode, and opening straight to a new record | Yes | Not listed |
-| CSV import, including WeChat Pay and Alipay bills | Yes | Not listed |
+| Excel and CSV import, including iCost exports and WeChat Pay and Alipay bills | Yes | Not listed |
 | Excel and CSV export | Yes | Yes |
 | iCloud backup and restore, through a folder in iCloud Drive | Yes | Yes |
 | Apple Pay payments recorded by a Shortcuts automation | Yes | Not listed |
