@@ -610,7 +610,7 @@ struct ShortcutsHelp: View {
             }
             Section("Ideas for automations") {
                 Text("Every evening: Get Summary, then Show Notification.")
-                Text("Every Sunday: Back Up iRich, then Save File.")
+                Text("Every Sunday: Make Backup File, then Save File.")
                 Text("On the first of the month: Export Records for last month, then Send Email.")
                 Text("When you arrive at work: Switch Ledger.")
                 Text("When a bank message arrives: Record from Text with the message.")

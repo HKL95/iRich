@@ -199,7 +199,7 @@ final class ShortcutsTests: XCTestCase {
         let csv = try await export.perform().value
         XCTAssertGreaterThan(try XCTUnwrap(csv).data.count, 500)
 
-        let backup = BackUpIntent()
+        let backup = MakeBackupIntent()
         backup.photos = false
         let file = try await backup.perform().value
         let restored = try JSONDecoder().decode(Backup.self, from: try XCTUnwrap(file).data)
