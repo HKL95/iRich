@@ -46,7 +46,7 @@ The lists come from each app's App Store page and iCost's help site.
 | Hide amounts, dark mode, and opening straight to a new record | Yes | Not listed |
 | CSV import, including WeChat Pay and Alipay bills | Yes | Not listed |
 | Excel and CSV export | Yes | Yes |
-| Backup and restore, with a daily backup to a folder in iCloud Drive | Yes | Yes |
+| iCloud backup and restore, through a folder in iCloud Drive | Yes | Yes |
 | Apple Pay payments recorded by a Shortcuts automation | Yes | Not listed |
 | Syncing between devices through a shared iCloud Drive folder | Yes | Yes |
 | Sharing with family through the same folder | Yes | Not listed |
@@ -61,6 +61,7 @@ The lists come from each app's App Store page and iCost's help site.
 These come from installing the app outside the App Store, without a paid Apple developer account.
 
 - **Syncing** sends changes a few seconds after you make them and checks for others every 30 seconds while the app is open. iCloud Drive decides how fast the files travel. Nothing syncs while the app is closed. Apple's own live sync needs a paid account.
+- **iCloud backup** goes to a folder you choose once in iCloud Drive, because Apple's automatic app storage in iCloud needs a paid account. It runs when you leave the app after a change, or from a Shortcuts automation with the Back Up Now action. App preferences such as reminders and the passcode are not in the backup.
 - **Family sharing** covers everything in the shared folder. You can't share one ledger and keep another private.
 - **The Apple Watch app** comes in its own IPA, `iRich-with-watch.ipa`. A free Apple ID or some installers may refuse it.
 - **Computer editing** uses an unencrypted connection, protected by a code. Use it on Wi-Fi you trust, with the iPhone screen left open.

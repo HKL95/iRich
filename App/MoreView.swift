@@ -24,7 +24,7 @@ struct MoreView: View {
                 Section("Data") {
                     link("Import", "square.and.arrow.down") { ImportView() }
                     link("Export", "square.and.arrow.up") { ExportView() }
-                    link("Backups", "externaldrive") { BackupsView() }
+                    link("Backups", "icloud") { BackupsView() }
                     link("Sync and family", "arrow.triangle.2.circlepath.icloud") { SyncView() }
                     link("Edit on a computer", "desktopcomputer") { DeskView() }
                 }
@@ -344,7 +344,7 @@ struct CurrenciesView: View {
     }
 }
 
-// MARK: Import, export and backups
+// MARK: Import and export
 
 struct ImportView: View {
     @Environment(Store.self) private var store
@@ -445,59 +445,6 @@ struct ExportView: View {
         }
         .navigationTitle("Export")
         .sheet(item: $file) { ShareSheet(url: $0.url) }
-    }
-}
-
-struct BackupsView: View {
-    @Environment(Store.self) private var store
-    @State private var file: ShareFile?
-    @State private var picking = false
-    @State private var kind = Picking.backup
-    @State private var restoring: URL?
-    @State private var message: String?
-    @State private var folder = BackupFolder.url
-
-    enum Picking { case folder, backup }
-
-    var body: some View {
-        List {
-            if let message { Text(message) }
-            Section {
-                Button("Save a full backup", systemImage: "square.and.arrow.up") {
-                    do {
-                        file = .make("iRich-\(Store.stamp("yyyy-MM-dd-HHmm")).irich", try Backup(database: store.db, withPhotos: true).data())
-                    } catch { message = error.localizedDescription }
-                }
-                Button("Restore from a file", systemImage: "arrow.counterclockwise") { kind = .backup; picking = true }
-            } footer: { Text("A full backup holds all your records, settings and photos. It isn't encrypted, so keep it somewhere private.") }
-            Section {
-                if let folder {
-                    LabeledContent("Folder", value: folder.lastPathComponent)
-                    Button("Stop automatic backup", role: .destructive) { BackupFolder.set(nil); self.folder = nil }
-                } else { Button("Choose a folder", systemImage: "icloud") { kind = .folder; picking = true } }
-            } header: { Text("Automatic backup") } footer: { Text("Pick a folder in iCloud Drive and iRich saves a full backup there each day you use it.") }
-            Section("On this iPhone") {
-                let files = Store.localBackups()
-                if files.isEmpty { Text("The first daily backup is made after you add a record.").foregroundStyle(.secondary) }
-                ForEach(files, id: \.self) { url in Button(url.deletingPathExtension().lastPathComponent) { restoring = url } }
-            }
-        }
-        .navigationTitle("Backups")
-        .sheet(item: $file) { ShareSheet(url: $0.url) }
-        .fileImporter(isPresented: $picking, allowedContentTypes: kind == .folder ? [.folder] : [.data]) { result in
-            guard let url = try? result.get() else { return }
-            if kind == .folder {
-                BackupFolder.set(url)
-                folder = BackupFolder.url
-                store.refresh()
-            } else { restoring = url }
-        }
-        .confirmationDialog("Replace everything in iRich with this backup? A copy of your current data is kept on this iPhone.",
-                            isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }), titleVisibility: .visible, presenting: restoring) { url in
-            Button("Restore", role: .destructive) {
-                do { try store.restore(from: url); message = String(localized: "Backup restored.") } catch { message = String(localized: "That backup could not be restored: \(error.localizedDescription)") }
-            }
-        }
     }
 }
 
