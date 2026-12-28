@@ -95,6 +95,9 @@ final class InsightsTests: XCTestCase {
         XCTAssertEqual(t.series.map(\.name), ["Food", "Transport", "Everything else"])
         XCTAssertEqual(t.series[0].values, [30, 0, 10])
         XCTAssertEqual(t.series[2].values, [0, 7, 0])
+        XCTAssertEqual(t.series[0].average, Decimal(40) / 3)
+        // The months before the first record are not averaged in.
+        XCTAssertEqual(db.categoryTrend(ledgerID: nil, months: 12, top: 2, now: day(2026, 3, 9)).series[0].average, Decimal(40) / 3)
     }
 
     func testChangesCompareTheSameDays() {

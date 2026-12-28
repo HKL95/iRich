@@ -96,7 +96,8 @@ public struct CategoryTrend: Hashable, Sendable {
         public var categoryID: UUID?
         public var name: String
         public var values: [Decimal]
-        public var average: Decimal { values.isEmpty ? 0 : values.reduce(0, +) / Decimal(values.count) }
+        /// Leaves out the months before the first record.
+        public var average: Decimal
     }
     public var months: [Date]
     public var series: [Series]
@@ -231,6 +232,11 @@ public extension Database {
 
     // MARK: Months
 
+    /// The day of the ledger's first record, or today when it has none.
+    func firstDay(ledgerID: UUID?, now: Date = Date()) -> Date {
+        periods.calendar.startOfDay(for: transactions.lazy.filter { ledgerID == nil || $0.ledgerID == ledgerID }.map(\.date).min() ?? now)
+    }
+
     /// The last `count` months, up to and including the one that holds `now`.
     func recentMonths(_ count: Int, now: Date = Date()) -> DateInterval {
         let p = periods, current = p.interval(.month, containing: now)
@@ -244,8 +250,8 @@ public extension Database {
         let index = Dictionary(uniqueKeysWithValues: months.enumerated().map { ($1, $0) })
         let ranked = slices(list, income: false, by: .category).filter { $0.amount > 0 }
         let kept = ranked.count <= top + 1 ? ranked[...] : ranked.prefix(top)
-        var series = kept.map { CategoryTrend.Series(id: $0.id, categoryID: $0.categoryID, name: $0.name, values: .init(repeating: 0, count: months.count)) }
-        var rest = CategoryTrend.Series(id: "rest", categoryID: nil, name: tr("Everything else"), values: .init(repeating: 0, count: months.count))
+        var series = kept.map { CategoryTrend.Series(id: $0.id, categoryID: $0.categoryID, name: $0.name, values: .init(repeating: 0, count: months.count), average: 0) }
+        var rest = CategoryTrend.Series(id: "rest", categoryID: nil, name: tr("Everything else"), values: .init(repeating: 0, count: months.count), average: 0)
         let place = Dictionary(uniqueKeysWithValues: series.enumerated().map { ($1.id, $0) })
         let parents = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.parentID ?? $0.id) })
         for e in list {
@@ -254,6 +260,8 @@ public extension Database {
             if let i = place[id] { series[i].values[month] += e.amount } else { rest.values[month] += e.amount }
         }
         if ranked.count > kept.count { series.append(rest) }
+        let first = firstDay(ledgerID: ledgerID), counted = max(1, months.count - (months.lastIndex { $0 <= first } ?? 0))
+        for i in series.indices { series[i].average = series[i].values.reduce(0, +) / Decimal(counted) }
         return CategoryTrend(months: months, series: series)
     }
 

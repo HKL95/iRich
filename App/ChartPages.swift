@@ -65,7 +65,7 @@ struct PaceSection: View {
             if let budget, budget > 0 {
                 RuleMark(y: .value("Budget", budget.double))
                     .foregroundStyle(Color.secondary).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
-                    .annotation(position: .top, alignment: .leading) { Text("Budget").font(.caption2).foregroundStyle(.secondary) }
+                    .annotation(position: .top, alignment: .leading) { Text("Budget").font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 3).background(Color(.secondarySystemGroupedBackground)) }
             }
             if let chosen {
                 if picked != nil { RuleMark(x: .value("Day", chosen.date)).foregroundStyle(Color.secondary.opacity(0.4)).lineStyle(StrokeStyle(lineWidth: 1)) }
@@ -74,10 +74,24 @@ struct PaceSection: View {
             }
         }
         .chartXSelection(value: $picked)
+        .chartXAxis {
+            AxisMarks(values: ticks) { value in
+                AxisGridLine()
+                if let date = value.as(Date.self) {
+                    AxisValueLabel { Text(unit == .year ? date.formatted(.dateTime.month(.abbreviated)) : date.formatted(.dateTime.day().month(.abbreviated))) }
+                }
+            }
+        }
         .moneyAxis()
         .frame(height: 240)
         .sensoryFeedback(.selection, trigger: picked == nil ? nil : chosen?.date)
         .animation(.smooth, value: pace)
+    }
+
+    /// Four dates, the last far enough from the edge for its label to fit.
+    private var ticks: [Date] {
+        let step = unit == .year ? 91 : 7
+        return (0..<4).map { $0 * step }.filter { pace.days.indices.contains($0) }.map { pace.days[$0].date }
     }
 
     private func point(_ date: Date, _ amount: Decimal, _ color: Color) -> some ChartContent {
@@ -314,13 +328,15 @@ struct HeatSection: View {
     /// Expenses only, and one point for each day of the year.
     var spending: [StatEntry]
     var points: [TrendPoint]
+    /// The day of the first record. Days before it say nothing about spending.
+    var since: Date
     var currency: String
     @State private var picked: Date?
 
     var body: some View {
         let days = points.filter { $0.expense > 0 }
         if days.isEmpty { NoChart() } else {
-            let past = points.filter { $0.date <= Date() }
+            let past = points.filter { $0.date >= since && $0.date <= Date() }
             let top = days.max { $0.expense < $1.expense }
             Section {
                 VStack(alignment: .leading, spacing: 10) {
@@ -358,7 +374,7 @@ struct HeatSection: View {
         return NavigationLink { RecordsPage(title: title, ids: ids) } label: {
             LabeledContent { MoneyText(amount, currency) } label: {
                 Text(title)
-                Text("\(ids.count) records").font(.caption)
+                Text(recordCount(ids.count)).font(.caption)
             }
         }
         .disabled(ids.isEmpty)
@@ -447,7 +463,7 @@ struct RhythmSection: View {
                     NavigationLink { RecordsPage(title: title(cell), ids: found.transactionIDs) } label: {
                         LabeledContent { MoneyText(found.amount, currency) } label: {
                             Text(title(cell))
-                            Text("\(found.count) records").font(.caption)
+                            Text(recordCount(found.count)).font(.caption)
                         }
                     }
                     .disabled(found.count == 0)
@@ -777,7 +793,7 @@ struct SizesSection: View {
                     NavigationLink { RecordsPage(title: name(chosen), ids: chosen.transactionIDs) } label: {
                         LabeledContent { MoneyText(chosen.amount, currency) } label: {
                             Text(name(chosen))
-                            Text("\(chosen.count) records").font(.caption)
+                            Text(recordCount(chosen.count)).font(.caption)
                         }
                     }
                     .disabled(chosen.count == 0)
@@ -811,6 +827,7 @@ struct SizesSection: View {
                 .accessibilityValue(byAmount ? MoneyValue.text(bin.amount, currency) : "\(bin.count)")
         }
         .chartXAxis(.hidden)
+        .chartYAxis { AxisMarks(position: .leading) { _ in AxisValueLabel() } }
         .chartYScale(domain: sizes.bins.map { name($0) })
         .chartOverlay { proxy in
             GeometryReader { geometry in

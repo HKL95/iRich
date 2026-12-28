@@ -193,7 +193,7 @@ struct BudgetBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ProgressView(value: min(max(status.fraction, 0), 1)).tint(status.remaining < 0 ? .red : .income)
+            ProgressView(value: min(max(status.fraction, 0), 1)).tint(status.remaining < 0 ? .red : Layout.shared.accentColor)
             HStack(spacing: 4) {
                 if status.remaining < 0 {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)

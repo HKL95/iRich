@@ -149,9 +149,11 @@ struct ChartPage: View {
             MapSection(entries: db.entries(ledgerID: scope.ledger, in: now), currency: base).id(scope)
         case .heat:
             let spending = db.entries(ledgerID: scope.ledger, in: now).filter { !$0.isIncome }
-            HeatSection(spending: spending, points: db.trend(spending, in: now, by: .day), currency: base).id(scope)
+            HeatSection(spending: spending, points: db.trend(spending, in: now, by: .day), since: db.firstDay(ledgerID: scope.ledger), currency: base).id(scope)
         case .rhythm:
-            RhythmSection(rhythm: db.spendingRhythm(db.entries(ledgerID: scope.ledger, in: now), in: now), currency: base).id(scope)
+            // Weekdays before the first record would drag the averages down.
+            let used = DateInterval(start: min(max(now.start, db.firstDay(ledgerID: scope.ledger)), now.end), end: now.end)
+            RhythmSection(rhythm: db.spendingRhythm(db.entries(ledgerID: scope.ledger, in: now), in: used), currency: base).id(scope)
         case .trend:
             CategoryTrendSection(trend: db.categoryTrend(ledgerID: scope.ledger, months: scope.months), currency: base)
         case .changes:
@@ -175,6 +177,8 @@ struct ChartPage: View {
 }
 
 // MARK: Shared parts
+
+func recordCount(_ count: Int) -> LocalizedStringKey { count == 1 ? "1 record" : "\(count) records" }
 
 /// An amount axis that leaves the figures out when amounts are hidden.
 private struct MoneyAxis: ViewModifier {

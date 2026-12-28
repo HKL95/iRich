@@ -12,6 +12,7 @@
 %lld records imported.=已导入 %lld 笔记录。
 %lld records use this category. You can move them to another one.=有 %lld 笔记录使用这个分类。可以把它们移到别的分类。
 %lld times=%lld 次
+1 record=1 笔记录
 1 year=1 年
 1. In the Shortcuts app, open Automation, tap +, and choose Transaction.=1. 在“快捷指令”App 中打开“自动化”，轻点 +，选择“交易”。
 2 years=2 年
