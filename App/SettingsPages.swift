@@ -291,37 +291,44 @@ private struct TabArranger: View {
     var body: some View {
         let layout = Layout.shared
         HStack(spacing: 4) {
-            ForEach(layout.tabs, id: \.self) { tab in
-                let isStart = tab == layout.startTab
-                VStack(spacing: 4) {
-                    Image(systemName: tab.icon).font(.title3).frame(height: 24)
-                    Text(tab.title).font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
-                    Image(systemName: "house.fill").font(.caption2).opacity(isStart ? 1 : 0)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .foregroundStyle(isStart ? layout.accentColor : .primary)
-                .background(isStart ? layout.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 18))
-                .contentShape(Rectangle())
-                .onTapGesture { layout.animate { layout.startTab = tab } }
-                .draggable(tab.rawValue)
-                .dropDestination(for: String.self) { items, _ in
-                    guard let moved = items.first.flatMap(Tab.init) else { return false }
-                    move(moved, to: tab)
-                    return true
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("tab-\(tab.rawValue)")
-                .accessibilityAddTraits(isStart ? [.isButton, .isSelected] : .isButton)
-                .accessibilityAction { layout.startTab = tab }
-                .accessibilityAction(named: "Move left") { step(tab, -1) }
-                .accessibilityAction(named: "Move right") { step(tab, 1) }
-            }
+            ForEach(layout.tabs, id: \.self) { tab in cell(tab) }
         }
         .padding(4)
         .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 22))
         .sensoryFeedback(.selection, trigger: layout.tabs)
         .sensoryFeedback(.selection, trigger: layout.startTab)
+    }
+
+    private func cell(_ tab: Tab) -> some View {
+        let layout = Layout.shared, isStart: Bool = tab == layout.startTab
+        let tint: Color = isStart ? layout.accentColor : Color.primary
+        let fill: Color = isStart ? layout.accentColor.opacity(0.15) : Color.clear
+        let traits: AccessibilityTraits = isStart ? [.isButton, .isSelected] : .isButton
+        let picture = VStack(spacing: 4) {
+            Image(systemName: tab.icon).font(.title3).frame(height: 24)
+            Text(tab.title).font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
+            Image(systemName: "house.fill").font(.caption2).opacity(isStart ? 1 : 0)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .foregroundStyle(tint)
+        .background(fill, in: RoundedRectangle(cornerRadius: 18))
+        .contentShape(Rectangle())
+        let movable = picture
+            .onTapGesture { layout.animate { layout.startTab = tab } }
+            .draggable(tab.rawValue)
+            .dropDestination(for: String.self) { (items: [String], _: CGPoint) -> Bool in
+                guard let name = items.first, let moved = Tab(rawValue: name) else { return false }
+                move(moved, to: tab)
+                return true
+            }
+        return movable
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("tab-\(tab.rawValue)")
+            .accessibilityAddTraits(traits)
+            .accessibilityAction { layout.startTab = tab }
+            .accessibilityAction(named: Text("Move left")) { step(tab, -1) }
+            .accessibilityAction(named: Text("Move right")) { step(tab, 1) }
     }
 
     private func move(_ tab: Tab, to place: Tab) {
@@ -461,8 +468,7 @@ struct PreferencesView: View {
             IconBadge(icon: "fork.knife", color: "orange", size: 36)
             VStack(alignment: .leading, spacing: 2) {
                 Text(noteFirst ? "Lunch with friends" : "Food").font(.subheadline.weight(.medium))
-                Text(verbatim: [noteFirst ? String(localized: "Food") : String(localized: "Lunch with friends"),
-                                showsTime ? "12:30" : nil, showsPlace ? String(localized: "Coffee shop") : nil].compactMap { $0 }.joined(separator: " · "))
+                Text(verbatim: recordDetail)
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
@@ -472,6 +478,13 @@ struct PreferencesView: View {
         .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("sample-record")
+    }
+
+    private var recordDetail: String {
+        var parts: [String] = [noteFirst ? String(localized: "Food") : String(localized: "Lunch with friends")]
+        if showsTime { parts.append("12:30") }
+        if showsPlace { parts.append(String(localized: "Coffee shop")) }
+        return parts.joined(separator: " · ")
     }
 
     private var accounts: some View {

@@ -337,7 +337,7 @@ private struct FavouritePages: View {
                 .accessibilityLabel(page.title)
                 if isPinned {
                     tile.draggable(page.rawValue).dropDestination(for: String.self) { items, _ in
-                        guard let moved = items.first.flatMap(MorePage.init) else { return false }
+                        guard let moved = items.first.flatMap({ MorePage(rawValue: $0) }) else { return false }
                         move(moved, to: page)
                         return true
                     }
