@@ -30,8 +30,8 @@ final class WalkthroughTests: XCTestCase {
     func testEveryPageUnderMore() {
         continueAfterFailure = true
         open("more")
-        for name in ["Edit on a computer", "Budgets", "Recurring", "Installments", "Savings", "Lent and borrowed", "Claims", "Categories", "Tags", "Payees", "Ledgers",
-                     "Templates", "Currencies", "Map", "Import",
+        for name in ["Budgets", "Recurring", "Claims", "Savings", "Installments", "Lent and borrowed", "Categories", "Tags", "Payees", "Ledgers",
+                     "Templates", "Currencies", "Map", "Edit on a computer", "Import",
                      "Export", "Backups", "Sync and family", "Layout and look", "Passcode", "Reminders", "Preferences", "Shortcuts and links", "About"] {
             row(name).tap()
             XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 5), "\(name) did not open")
@@ -39,6 +39,49 @@ final class WalkthroughTests: XCTestCase {
             app.navigationBars.buttons.firstMatch.tap()
             XCTAssertTrue(app.navigationBars["More"].waitForExistence(timeout: 5))
         }
+    }
+
+    func testSearchAndFavouritesInMore() {
+        open("more")
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("exchange")
+        XCTAssertTrue(app.buttons["Currencies"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Claims"].exists)
+        shoot("more-search")
+        app.buttons["Currencies"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Currencies"].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        app.buttons["Favourites"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Favourites"].waitForExistence(timeout: 5))
+        app.buttons.containing(NSPredicate(format: "label CONTAINS 'Claims'")).element(boundBy: 0).tap()
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Favourites"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Claims'")).count, 2, "Claims is at the top and in its usual place")
+        shoot("more-favourites")
+    }
+
+    func testAddFromEveryPageAndPickAMonth() {
+        open("home")
+        for name in ["Statistics", "Accounts", "More", "Records"] {
+            app.tabBars.buttons[name].firstMatch.tap()
+            app.buttons["Add record"].firstMatch.tap()
+            XCTAssertTrue(app.navigationBars["New record"].waitForExistence(timeout: 5), "No new record from \(name)")
+            app.buttons["Cancel"].firstMatch.tap()
+            XCTAssertTrue(app.navigationBars["New record"].waitForNonExistence(timeout: 5))
+            XCTAssertTrue(app.tabBars.buttons[name].firstMatch.isSelected, "\(name) should still be open")
+        }
+        app.buttons["month"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Previous year"].waitForExistence(timeout: 5))
+        shoot("home-months")
+        app.buttons["Previous year"].firstMatch.tap()
+        app.buttons["Mar"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["No records this month"].waitForExistence(timeout: 5))
+        app.buttons["month"].firstMatch.tap()
+        app.buttons["This month"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["No records this month"].waitForNonExistence(timeout: 5))
     }
 
     func testFindAnUpdate() {
@@ -113,7 +156,9 @@ final class WalkthroughTests: XCTestCase {
 
     func testSmartEntryReadsASentence() {
         open("home")
+        app.buttons["Add record"].firstMatch.tap()
         app.buttons["Smart entry"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Smart entry"].waitForExistence(timeout: 5))
         let field = app.textViews.firstMatch.waitForExistence(timeout: 3) ? app.textViews.firstMatch : app.textFields.firstMatch
         field.tap()
         field.typeText("Lunch 12.50 yesterday")

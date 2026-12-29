@@ -57,7 +57,10 @@ The lists come from each app's App Store page and iCost's help site.
 | Share a record as a picture | Yes | Not listed |
 | English and Chinese interface | Yes | Not listed |
 | Reminders to record, and before a card is due | Not listed | Not listed |
-| Your own layout: colours, row size, icons, lettering, movable cards and tab order | Not listed | Not listed |
+| Your own layout: colours, row size, icons, lettering, movable cards, favourite pages and tab order | Not listed | Not listed |
+| New record button on every page, as a round button in the tab bar | Yes | Not listed |
+| Bars for each day's spending that filter the records when tapped | Not listed | Not listed |
+| Search for any page or setting | Not listed | Not listed |
 | One expense paid from several accounts | Yes | Not listed |
 | Map of where you spent, and filling in the place automatically | Yes | Not listed |
 | Suggestions from your earlier notes | Yes | Not listed |
