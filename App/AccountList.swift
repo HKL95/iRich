@@ -3,9 +3,10 @@ import SwiftUI
 
 /// How the Accounts page shows the accounts. Kept per device.
 enum AccountsStyle: String, CaseIterable {
-    case tiles, wallet, list, pie, pies, blocks, bars
+    case compact, tiles, wallet, list, pie, pies, blocks, bars
     var title: LocalizedStringKey {
         switch self {
+        case .compact: "Compact"
         case .tiles: "Tiles"
         case .wallet: "Bank cards"
         case .list: "List"
@@ -17,6 +18,7 @@ enum AccountsStyle: String, CaseIterable {
     }
     var icon: String {
         switch self {
+        case .compact: "rectangle.grid.1x2"
         case .tiles: "square.grid.2x2"
         case .wallet: "rectangle.stack"
         case .list: "list.bullet"
@@ -251,6 +253,84 @@ struct WalletCard: View {
         .padding(16)
         .frame(width: 256, height: 162)
         .background(LinearGradient(colors: [color, color.mix(with: .black, by: 0.35)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 20))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A whole group on one card: its total, how that is split between its accounts, and each account in a slim box.
+struct CompactGroup<Menu: View>: View {
+    @Environment(Store.self) private var store
+    var group: AccountGroup
+    var balances: [UUID: Decimal]
+    var isClosed: Bool
+    var fold: () -> Void
+    var open: (UUID) -> Void
+    @ViewBuilder var menu: (Account) -> Menu
+
+    var body: some View {
+        let db = store.db, base = db.settings.baseCurrency
+        VStack(alignment: .leading, spacing: 10) {
+            GroupHeader(group: group, currency: base, isClosed: isClosed, fold: fold)
+            shares(db)
+            if !isClosed {
+                // One account alone takes the whole width.
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: min(group.accounts.count, 2)), spacing: 8) {
+                    ForEach(group.accounts) { account in
+                        Button { open(account.id) } label: { box(account) }
+                            .buttonStyle(PressStyle())
+                            .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14))
+                            .contextMenu { menu(account) }
+                            .accessibilityIdentifier("account-\(account.name)")
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .background(Color.cardRow ?? Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22))
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+
+    /// One bar, divided by what each account holds or owes.
+    @ViewBuilder private func shares(_ db: Database) -> some View {
+        let sizes = group.accounts.compactMap { account -> (account: Account, size: Double)? in
+            guard account.type != .allowance, db.rate(account.currency) != nil else { return nil }
+            let size = abs(db.toBase(balances[account.id] ?? 0, account.currency)).double
+            return size > 0 ? (account, size) : nil
+        }
+        let whole = sizes.reduce(0) { $0 + $1.size }
+        if sizes.count > 1 {
+            GeometryReader { space in
+                let room = max(space.size.width - CGFloat(sizes.count - 1) * 2, 0)
+                HStack(spacing: 2) {
+                    ForEach(sizes, id: \.account.id) { item in Rectangle().fill(item.account.tint).frame(width: room * (item.size / whole)) }
+                }
+            }
+            .frame(height: 5)
+            .clipShape(Capsule())
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func box(_ account: Account) -> some View {
+        let balance = balances[account.id] ?? 0
+        return HStack(spacing: 8) {
+            IconBadge(icon: account.icon, color: account.color, size: 30)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: account.name).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                AccountAmount(account: account, balance: balance, alignment: .leading).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.55)
+                if account.type == .creditCard, let limit = account.creditLimit, limit > 0 {
+                    ProgressView(value: min(max((-balance / limit).double, 0), 1)).tint(account.tint)
+                        .accessibilityHidden(true)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, minHeight: 48, maxHeight: .infinity, alignment: .leading)
+        .background(account.tint.opacity(0.11), in: RoundedRectangle(cornerRadius: 14))
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 }

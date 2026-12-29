@@ -147,7 +147,7 @@ struct LedgerChoices: View {
         let ledgers = store.db.ledgers.filter { !$0.archived }
         if ledgers.count > 1 {
             Section {
-                Toggle("Offer in every ledger", isOn: Binding(get: { selection == nil }, set: { selection = $0 ? nil : [store.db.settings.defaultLedgerID] }))
+                Toggle("Show in every ledger", isOn: Binding(get: { selection == nil }, set: { selection = $0 ? nil : [store.db.settings.defaultLedgerID] }))
                 if let chosen = selection {
                     ForEach(ledgers) { ledger in
                         Toggle(isOn: Binding(get: { chosen.contains(ledger.id) }, set: { on in
@@ -156,7 +156,7 @@ struct LedgerChoices: View {
                         })) { IconLabel(ledger.name, ledger.icon) }
                     }
                 }
-            } header: { Text("Ledgers") } footer: { Text("This only changes what you can pick for new records. Nothing already recorded changes.") }
+            } header: { Text("Ledgers") } footer: { Text("Ledgers that show this offer it for new records. Nothing already recorded changes.") }
         }
     }
 }
@@ -372,5 +372,53 @@ struct RepaySheet: View {
             .onAppear { amount = abs(store.db.balance(debt.id)); account = store.db.settings.defaultAccountID }
         }
         .presentationDetents([.medium])
+    }
+}
+
+// MARK: Accounts by ledger
+
+extension EnvironmentValues {
+    /// The ledger whose accounts the page shows. nil shows every account.
+    @Entry var accountLedger: UUID?
+}
+
+/// The data with only the accounts of the page's ledger.
+@propertyWrapper
+struct ScopedData: DynamicProperty {
+    @Environment(Store.self) private var store
+    @Environment(\.accountLedger) private var ledger
+    @MainActor var wrappedValue: Database { store.db.scoped(to: ledger) }
+}
+
+/// Ticks the accounts that one ledger shows.
+struct LedgerAccountsView: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    var ledger: UUID
+
+    var body: some View {
+        let db = store.db, list = db.accounts.filter { !$0.archived }.sorted { $0.order < $1.order }
+        let headings = list.map(\.heading).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        NavigationStack {
+            List {
+                ForEach(headings, id: \.self) { heading in
+                    Section(heading) {
+                        ForEach(list.filter { $0.heading == heading }) { account in
+                            Toggle(isOn: Binding(get: { account.isOffered(in: ledger) }, set: { on in store.change { $0.show(account: account.id, in: ledger, on) } })) {
+                                HStack(spacing: 10) {
+                                    IconBadge(icon: account.icon, color: account.color, size: 30)
+                                    Text(verbatim: account.name)
+                                }
+                            }
+                            .accessibilityIdentifier("in-ledger-\(account.name)")
+                        }
+                    }
+                }
+            }
+            .listLook()
+            .navigationTitle(db.ledger(ledger)?.name ?? "")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
     }
 }
