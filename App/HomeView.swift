@@ -30,13 +30,13 @@ struct HomeView: View {
             // The budget is part of the month card, unless that card is hidden.
             let cards = layout.visibleCards.filter { $0 != .budget || !layout.shows(.summary) && store.db.monthBudget(month) != nil }
             RecordList(transactions: shown(list)) {
-                if !layout.shows(.summary) { Section { monthBar } }
+                if !layout.shows(.summary) { Section { monthBar }.listRowBackground(Color.cardRow) }
                 ForEach(cards) { card in
                     if card == .summary {
                         Section { VStack(spacing: 12) { monthBar; MonthSummary(month: month, showsBudget: layout.shows(.budget)) }.foregroundStyle(.white) }
                             .listRowBackground(HeroFill())
                     } else {
-                        Section { self.card(card, month) }
+                        Section { self.card(card, month) }.listRowBackground(Color.cardRow)
                     }
                 }
                 CardRows(board: .records)
@@ -48,6 +48,7 @@ struct HomeView: View {
                     Section {
                         EmptyNote(title: "No records this month", icon: "tray", text: "Tap + to add your first expense, income or transfer.")
                     }
+                    .listRowBackground(Color.cardRow)
                 }
             }
             .cardBoard(.records)
@@ -308,9 +309,10 @@ struct RecordList<Header: View>: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    .listRowBackground(Color.cardRow)
                 }
             } else {
-                Section { ForEach(transactions) { row($0, showsDate: true) } }
+                Section { ForEach(transactions) { row($0, showsDate: true) } }.listRowBackground(Color.cardRow)
             }
         }
         .listLook()

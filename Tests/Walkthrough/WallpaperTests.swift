@@ -1,0 +1,115 @@
+import XCTest
+
+/// Chooses wallpapers as a person would, and takes pictures of the pages on top of them.
+@MainActor
+final class WallpaperTests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() async throws { continueAfterFailure = false }
+
+    private func shoot(_ name: String) {
+        guard let folder = ProcessInfo.processInfo.environment["SHOTS"] else { return }
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appending(path: "\(name).png"))
+    }
+
+    /// - Parameter layout: Choices for this start only, as the app saves them.
+    private func open(_ screen: String, look: String = "system", language: String = "en", layout: String? = nil) {
+        app = XCUIApplication()
+        app.launchArguments = ["-demo", "-screen", screen, "-appearance", look, "-AppleLanguages", "(\(language))"]
+        if let layout { app.launchArguments += ["-layout", "<" + Data(layout.utf8).map { String(format: "%02x", $0) }.joined() + ">"] }
+        app.launch()
+    }
+
+    private func openWallpaper() {
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("wallpaper")
+        app.buttons["Layout and look"].firstMatch.tap()
+        let link = app.buttons["wallpaper"].firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 5))
+        link.tap()
+        XCTAssertTrue(app.navigationBars["Wallpaper"].waitForExistence(timeout: 5))
+    }
+
+    @discardableResult
+    private func find(_ id: String) -> XCUIElement {
+        let element = app.descendants(matching: .any)[id].firstMatch
+        for _ in 0..<8 where !element.exists || !element.isHittable || element.frame.maxY > app.frame.height - 110 { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(element.exists, id)
+        return element
+    }
+
+    func testPagesOverEffects() {
+        for (look, effect, colours) in [("dark", "aurora", "ocean"), ("light", "liquid", "rose")] {
+            open("home", look: look, layout: #"{"backdrop":"effect","wallpaper":{"effect":"\#(effect)","colours":"\#(colours)"}}"#)
+            for name in ["Records", "Statistics", "Accounts", "More"] {
+                app.tabBars.buttons[name].firstMatch.tap()
+                sleep(2)
+                shoot("wallpaper-\(look)-\(name)")
+                if name == "Records" { app.swipeUp(); sleep(1); shoot("wallpaper-\(look)-Records-list") }
+            }
+        }
+    }
+
+    func testChooseAnEffect() {
+        open("more")
+        openWallpaper()
+        sleep(2)
+        shoot("wallpaper-page")
+        app.buttons["wallpaper-silk"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["wallpaper-silk"].firstMatch.isSelected)
+        find("palette-violet").tap()
+        XCTAssertTrue(app.buttons["palette-violet"].firstMatch.isSelected)
+        app.buttons["Lively"].firstMatch.tap()
+        sleep(1)
+        shoot("wallpaper-options")
+        // It is still there the next time.
+        open("more", look: "dark", language: "zh-Hans")
+        sleep(2)
+        shoot("wallpaper-chinese")
+        open("more")
+        openWallpaper()
+        XCTAssertTrue(app.buttons["wallpaper-silk"].firstMatch.isSelected)
+        app.buttons["wallpaper-standard"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["wallpaper-standard"].firstMatch.isSelected)
+        XCTAssertFalse(app.buttons["Lively"].exists)
+    }
+
+    func testOwnPicture() {
+        open("more")
+        openWallpaper()
+        find("add-wallpaper").tap()
+        // The iPhone's own picture chooser, with the simulator's sample pictures.
+        let photos = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info'"))
+        XCTAssertTrue(photos.firstMatch.waitForExistence(timeout: 30), app.debugDescription)
+        sleep(2)
+        shoot("wallpaper-photos")
+        photos.element(boundBy: 0).tap()
+        photos.element(boundBy: 1).tap()
+        app.navigationBars.buttons["Add"].firstMatch.tap()
+        let mine = app.buttons.matching(identifier: "wallpaper-picture")
+        for _ in 0..<30 where mine.count < 2 { sleep(1) }
+        XCTAssertEqual(mine.count, 2)
+        sleep(2)
+        shoot("wallpaper-own")
+        find("Blur")
+        shoot("wallpaper-own-options")
+        app.tabBars.buttons["Records"].firstMatch.tap()
+        sleep(2)
+        shoot("wallpaper-own-Records")
+        app.tabBars.buttons["Statistics"].firstMatch.tap()
+        sleep(2)
+        shoot("wallpaper-own-Statistics")
+        app.tabBars.buttons["More"].firstMatch.tap()
+        // Remove them again, which brings the plain background back.
+        for left in [1, 0] {
+            let one = app.buttons.matching(identifier: "wallpaper-picture").firstMatch
+            for _ in 0..<4 where !one.isHittable { app.swipeDown(velocity: .slow) }
+            one.press(forDuration: 1.2)
+            app.buttons["Remove"].firstMatch.tap()
+            for _ in 0..<10 where mine.count > left { sleep(1) }
+            XCTAssertEqual(mine.count, left)
+        }
+    }
+}

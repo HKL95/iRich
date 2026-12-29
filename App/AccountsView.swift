@@ -41,7 +41,7 @@ struct AccountsView: View {
                     let isClosed = closed.contains(group.name) && !searching
                     Section {
                         GroupHeader(group: group, currency: base, isClosed: isClosed) { fold(group.name, closed) }
-                            .listRowBackground(style == .list ? nil : Color.clear)
+                            .listRowBackground(style == .list ? Color.cardRow : Color.clear)
                             .listRowInsets(style == .list ? nil : EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
                             .listRowSeparator(style == .list ? .automatic : .hidden)
                         if !isClosed {
@@ -49,19 +49,20 @@ struct AccountsView: View {
                                 switch style {
                                 case .tiles: tiles(group.accounts, balances, trends)
                                 case .wallet: wallet(group.accounts, balances, trends)
-                                case .list: rows(group.accounts, balances)
+                                case .list: rows(group.accounts, balances).listRowBackground(Color.cardRow)
                                 }
                             }
                         }
                     }
                 }
                 if visible.isEmpty, searching { ContentUnavailableView.search(text: text) }
-                if db.accounts.contains(where: { $0.hidden && !$0.archived }) { Toggle("Show hidden accounts", isOn: $showHidden) }
+                if db.accounts.contains(where: { $0.hidden && !$0.archived }) { Toggle("Show hidden accounts", isOn: $showHidden).listRowBackground(Color.cardRow) }
                 let archived = db.accounts.filter(\.archived)
                 if !archived.isEmpty {
                     Section("Archived") {
                         ForEach(archived) { a in NavigationLink { AccountDetail(id: a.id) } label: { AccountRow(account: a, balance: balances[a.id] ?? 0) } }
                     }
+                    .listRowBackground(Color.cardRow)
                 }
             }
             .listLook()
@@ -103,6 +104,7 @@ struct AccountsView: View {
                 .buttonStyle(.borderless).font(.subheadline.weight(.semibold))
             }
         }
+        .listRowBackground(Color.cardRow)
     }
 
     private func rows(_ list: [Account], _ balances: [UUID: Decimal]) -> some View {

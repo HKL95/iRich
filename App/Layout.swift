@@ -62,8 +62,16 @@ final class Layout {
         var design: Font.Design? { self == .standard ? nil : self == .rounded ? .rounded : .serif }
     }
     enum Backdrop: String, Codable, CaseIterable {
-        case standard, tinted, gradient
-        var title: LocalizedStringKey { self == .standard ? "Standard" : self == .tinted ? "Tinted" : "Gradient" }
+        case standard, tinted, gradient, effect, picture
+        var title: LocalizedStringKey {
+            switch self {
+            case .standard: "Standard"
+            case .tinted: "Tinted"
+            case .gradient: "Gradient"
+            case .effect: "Moving effect"
+            case .picture: "Your own"
+            }
+        }
     }
 
     private struct Saved: Codable {
@@ -75,6 +83,7 @@ final class Layout {
         var icons = Icons.soft
         var font = Lettering.standard
         var backdrop = Backdrop.standard
+        var wallpaper = Wallpaper()
         var accent = "standard"
         var animates = true
         /// Pages kept at the top of More.
@@ -97,6 +106,7 @@ final class Layout {
             icons = read(.icons, icons)
             font = read(.font, font)
             backdrop = read(.backdrop, backdrop)
+            wallpaper = read(.wallpaper, wallpaper)
             accent = read(.accent, accent)
             animates = read(.animates, animates)
             pins = read(.pins, pins)
@@ -119,6 +129,7 @@ final class Layout {
     var icons: Icons { get { saved.icons } set { saved.icons = newValue } }
     var font: Lettering { get { saved.font } set { saved.font = newValue } }
     var backdrop: Backdrop { get { saved.backdrop } set { saved.backdrop = newValue } }
+    var wallpaper: Wallpaper { get { saved.wallpaper } set { saved.wallpaper = newValue } }
     var accent: String { get { saved.accent } set { saved.accent = newValue } }
     var animates: Bool { get { saved.animates } set { saved.animates = newValue } }
 
@@ -137,8 +148,20 @@ final class Layout {
 
     /// Only colours that white text stays readable on.
     static let accents = ["standard", "teal", "green", "orange", "red", "pink", "purple", "indigo", "brown"]
-    static func color(_ accent: String) -> Color { accent == "standard" ? .income : .named(accent) }
+    static func color(_ accent: String) -> Color {
+        if let mine = Readability.parts(hex: accent) { return Color(red: mine[0], green: mine[1], blue: mine[2]) }
+        return accent == "standard" ? .income : .named(accent)
+    }
     var accentColor: Color { Self.color(saved.accent) }
+
+    /// How solid the cards are. They let a wallpaper through a little.
+    var cardOpacity: Double { saved.backdrop == .effect || saved.backdrop == .picture ? saved.wallpaper.cards : 1 }
+
+    /// "system", "light" or "dark". A dark picture turns the app dark, unless the user chose one of the two.
+    func appearance(_ chosen: String) -> String {
+        guard chosen == "system", let picture = WallpaperLibrary.shared.current else { return chosen }
+        return picture.mean < 0.42 ? "dark" : chosen
+    }
 
     // MARK: Motion
 
@@ -173,21 +196,15 @@ private struct ListLook: ViewModifier {
             .listSectionSpacing(layout.density.spacing)
             .contentMargins(.top, 6, for: .scrollContent)
             .scrollContentBackground(layout.backdrop == .standard ? .automatic : .hidden)
-            .background { if layout.backdrop != .standard { Wash(backdrop: layout.backdrop, color: layout.accentColor).ignoresSafeArea() } }
+            .background { if layout.backdrop != .standard { WallpaperBackground() } }
     }
 }
 
-private struct Wash: View {
-    var backdrop: Layout.Backdrop
-    var color: Color
-    var body: some View {
-        ZStack {
-            Color(.systemGroupedBackground)
-            if backdrop == .tinted { color.opacity(0.10) } else {
-                LinearGradient(colors: [color.opacity(0.35), color.opacity(0.04)], startPoint: .top, endPoint: .bottom)
-            }
-        }
-    }
+extension Color {
+    /// Behind a card that draws its own background.
+    @MainActor static var cardFill: Color { Color(.secondarySystemGroupedBackground).opacity(Layout.shared.cardOpacity) }
+    /// Behind the rows of a list. nil is the system's own, which also shows when a row is pressed.
+    @MainActor static var cardRow: Color? { Layout.shared.cardOpacity < 1 ? cardFill : nil }
 }
 
 // MARK: Settings page
@@ -200,16 +217,18 @@ struct LayoutView: View {
         @Bindable var layout = Layout.shared
         List {
             if let sample = store.db.transactions.max(by: { $0.date < $1.date }) {
-                Section("Preview") { TransactionRow(t: sample) }
+                Section("Preview") { TransactionRow(t: sample) }.listRowBackground(Color.cardRow)
             }
             Section("Icon and colour") {
                 AccentRow(selection: $layout.accent)
                 Picker("Row size", selection: $layout.density) { ForEach(Layout.Density.allCases, id: \.self) { Text($0.title).tag($0) } }
                 Picker("Icons", selection: $layout.icons) { ForEach(Layout.Icons.allCases, id: \.self) { Text($0.title).tag($0) } }
                 Picker("Lettering", selection: $layout.font) { ForEach(Layout.Lettering.allCases, id: \.self) { Text($0.title).tag($0) } }
-                Picker("Background", selection: $layout.backdrop) { ForEach(Layout.Backdrop.allCases, id: \.self) { Text($0.title).tag($0) } }
+                NavigationLink { WallpaperView().navigationBarTitleDisplayMode(.inline) } label: { LabeledContent("Wallpaper") { Text(layout.backdrop.title) } }
+                    .accessibilityIdentifier("wallpaper")
                 Toggle("Animations", isOn: $layout.animates)
             }
+            .listRowBackground(Color.cardRow)
             Section {
                 ForEach(layout.cards) { card in
                     Toggle(isOn: Binding(get: { layout.shows(card) }, set: { on in layout.animate { layout.show(card, on) } })) {
@@ -218,12 +237,14 @@ struct LayoutView: View {
                 }
                 .onMove { layout.cards.move(fromOffsets: $0, toOffset: $1) }
             } header: { Text("Records page") } footer: { Text("Touch and hold a row, then drag it to change the order.") }
+                .listRowBackground(Color.cardRow)
             Section {
                 ForEach(layout.tabs, id: \.self) { Label($0.title, systemImage: $0.icon) }
                     .onMove { layout.tabs.move(fromOffsets: $0, toOffset: $1) }
                 Picker("Open iRich on", selection: $layout.startTab) { ForEach(layout.tabs, id: \.self) { Text($0.title).tag($0) } }
             } header: { Text("Tab bar") } footer: { Text("Touch and hold a row, then drag it to change the order.") }
-            Section { Button("Back to the standard layout", role: .destructive) { resetting = true } }
+                .listRowBackground(Color.cardRow)
+            Section { Button("Back to the standard layout", role: .destructive) { resetting = true } }.listRowBackground(Color.cardRow)
         }
         .listLook()
         .navigationTitle("Layout and look")
@@ -238,6 +259,8 @@ private struct AccentRow: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 12) {
+                ColorPicker("Your own colour", selection: mine, supportsOpacity: false).labelsHidden().frame(width: 30, height: 30)
+                    .accessibilityIdentifier("own-colour")
                 ForEach(Layout.accents, id: \.self) { name in
                     Button { selection = name } label: {
                         Circle().fill(Layout.color(name)).frame(width: 30, height: 30)
@@ -250,6 +273,14 @@ private struct AccentRow: View {
             }
             .padding(.vertical, 4)
         }
+    }
+
+    /// Any colour, darkened as far as the white text on it needs.
+    private var mine: Binding<Color> {
+        Binding(get: { Layout.color(selection) }, set: { new in
+            let c = new.resolve(in: EnvironmentValues())
+            selection = Readability.hex(Readability.behindWhite([c.red, c.green, c.blue].map(Double.init)))
+        })
     }
 }
 
