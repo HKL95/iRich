@@ -1193,3 +1193,6 @@ Find a page or setting=查找页面或设置
 %lld to claim=%lld 笔待报销
 %lld in progress=%lld 项进行中
 Daily average=日均支出
+Change 1 record=更改 1 笔记录
+Changed 1 record=已更改 1 笔记录
+1 expense=1 笔支出
