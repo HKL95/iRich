@@ -20,7 +20,7 @@ The lists come from each app's App Store page and iCost's help site.
 | Match an account to its real balance | Yes | Not listed |
 | Net worth over time | Yes | Not listed |
 | Several ledgers, with copy and archive | Yes | Not listed |
-| Many currencies with updated or hand-entered rates | Yes | Yes |
+| Many currencies with rates that update when the app opens and every minute, or entered by hand | Yes | Yes |
 | Weekly, monthly and yearly budgets, for everything or one category | Yes | Yes |
 | Budget carry-over | Yes | Not listed |
 | Your own start day for the month | Not listed | Yes |
@@ -74,6 +74,8 @@ The lists come from each app's App Store page and iCost's help site.
 | Account types of your own, and moving several accounts at once | Not listed | Not listed |
 | Imported accounts sorted by name, with the logos of about 110 banks, brokers and wallets fetched automatically, and a logo search in the App Store for any other | Not listed | Not listed |
 | Cards for the time, stock prices, news, weather, exchange rates, storage and countdowns on the Records page. Add, remove, resize, fold, reorder and edit them | Not listed | Not listed |
+| Charts of an exchange rate, a stock price, or several currencies compared, from one day to five years | Not listed | Not listed |
+| A live panel at the top of the app that turns through the time, budget, rates, stock prices, news and more | Not listed | Not listed |
 | Accounts and categories shown only in chosen ledgers | Yes | Not listed |
 | Cards someone else pays, with a monthly limit | Yes | Not listed |
 | Paying a card bill in installments | Yes | Not listed |

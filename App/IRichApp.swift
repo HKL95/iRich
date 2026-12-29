@@ -70,26 +70,11 @@ struct MainView: View {
 
     var body: some View {
         @Bindable var store = store
-        TabView(selection: $tab) {
-            ForEach(Layout.shared.tabs, id: \.self) { item in
-                SwiftUI.Tab(item.title, systemImage: item.icon, value: item.rawValue) {
-                    switch item {
-                    case .home: HomeView()
-                    case .stats: StatsView()
-                    case .accounts: AccountsView()
-                    case .more: MoreView()
-                    }
-                }
-            }
-            // The system draws a tab with this role as a round button of its own, next to the others.
-            SwiftUI.Tab("Add record", systemImage: "plus", value: "add", role: .search) { Color(.systemGroupedBackground).ignoresSafeArea() }
+        VStack(spacing: 0) {
+            if !Self.isInset { LivePanel() }
+            tabs.safeAreaInset(edge: .top, spacing: 0) { if Self.isInset { LivePanel() } }
         }
-        .onChange(of: tab) { old, new in
-            guard new == "add" else { return }
-            tab = old
-            add(.expense)
-        }
-        .sensoryFeedback(.selection, trigger: tab)
+        .background { if !Self.isInset { Color(.systemGroupedBackground).ignoresSafeArea() } }
         .overlay(alignment: .bottom) { UndoBar().padding(.bottom, 72) }
         .sheet(item: $entry) { EntryView(request: $0) }
         .sheet(isPresented: $smart) { SmartView() }
@@ -119,7 +104,40 @@ struct MainView: View {
                 await store.sync()
             }
         }
+        .task {
+            // Opening the app fetches the rates too, in Store.refresh.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                await LiveRates.shared.update(store)
+            }
+        }
         .onChange(of: store.pendingLink) { _, link in follow(link) }
+    }
+
+    // Two ways of placing the panel, compared in the simulator.
+    private static let isInset = ProcessInfo.processInfo.arguments.contains("-panelInset")
+
+    private var tabs: some View {
+        TabView(selection: $tab) {
+            ForEach(Layout.shared.tabs, id: \.self) { item in
+                SwiftUI.Tab(item.title, systemImage: item.icon, value: item.rawValue) {
+                    switch item {
+                    case .home: HomeView()
+                    case .stats: StatsView()
+                    case .accounts: AccountsView()
+                    case .more: MoreView()
+                    }
+                }
+            }
+            // The system draws a tab with this role as a round button of its own, next to the others.
+            SwiftUI.Tab("Add record", systemImage: "plus", value: "add", role: .search) { Color(.systemGroupedBackground).ignoresSafeArea() }
+        }
+        .onChange(of: tab) { old, new in
+            guard new == "add" else { return }
+            tab = old
+            add(.expense)
+        }
+        .sensoryFeedback(.selection, trigger: tab)
     }
 
     private func add(_ kind: TransactionKind) {

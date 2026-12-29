@@ -12,9 +12,9 @@ final class LiveCardsTests: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appending(path: "\(name).png"))
     }
 
-    private func open(_ look: String = "light", _ language: String = "en") {
+    private func open(_ look: String = "light", _ language: String = "en", _ more: [String] = []) {
         app = XCUIApplication()
-        app.launchArguments = ["-demo", "-screen", "home", "-appearance", look, "-AppleLanguages", "(\(language))"]
+        app.launchArguments = ["-demo", "-screen", "home", "-appearance", look, "-AppleLanguages", "(\(language))"] + more
         app.launch()
     }
 
@@ -89,5 +89,59 @@ final class LiveCardsTests: XCTestCase {
         XCTAssertTrue(app.buttons["arrange-cards"].waitForExistence(timeout: 5))
         sleep(1)
         shoot("live-gallery-chinese")
+    }
+
+    func testRateCharts() {
+        open()
+        clear()
+        add(["rate", "compare", "stock"])
+        app.buttons["Done"].firstMatch.tap()
+        find("menu-live.rate")
+        shoot("live-rate-chart")
+        find("title-live.rate").tap()
+        XCTAssertTrue(app.navigationBars["USD / SGD"].waitForExistence(timeout: 5))
+        app.buttons["1 year"].firstMatch.tap()
+        sleep(1)
+        shoot("live-rate-page")
+        app.navigationBars.buttons.firstMatch.tap()
+        find("menu-live.stock")
+        shoot("live-compare")
+        clear()
+        app.buttons["Done"].firstMatch.tap()
+    }
+
+    func testPanel() {
+        open("light", "en", ["-panelInset"])
+        sleep(2)
+        shoot("panel-inset")
+        app.swipeUp()
+        sleep(1)
+        shoot("panel-inset-scrolled")
+        app.terminate()
+        open()
+        let panel = app.descendants(matching: .any)["live-panel"].firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 10))
+        shoot("panel-stack")
+        panel.tap()
+        sleep(1)
+        shoot("panel-next")
+        panel.press(forDuration: 1.2)
+        app.buttons["Customise the panel"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Live panel"].waitForExistence(timeout: 5))
+        sleep(1)
+        shoot("panel-settings")
+        app.buttons["panel-add"].firstMatch.tap()
+        app.buttons["Weather"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["panel-weather"].waitForExistence(timeout: 5))
+        app.buttons["Done"].firstMatch.tap()
+        app.terminate()
+        open("dark")
+        sleep(2)
+        shoot("panel-dark")
+        XCTAssertTrue(panel.waitForExistence(timeout: 5))
+        panel.press(forDuration: 1.2)
+        app.buttons["Hide the panel"].firstMatch.tap()
+        app.alerts.buttons["OK"].firstMatch.tap()
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 5))
     }
 }
