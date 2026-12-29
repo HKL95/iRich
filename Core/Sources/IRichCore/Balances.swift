@@ -106,8 +106,9 @@ public extension Database {
 
     /// What each account that counts towards net worth held at each of `dates`, in the base currency.
     /// The dates must be in order. One pass over the records covers them all.
-    func accountValues(at dates: [Date]) -> [[UUID: Decimal]] {
-        let counted = accounts.filter { !$0.excludeFromNetWorth && !$0.archived && $0.type != .allowance }
+    /// With `all`, the accounts that net worth leaves out are in it too.
+    func accountValues(at dates: [Date], all: Bool = false) -> [[UUID: Decimal]] {
+        let counted = accounts.filter { all || !$0.excludeFromNetWorth && !$0.archived && $0.type != .allowance }
         let sides = Dictionary(uniqueKeysWithValues: counted.map { ($0.id, Side($0)) })
         var changes = [[UUID: Decimal]](repeating: [:], count: dates.count)
         for t in transactions {

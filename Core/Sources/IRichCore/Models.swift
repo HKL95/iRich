@@ -133,7 +133,7 @@ public struct Account: Codable, Identifiable, Hashable, Sendable {
     public var id = UUID()
     public var name: String
     public var type: AccountType
-    /// User-defined group heading. Empty means "group by type".
+    /// The type the user made for it, by name. Empty means it sits under `type`.
     public var group = ""
     public var currency: String
     /// Balance before any recorded transaction. Debts are negative.
@@ -398,6 +398,8 @@ public struct Database: Codable, Sendable {
     public var savings: [SavingGoal] = []
     /// Colours, groups and order for tags. A tag without an entry here still works.
     public var tagStyles: [TagStyle]?
+    /// Account types the user made.
+    public var accountKinds: [AccountKind]?
 
     public init(baseCurrency: String) {
         var ledger = Ledger(name: "Personal")

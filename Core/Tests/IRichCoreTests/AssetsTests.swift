@@ -109,6 +109,76 @@ final class AssetsTests: XCTestCase {
         XCTAssertEqual(Database(baseCurrency: "SGD").assetHistory(by: .heading, months: 3).parts, [])
     }
 
+    func testMoreCharts() {
+        var (db, now, ids) = sample()
+        XCTAssertEqual(db.assetParts(by: .heading, side: .owed, now: now).map(\.amount), [40])
+        let bars = db.assetBalances(by: .heading, now: now)
+        XCTAssertEqual(bars.map(\.amount), [300, 200, -40])
+        XCTAssertEqual(bars[0].share, 1)
+        XCTAssertEqual(db.assetBalances(by: .account, sort: .name, now: now).map(\.name), ["Bank", "Card", "Stocks"])
+        XCTAssertEqual(db.worthChanges(months: 3, now: now).map(\.value), [50, 0, 150])
+        XCTAssertEqual(db.accountTrends(months: 2, now: now)[ids[0]], [150, 300])
+        XCTAssertEqual(db.accountTrends(months: 2, now: now).count, 4, "Accounts outside net worth have a trend too")
+
+        // A transfer inside one part isn't a flow, but between two it is one for each.
+        var second = Account(name: "Second", type: .bank, currency: "SGD")
+        second.order = 5
+        db.accounts.append(second)
+        for (to, amount) in [(second.id, 30), (ids[1], 20)] {
+            var t = Transaction(ledgerID: db.settings.defaultLedgerID, kind: .transfer, amount: Decimal(amount), currency: "SGD", date: now)
+            (t.accountID, t.toAccountID) = (ids[0], to)
+            db.transactions.append(t)
+        }
+        let flows = db.assetFlows(by: .heading, months: 1, now: now)
+        XCTAssertEqual(flows.map(\.received), [150, 20])
+        XCTAssertEqual(flows.map(\.spent), [20, 0])
+        XCTAssertEqual(db.assetFlows(by: .account, months: 1, now: now).first { $0.name == "Bank" }?.spent, 50)
+        XCTAssertEqual(db.arranged(db.accounts, by: .name).map(\.name), ["Away", "Bank", "Card", "Second", "Stocks"])
+        XCTAssertEqual(db.arranged(db.accounts, by: .amount).first?.name, "Away")
+
+        db.accounts[2].creditLimit = 100
+        XCTAssertEqual(db.creditUse().map(\.share), [0.4])
+        db.accounts[0].icon = "brand:ocbc"
+        XCTAssertEqual(db.assetParts(by: .bank, now: now).map(\.name).sorted(), ["OCBC", "Without a bank"])
+    }
+
+    func testBlocksFillTheirSpace() {
+        let shares = [0.5, 0.3, 0.15, 0.05], blocks = Blocks.layout(shares, width: 200, height: 100)
+        XCTAssertEqual(blocks.count, 4)
+        for (share, block) in zip(shares, blocks) { XCTAssertEqual(block.width * block.height, share * 20000, accuracy: 0.01) }
+        XCTAssertEqual(Blocks.layout([], width: 10, height: 10), [])
+    }
+
+    func testTypesTheUserMakes() throws {
+        var (db, _, ids) = sample()
+        let before = db.balances()
+        db.saveKind(AccountKind(name: "Overseas", icon: "globe", color: "teal", worksLike: .savings))
+        XCTAssertEqual(db.move([ids[0], ids[1]], to: .kind("Overseas")), [])
+        XCTAssertEqual(db.accounts.map(\.heading), ["Overseas", "Overseas", "Credit card", "Bank account"])
+        XCTAssertEqual(db.accounts[0].type, .savings)
+        XCTAssertEqual(db.accounts[0].icon, AccountType.savings.icon)
+        // Renaming takes the accounts along.
+        db.saveKind(AccountKind(name: "Abroad", icon: "globe", color: "teal"), old: "Overseas")
+        XCTAssertEqual(db.accounts[1].group, "Abroad")
+        XCTAssertEqual(db.kinds.map(\.name), ["Abroad"])
+        // A card with a limit keeps working as a card.
+        db.accounts[2].creditLimit = 500
+        db.saveKind(AccountKind(name: "Daily", worksLike: .cash))
+        XCTAssertEqual(db.move([ids[2]], to: .kind("Daily")), [])
+        XCTAssertEqual(db.accounts[2].type, .creditCard)
+        XCTAssertEqual(db.move([ids[2]], to: .type(.cash)).map(\.id), [ids[2]])
+        XCTAssertEqual(db.accounts[2].heading, "Daily")
+        db.arrangeHeadings(["Daily", "Bank account", "Abroad"])
+        XCTAssertEqual(db.accounts.sorted { $0.order < $1.order }.map(\.name), ["Card", "Away", "Bank", "Stocks"])
+        db.deleteKind("Abroad")
+        XCTAssertEqual(db.accounts[0].heading, "Savings")
+        XCTAssertEqual(db.balances(), before)
+        XCTAssertEqual(try Database.decode(db.encoded()).accountKinds, db.accountKinds)
+        // A group typed into an older version shows up as a type.
+        db.accounts[1].group = "Family"
+        XCTAssertEqual(db.kinds.map(\.name), ["Daily", "Family"])
+    }
+
     func testAppIcons() {
         let answer = Data("""
         {"resultCount":3,"results":[{"trackName":"Coin sorter","sellerName":"Someone","artworkUrl512":"https://a/1.jpg"},
@@ -116,6 +186,7 @@ final class AssetsTests: XCTestCase {
         """.utf8)
         XCTAssertEqual(SiteIcon.appIcon(in: answer, for: Brand.find("ocbc")!)?.absoluteString, "https://a/3.jpg")
         XCTAssertNil(SiteIcon.appIcon(in: answer, for: Brand.find("uob")!))
+        XCTAssertEqual(SiteIcon.apps(in: answer).map(\.name), ["Coin sorter", "OCBC Business", "OCBC Singapore"])
         XCTAssertNil(SiteIcon.appIcon(in: Data("no".utf8), for: Brand.find("uob")!))
         XCTAssertEqual(SiteIcon.appSearch(Brand.find("maybank")!)?.query()?.contains("country=my"), true)
     }
