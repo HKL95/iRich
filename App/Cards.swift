@@ -52,7 +52,7 @@ struct Figure: View {
     }
 }
 
-/// A round progress bar with the share in the middle. It turns red when it is over.
+/// A round progress bar with the share in the middle.
 struct Ring: View {
     var fraction: Double
     var color = Layout.shared.accentColor
