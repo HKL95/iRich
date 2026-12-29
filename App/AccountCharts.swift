@@ -84,7 +84,7 @@ struct AccountsStylePicker: View {
             HStack(spacing: 12) {
                 ForEach(parts.prefix(2)) { part in
                     let inside = store.db.split(accounts.filter { part.accounts.contains($0.id) }, by: .account, limit: 4, balances: balances).parts
-                    PartsRing(parts: inside, colors: PartColors(inside, in: store.db, by: .account))
+                    PartsRing(parts: inside, colors: PartColors(inside, in: store.db, by: .account), hole: 0)
                 }
             }
             .padding(.horizontal, 14)
