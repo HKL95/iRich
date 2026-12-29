@@ -255,7 +255,8 @@ final class WalkthroughTests: XCTestCase {
         let place = app.descendants(matching: .any)["Show the place"].firstMatch
         for _ in 0..<6 where !place.exists || place.frame.maxY > app.frame.height - 110 { app.swipeUp(velocity: .slow) }
         place.tap()
-        XCTAssertTrue(place.isSelected)
+        let sample = app.descendants(matching: .any)["sample-record"].firstMatch
+        XCTAssertTrue(sample.label.contains("Coffee shop"), sample.label)
         place.tap()
         let day = app.buttons["month-day-25"].firstMatch
         for _ in 0..<6 where !day.exists || day.frame.maxY > app.frame.height - 110 { app.swipeUp(velocity: .slow) }
