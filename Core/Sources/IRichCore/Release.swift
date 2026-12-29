@@ -11,6 +11,7 @@ public struct Release: Hashable, Sendable, Identifiable {
     public var page: URL
     public var file: URL
     public var bytes: Int64
+    public var published: Date?
     public var id: Int { build }
 
     public static let repository = URL(string: "https://github.com/HKL95/iRich")!
@@ -37,6 +38,7 @@ public struct Release: Hashable, Sendable, Identifiable {
         page = found.html_url
         file = ipa.browser_download_url
         bytes = ipa.size
+        published = found.published_at.flatMap { ISO8601DateFormatter().date(from: $0) }
     }
 
     private struct Found: Decodable {
@@ -44,18 +46,56 @@ public struct Release: Hashable, Sendable, Identifiable {
         let tag_name: String
         let name: String?
         let body: String?
+        let published_at: String?
         let html_url: URL
         let draft: Bool
         let prerelease: Bool
         let assets: [Asset]
     }
 
-    /// SideStore downloads the IPA behind this link and asks before it installs it.
-    public var installLink: URL { Self.sideStore("install", file) }
-    public static var sourceLink: URL { sideStore("source", source) }
+    /// The installer downloads the IPA behind this link and asks before it installs it.
+    public func installLink(_ installer: Installer, shell: String = "ashell") -> URL { installer.link(for: file, isSource: false, shell: shell) }
+}
 
-    private static func sideStore(_ action: String, _ url: URL) -> URL {
-        URL(string: "sidestore://\(action)?url=\(url.absoluteString.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)")!
+/// A way to install the IPA: an app on the iPhone that signs it, or downloading the file.
+public enum Installer: String, CaseIterable, Identifiable, Sendable {
+    case sideStore, bariStore, manual
+
+    public var id: String { rawValue }
+    /// The app's own name. A manual download has none.
+    public var name: String { self == .sideStore ? "SideStore" : self == .bariStore ? "BariStore" : "" }
+
+    /// Why a way of updating is suggested.
+    public enum Clue: Sendable { case signedThisCopy, onThisPhone, nothingFound }
+
+    /// SideStore adds a "sidestore-…" link scheme to what it installs. BariStore only adds the app group list
+    /// (ALTAppGroups), as AltStore does too, but AltStore also adds an "altstore-…" scheme.
+    public static func detect(schemes: [String], hasAppGroupList: Bool, hasSideStore: Bool, hasAShell: Bool) -> (Installer, Clue) {
+        if schemes.contains(where: { $0.hasPrefix("sidestore-") }) { return (.sideStore, .signedThisCopy) }
+        if schemes.contains(where: { $0.hasPrefix("altstore-") }) { return (.manual, .nothingFound) }
+        if hasAppGroupList, hasAShell { return (.bariStore, .signedThisCopy) }
+        if hasSideStore { return (.sideStore, .onThisPhone) }
+        if hasAShell { return (.bariStore, .onThisPhone) }
+        return (.manual, .nothingFound)
+    }
+
+    /// Adds iRich's source, so that the installer can list new versions by itself.
+    public func sourceLink(shell: String = "ashell") -> URL { link(for: Release.source, isSource: true, shell: shell) }
+
+    /// BariStore runs inside a-Shell, so its links go to a-Shell as the command to run. `shell` is the scheme of
+    /// a-Shell ("ashellplus") or a-Shell mini ("ashellmini"); both also answer to "ashell".
+    public func link(for url: URL, isSource: Bool, shell: String = "ashell") -> URL {
+        let address = url.absoluteString.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn:
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._"))!
+        switch self {
+        case .manual:
+            return url
+        case .sideStore:
+            return URL(string: "sidestore://\(isSource ? "source" : "install")?url=\(address)")!
+        case .bariStore:
+            let words = isSource ? ["sourceapp", address, "com.irich.app"] : ["ipa", address]
+            return URL(string: "\(shell)://baristore%20open%20" + words.joined(separator: "%20"))!
+        }
     }
 }
 
