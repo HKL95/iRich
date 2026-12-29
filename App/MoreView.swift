@@ -752,7 +752,7 @@ struct PreferencesView: View {
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("quickOpen") private var quickOpen = false
     @AppStorage(Locator.key) private var findsPlace = false
-    @AppStorage("rowTime") private var showsTime = false
+    @AppStorage("rowTime") private var showsTime = true
     @AppStorage("rowPlace") private var showsPlace = false
     @AppStorage("rowNoteFirst") private var noteFirst = false
     @AppStorage("keepFilters") private var keepsFilters = false

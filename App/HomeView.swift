@@ -274,6 +274,8 @@ struct RecordList<Header: View>: View {
     @State private var refunding: Transaction?
     @State private var claiming: Transaction?
     @State private var batch = false
+    /// Days whose records are tucked away.
+    @State private var folded = Set<Date>()
     @State private var editing: EntryRequest?
 
     init(transactions: [Transaction], byDay: Bool = true, @ViewBuilder header: () -> Header) {
@@ -288,8 +290,13 @@ struct RecordList<Header: View>: View {
             if byDay {
                 ForEach(store.db.dayGroups(transactions)) { group in
                     Section {
-                        ForEach(group.items) { row($0) }
-                    } header: { DayHeader(day: group.id, totals: group.totals) }
+                        if !folded.contains(group.id) { ForEach(group.items) { row($0) } }
+                    } header: {
+                        Button { Layout.shared.animate { if folded.remove(group.id) == nil { folded.insert(group.id) } } } label: {
+                            DayHeader(day: group.id, totals: group.totals, isFolded: folded.contains(group.id))
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             } else {
                 Section { ForEach(transactions) { row($0, showsDate: true) } }
@@ -405,6 +412,7 @@ struct DayHeader: View {
     @Environment(Store.self) private var store
     var day: Date
     var totals: Totals
+    var isFolded = false
 
     var body: some View {
         let currency = store.db.settings.baseCurrency
@@ -417,7 +425,9 @@ struct DayHeader: View {
             Spacer()
             if totals.income != 0 { MoneyText(totals.income, currency, sign: true) }
             if totals.expense != 0 { MoneyText(-totals.expense, currency) }
+            Image(systemName: "chevron.down").font(.caption2.bold()).rotationEffect(.degrees(isFolded ? -90 : 0)).foregroundStyle(.tertiary)
         }
+        .contentShape(Rectangle())
         .font(.footnote)
         .textCase(nil)
     }
