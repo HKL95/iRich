@@ -7,6 +7,7 @@ import SwiftUI
 // MARK: Spending pace
 
 struct PaceSection: View {
+    @Environment(\.shortChart) private var short
     var pace: SpendingPace
     var budget: Decimal?
     var unit: PeriodUnit
@@ -22,7 +23,7 @@ struct PaceSection: View {
 
     var body: some View {
         if isEmpty { NoChart() } else {
-            Section {
+            ChartBlock {
                 VStack(alignment: .leading, spacing: 12) {
                     if let chosen {
                         Text("Up to \(chosen.date.formatted(.dateTime.day().month(.wide)))").font(.subheadline).foregroundStyle(.secondary)
@@ -32,16 +33,18 @@ struct PaceSection: View {
                         }
                     }
                     chart
-                    Text("Touch the chart and slide to read any day.").font(.caption).foregroundStyle(.secondary)
+                    if !short { Text("Touch the chart and slide to read any day.").font(.caption).foregroundStyle(.secondary) }
                 }
                 .padding(.vertical, 6)
             }
-            Section {
-                if let likely = pace.likelyTotal { LabeledContent("Likely total") { MoneyText(likely, currency) } }
-                LabeledContent("Total of the period before") { MoneyText(pace.beforeTotal, currency) }
-                if let budget { LabeledContent("Budget") { MoneyText(budget, currency) } }
-            } footer: {
-                if pace.likelyTotal != nil { Text("The likely total adds what you usually spend in the rest of the period, taken from the last three.") }
+            if !short {
+                Section {
+                    if let likely = pace.likelyTotal { LabeledContent("Likely total") { MoneyText(likely, currency) } }
+                    LabeledContent("Total of the period before") { MoneyText(pace.beforeTotal, currency) }
+                    if let budget { LabeledContent("Budget") { MoneyText(budget, currency) } }
+                } footer: {
+                    if pace.likelyTotal != nil { Text("The likely total adds what you usually spend in the rest of the period, taken from the last three.") }
+                }
             }
         }
     }
@@ -83,15 +86,15 @@ struct PaceSection: View {
             }
         }
         .moneyAxis()
-        .frame(height: 240)
+        .frame(height: short ? 190 : 240)
         .sensoryFeedback(.selection, trigger: picked == nil ? nil : chosen?.date)
         .animation(.smooth, value: pace)
     }
 
-    /// Four dates, the last far enough from the edge for its label to fit.
+    /// A few dates, the last far enough from the edge for its label to fit.
     private var ticks: [Date] {
-        let step = unit == .year ? 91 : 7
-        return (0..<4).map { $0 * step }.filter { pace.days.indices.contains($0) }.map { pace.days[$0].date }
+        let step = unit == .year ? 91 : unit == .week ? 2 : 7
+        return (0..<(unit == .week ? 3 : 4)).map { $0 * step }.filter { pace.days.indices.contains($0) }.map { pace.days[$0].date }
     }
 
     private func point(_ date: Date, _ amount: Decimal, _ color: Color) -> some ChartContent {
@@ -102,6 +105,7 @@ struct PaceSection: View {
 // MARK: Money flow
 
 struct FlowSection: View {
+    @Environment(\.shortChart) private var short
     @Environment(Store.self) private var store
     @Environment(\.accessibilityReduceMotion) private var still
     var flow: MoneyFlow
@@ -115,21 +119,21 @@ struct FlowSection: View {
 
     var body: some View {
         if flow.total <= 0 { NoChart() } else {
-            Section {
+            ChartBlock {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .top) {
                         KeyFigure(name: "Money in", amount: sum(flow.sources, except: .fromSavings), currency: currency)
                         KeyFigure(name: "Money out", amount: sum(flow.uses, except: .leftOver), currency: currency)
                     }
                     GeometryReader { diagram($0.size) }.frame(height: height)
-                    if picked == nil { Text("Tap a stream or a name to follow it.").font(.caption).foregroundStyle(.secondary) }
+                    if picked == nil, !short { Text("Tap a stream or a name to follow it.").font(.caption).foregroundStyle(.secondary) }
                 }
                 .padding(.vertical, 6)
             }
             .onAppear { withAnimation(still ? nil : .smooth(duration: 0.7)) { shown = true } }
             .sensoryFeedback(.selection, trigger: picked)
             if let node = (flow.sources + flow.uses).first(where: { $0.id == picked }) {
-                Section {
+                ChartBlock {
                     LabeledContent(node.name) { MoneyText(node.amount, currency) }
                     LabeledContent("Share of the total", value: node.slice.share.formatted(.percent.precision(.fractionLength(0...1))))
                     if node.kind == .category {
@@ -235,6 +239,7 @@ struct Ribbon: Shape {
 // MARK: Spending map
 
 struct MapSection: View {
+    @Environment(\.shortChart) private var short
     @Environment(Store.self) private var store
     var entries: [StatEntry]
     var currency: String
@@ -244,7 +249,7 @@ struct MapSection: View {
     var body: some View {
         let slices = self.slices, total = slices.reduce(Decimal(0)) { $0 + $1.amount }
         if slices.isEmpty { NoChart() } else {
-            Section {
+            ChartBlock {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
@@ -260,16 +265,16 @@ struct MapSection: View {
                             ForEach(Array(zip(slices, tiles)), id: \.0.id) { slice, rect in tile(slice, rect, total) }
                         }
                     }
-                    .frame(height: 380)
+                    .frame(height: short ? 260 : 380)
                     .id(opened?.id ?? "all")
                     .transition(.scale(scale: 0.92).combined(with: .opacity))
-                    if opened == nil { Text("Tap a category to see what is inside it.").font(.caption).foregroundStyle(.secondary) }
+                    if opened == nil, !short { Text("Tap a category to see what is inside it.").font(.caption).foregroundStyle(.secondary) }
                 }
                 .padding(.vertical, 6)
             }
             .sensoryFeedback(.selection, trigger: opened)
             if let opened {
-                Section { NavigationLink("Show records") { SliceRecords(slice: opened, entries: entries, income: false, key: .category) } }
+                ChartBlock { NavigationLink("Show records") { SliceRecords(slice: opened, entries: entries, income: false, key: .category) } }
             }
         }
     }
@@ -325,6 +330,7 @@ enum MoneyValue {
 // MARK: Daily heatmap
 
 struct HeatSection: View {
+    @Environment(\.shortChart) private var short
     /// Expenses only, and one point for each day of the year.
     var spending: [StatEntry]
     var points: [TrendPoint]
@@ -338,7 +344,7 @@ struct HeatSection: View {
         if days.isEmpty { NoChart() } else {
             let past = points.filter { $0.date >= since && $0.date <= Date() }
             let top = days.max { $0.expense < $1.expense }
-            Section {
+            ChartBlock {
                 VStack(alignment: .leading, spacing: 10) {
                     HeatGrid(points: points, steps: heatSteps(days.map(\.expense)), picked: $picked)
                     HStack {
@@ -351,14 +357,16 @@ struct HeatSection: View {
             }
             .sensoryFeedback(.selection, trigger: picked)
             if let picked {
-                Section { day(picked, points.first { $0.date == picked }?.expense ?? 0, spending) }
+                ChartBlock { day(picked, points.first { $0.date == picked }?.expense ?? 0, spending) }
             }
-            Section {
-                LabeledContent("Days with no spending", value: "\(past.count - past.filter { $0.expense > 0 }.count)")
-                LabeledContent("Longest run without spending", value: "\(longestRun(past))")
-                LabeledContent("Average for each day") { MoneyText(past.reduce(Decimal(0)) { $0 + $1.expense } / Decimal(max(past.count, 1)), currency) }
+            if !short {
+                Section {
+                    LabeledContent("Days with no spending", value: "\(past.count - past.filter { $0.expense > 0 }.count)")
+                    LabeledContent("Longest run without spending", value: "\(longestRun(past))")
+                    LabeledContent("Average for each day") { MoneyText(past.reduce(Decimal(0)) { $0 + $1.expense } / Decimal(max(past.count, 1)), currency) }
+                }
+                if let top { Section("Most expensive day") { day(top.date, top.expense, spending) } }
             }
-            if let top { Section("Most expensive day") { day(top.date, top.expense, spending) } }
         }
     }
 
@@ -438,6 +446,7 @@ struct HeatGrid: View {
 // MARK: When you spend
 
 struct RhythmSection: View {
+    @Environment(\.shortChart) private var short
     @Environment(Store.self) private var store
     @AppStorage("hideAmounts") private var hidden = false
     var rhythm: SpendingRhythm
@@ -451,28 +460,34 @@ struct RhythmSection: View {
 
     var body: some View {
         if isEmpty { NoChart() } else {
-            Section {
-                Picker("Measure", selection: $byCount) { Text("Amount").tag(false); Text("Number of purchases").tag(true) }.pickerStyle(.segmented)
-            }
-            Section("On an average weekday") {
+            if short {
                 VStack(alignment: .leading, spacing: 10) { readout; bars }.padding(.vertical, 6)
-            }
-            Section {
-                VStack(alignment: .leading, spacing: 10) { grid; HeatKey().frame(maxWidth: .infinity, alignment: .trailing) }.padding(.vertical, 6)
-                if let cell, let found = rhythm.weekdays.first(where: { $0.weekday == cell.weekday })?.cells[cell.band] {
-                    NavigationLink { RecordsPage(title: title(cell), ids: found.transactionIDs) } label: {
-                        LabeledContent { MoneyText(found.amount, currency) } label: {
-                            Text(title(cell))
-                            Text(recordCount(found.count)).font(.caption)
-                        }
-                    }
-                    .disabled(found.count == 0)
-                }
-            } header: { Text("By time of day") } footer: {
-                if rhythm.untimed > 0 { Text("\(rhythm.untimed) records have no time, so they aren't counted here.") }
-            }
-            .sensoryFeedback(.selection, trigger: cell)
+            } else { full }
         }
+    }
+
+    @ViewBuilder private var full: some View {
+        Section {
+            Picker("Measure", selection: $byCount) { Text("Amount").tag(false); Text("Number of purchases").tag(true) }.pickerStyle(.segmented)
+        }
+        Section("On an average weekday") {
+            VStack(alignment: .leading, spacing: 10) { readout; bars }.padding(.vertical, 6)
+        }
+        Section {
+            VStack(alignment: .leading, spacing: 10) { grid; HeatKey().frame(maxWidth: .infinity, alignment: .trailing) }.padding(.vertical, 6)
+            if let cell, let found = rhythm.weekdays.first(where: { $0.weekday == cell.weekday })?.cells[cell.band] {
+                NavigationLink { RecordsPage(title: title(cell), ids: found.transactionIDs) } label: {
+                    LabeledContent { MoneyText(found.amount, currency) } label: {
+                        Text(title(cell))
+                        Text(recordCount(found.count)).font(.caption)
+                    }
+                }
+                .disabled(found.count == 0)
+            }
+        } header: { Text("By time of day") } footer: {
+            if rhythm.untimed > 0 { Text("\(rhythm.untimed) records have no time, so they aren't counted here.") }
+        }
+        .sensoryFeedback(.selection, trigger: cell)
     }
 
     private func name(_ weekday: Int) -> String { store.db.periods.calendar.shortStandaloneWeekdaySymbols[weekday - 1] }
@@ -543,6 +558,7 @@ struct RhythmSection: View {
 // MARK: Categories over time
 
 struct CategoryTrendSection: View {
+    @Environment(\.shortChart) private var short
     @Environment(Store.self) private var store
     var trend: CategoryTrend
     var currency: String
@@ -569,7 +585,7 @@ struct CategoryTrendSection: View {
     var body: some View {
         if trend.series.isEmpty { NoChart() } else {
             let month = self.month
-            Section {
+            ChartBlock {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 6) {
                         if let month {
@@ -582,13 +598,17 @@ struct CategoryTrendSection: View {
                     }
                     .font(.subheadline)
                     chart(month)
-                    Text("Touch a month to read it. Tap a category below to see it alone.").font(.caption).foregroundStyle(.secondary)
+                    if !short { Text("Touch a month to read it. Tap a category below to see it alone.").font(.caption).foregroundStyle(.secondary) }
                 }
                 .padding(.vertical, 6)
             }
             .sensoryFeedback(.selection, trigger: month)
             .sensoryFeedback(.selection, trigger: alone)
-            Section { ForEach(trend.series) { row($0, month) } }
+            if short {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) { ForEach(trend.series) { row($0, month) } }.font(.caption).padding(.vertical, 4)
+            } else {
+                Section { ForEach(trend.series) { row($0, month) } }
+            }
         }
     }
 
@@ -609,7 +629,7 @@ struct CategoryTrendSection: View {
         }
         .chartXSelection(value: $picked)
         .moneyAxis()
-        .frame(height: 240)
+        .frame(height: short ? 190 : 240)
         .animation(.smooth, value: alone)
         .animation(.smooth, value: trend)
     }
@@ -620,7 +640,7 @@ struct CategoryTrendSection: View {
                 RoundedRectangle(cornerRadius: 3).fill(color(series)).frame(width: 14, height: 14)
                 Text(series.name).lineLimit(1)
                 Spacer()
-                MoneyText(month.map { series.values[$0] } ?? series.average, currency).foregroundStyle(.secondary)
+                if !short { MoneyText(month.map { series.values[$0] } ?? series.average, currency).foregroundStyle(.secondary) }
                 if alone == series.id { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(Color.income) }
             }
             .contentShape(Rectangle())
@@ -634,6 +654,7 @@ struct CategoryTrendSection: View {
 // MARK: What changed
 
 struct ChangesSection: View {
+    @Environment(\.shortChart) private var short
     @Environment(Store.self) private var store
     var changes: [CategoryChange]
     var entries: [StatEntry]
@@ -642,17 +663,15 @@ struct ChangesSection: View {
 
     var body: some View {
         if changes.isEmpty { NoChart() } else {
-            let shown = changes.prefix(12), most = shown.map { abs($0.difference.double) }.max() ?? 1
-            Section {
+            let shown = changes.prefix(short ? 4 : 12), most = shown.map { abs($0.difference.double) }.max() ?? 1
+            ChartBlock(note: isRunning ? "This period is still running, so it is compared with the same number of days of the one before." : nil) {
                 HStack(alignment: .top) {
                     KeyFigure(name: "Rose by", color: .expense, amount: changes.reduce(Decimal(0)) { $0 + max($1.difference, 0) }, currency: currency)
                     KeyFigure(name: "Fell by", color: .income, amount: changes.reduce(Decimal(0)) { $0 - min($1.difference, 0) }, currency: currency)
                 }
                 .padding(.vertical, 4)
-            } footer: {
-                if isRunning { Text("This period is still running, so it is compared with the same number of days of the one before.") }
             }
-            Section {
+            ChartBlock {
                 ForEach(shown) { change in
                     NavigationLink { SliceRecords(slice: change.slice, entries: entries, income: false, key: .category) } label: { row(change, most) }
                         .disabled(change.slice.count == 0)
@@ -707,6 +726,7 @@ struct ChangeBar: View {
 // MARK: Share of income kept
 
 struct KeptSection: View {
+    @Environment(\.shortChart) private var short
     var points: [TrendPoint]
     var currency: String
     @State private var picked: Date?
@@ -727,7 +747,7 @@ struct KeptSection: View {
             let income = points.reduce(Decimal(0)) { $0 + $1.income }, kept = income - points.reduce(Decimal(0)) { $0 + $1.expense }
             let overall = (kept / income).double
             let chosen = picked.flatMap { p in months.first { Calendar.current.isDate($0.id, equalTo: p, toGranularity: .month) } }
-            Section {
+            ChartBlock {
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(chosen.map { $0.id.formatted(.dateTime.month(.wide).year()) } ?? String(localized: "The whole range")).font(.subheadline).foregroundStyle(.secondary)
@@ -738,7 +758,7 @@ struct KeptSection: View {
                         KeyFigure(name: "Balance left", amount: chosen.map { $0.point.income - $0.point.expense } ?? kept, currency: currency)
                     }
                     chart(months, overall, chosen?.id)
-                    Text("Touch a month to read it. Below zero, you spent more than you earned.").font(.caption).foregroundStyle(.secondary)
+                    if !short { Text("Touch a month to read it. Below zero, you spent more than you earned.").font(.caption).foregroundStyle(.secondary) }
                 }
                 .padding(.vertical, 6)
             }
@@ -765,7 +785,7 @@ struct KeptSection: View {
         .chartXSelection(value: $picked)
         .chartYScale(domain: low...1)
         .chartYAxis { AxisMarks(format: Self.percent) }
-        .frame(height: 220)
+        .frame(height: short ? 170 : 220)
         .animation(.smooth, value: points)
     }
 }
@@ -773,6 +793,7 @@ struct KeptSection: View {
 // MARK: Purchase sizes
 
 struct SizesSection: View {
+    @Environment(\.shortChart) private var short
     @AppStorage("hideAmounts") private var hidden = false
     var sizes: PurchaseSizes?
     var currency: String
@@ -782,11 +803,11 @@ struct SizesSection: View {
     var body: some View {
         if let sizes {
             let chosen = sizes.bins.first { name($0) == picked }
-            Section {
+            ChartBlock {
                 Picker("Measure", selection: $byAmount) { Text("Number of purchases").tag(false); Text("Amount").tag(true) }.pickerStyle(.segmented)
                 VStack(alignment: .leading, spacing: 10) {
                     chart(sizes, chosen)
-                    Text("Tap a bar to see its records.").font(.caption).foregroundStyle(.secondary)
+                    if !short { Text("Tap a bar to see its records.").font(.caption).foregroundStyle(.secondary) }
                 }
                 .padding(.vertical, 6)
                 if let chosen {
@@ -800,16 +821,16 @@ struct SizesSection: View {
                 }
             }
             .sensoryFeedback(.selection, trigger: picked)
-            Section {
+            if !short { Section {
                 LabeledContent("Purchases", value: "\(sizes.count)")
                 LabeledContent("Middle purchase") { MoneyText(sizes.median, currency) }
                 LabeledContent("Average purchase") { MoneyText(sizes.average, currency) }
-            } footer: { Text("Half of your purchases cost less than the middle one, and half cost more.") }
+            } footer: { Text("Half of your purchases cost less than the middle one, and half cost more.") } }
         } else { NoChart() }
     }
 
-    private func short(_ value: Decimal) -> String { value.double.formatted(.number.notation(.compactName)) }
-    private func name(_ bin: PurchaseSizes.Bin) -> String { bin.to.map { "\(short(bin.from))–\(short($0))" } ?? "\(short(bin.from))+" }
+    private func brief(_ value: Decimal) -> String { value.double.formatted(.number.notation(.compactName)) }
+    private func name(_ bin: PurchaseSizes.Bin) -> String { bin.to.map { "\(brief(bin.from))–\(brief($0))" } ?? "\(brief(bin.from))+" }
 
     private func chart(_ sizes: PurchaseSizes, _ chosen: PurchaseSizes.Bin?) -> some View {
         // The bars lie flat, because the names of the ranges are too long to stand side by side.
@@ -820,7 +841,7 @@ struct SizesSection: View {
                 .cornerRadius(4)
                 .annotation(position: .trailing) {
                     if bin.count > 0 {
-                        Text(!byAmount ? "\(bin.count)" : hidden ? "••••" : short(bin.amount.rounded(0))).font(.caption2).foregroundStyle(.secondary)
+                        Text(!byAmount ? "\(bin.count)" : hidden ? "••••" : brief(bin.amount.rounded(0))).font(.caption2).foregroundStyle(.secondary)
                     }
                 }
                 .accessibilityLabel(name(bin))

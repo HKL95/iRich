@@ -80,7 +80,7 @@ The lists come from each app's App Store page and iCost's help site.
 
 ## Charts iCost doesn't list
 
-Checked against iCost's App Store page and update history on 2026-12-28. Those name a pie chart, bar and line charts of income and expense, category details with the change from the month before, a comparison of years, a calendar and an asset trend. These are under Statistics, More charts:
+Checked against iCost's App Store page and update history on 2026-12-28. Those name a pie chart, bar and line charts of income and expense, category details with the change from the month before, a comparison of years, a calendar and an asset trend. These are behind the + on the Statistics page, and any of them can stay on that page:
 
 - **Spending pace:** your running total against the period before and your budget, with a likely total
 - **Money flow:** streams from each kind of income to each category

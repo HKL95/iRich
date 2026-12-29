@@ -15,7 +15,11 @@ struct StatsView: View {
     @State private var income = false
     @State private var key = SliceKey.category
     @State private var account: UUID?
+    @State private var showsAll = false
     @AppStorage("statsAgainst") private var against = Against.before
+    @AppStorage(PinnedCharts.key) private var pinned = PinnedCharts.standard
+
+    private var yearAgo: Bool { against == .lastYear && span != .year }
 
     private var unit: PeriodUnit { span == .week ? .week : span == .year ? .year : .month }
 
@@ -50,42 +54,60 @@ struct StatsView: View {
             let entries = found(now), old = found(earlier())
             let totals = db.totals(entries), before = db.totals(old)
             List {
-                Section { controls(now) }
                 if !db.currenciesMissingRates.isEmpty {
                     Label("No exchange rate for \(db.currenciesMissingRates.joined(separator: ", ")). Those amounts are counted one for one. Add rates under More, Currencies.",
                           systemImage: "exclamationmark.triangle.fill").font(.footnote)
                 }
-                Section { SummaryTiles(totals: totals, before: before, currency: db.settings.baseCurrency, yearAgo: against == .lastYear && span != .year)
-                    if span != .all, span != .year {
-                        Picker("Compare with", selection: $against) { Text("The period before").tag(Against.before); Text("The same time last year").tag(Against.lastYear) }
-                    }
-                }
-                Section("Income and expense") { TrendChart(points: db.trend(entries, in: now, by: bucket(now)), unit: bucket(now), currency: db.settings.baseCurrency) }
                 Section {
-                    NavigationLink { ChartsView(ledger: ledger) } label: { Label("More charts", systemImage: "chart.xyaxis.line") }
+                    VStack(alignment: .leading, spacing: 10) {
+                        periodBar(now)
+                        SummaryTiles(totals: totals, before: before, currency: db.settings.baseCurrency, yearAgo: yearAgo)
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.vertical, 4)
+                    .listRowBackground(HeroFill())
+                }
+                if span == .custom { Section { DateRangeRows(interval: $custom) } }
+                Section {
+                    CardTitle("Income and expense") { ColorKey() }.listRowSeparator(.hidden, edges: .bottom)
+                    TrendChart(points: db.trend(entries, in: now, by: bucket(now)), unit: bucket(now), currency: db.settings.baseCurrency)
                 }
                 Section { breakdown(entries, old) }
-                Section {
-                    NavigationLink { YearView() } label: { Label("Year in review", systemImage: "sparkles") }
-                }
+                ForEach(PinnedCharts.read(pinned)) { ChartCard(kind: $0, scope: scope($0), page: now) }
             }
             .listLook()
             .navigationTitle("Statistics")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                Menu {
-                    Picker("Ledger", selection: $ledger) {
-                        Text("All ledgers").tag(UUID?.none)
-                        ForEach(db.ledgers) { IconLabel($0.name, $0.icon).tag(Optional($0.id)) }
+                ToolbarItem(placement: .topBarLeading) {
+                    FilterMenu(ledger: $ledger, account: $account) {
+                        if span != .all, span != .year {
+                            Picker("Compare with", selection: $against) { Text("The period before").tag(Against.before); Text("The same time last year").tag(Against.lastYear) }
+                                .pickerStyle(.menu)
+                        }
                     }
-                    Picker("Account", selection: $account) {
-                        Text("All accounts").tag(UUID?.none)
-                        ForEach(db.openAccounts()) { IconLabel($0.name, $0.icon).tag(Optional($0.id)) }
-                    }
-                    .pickerStyle(.menu)
-                } label: { Label("Ledger", systemImage: account == nil && ledger == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") }
+                }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    NavigationLink { YearView() } label: { Label("Year in review", systemImage: "sparkles") }
+                    NavigationLink { ChartsView { scope($0) } } label: { Label("Add a chart", systemImage: "plus") }
+                }
             }
         }
+    }
+
+    /// The page's filters and period, in a form the chart can show.
+    private func scope(_ kind: ChartKind) -> ChartScope {
+        var scope = ChartScope(ledger: ledger, account: account, unit: unit, offset: offset)
+        if kind == .heat {
+            // The year that holds the page's period.
+            let p = store.db.periods, date = min(interval().start, Date())
+            let this = p.interval(.year, containing: Date()).start, then = p.interval(.year, containing: span == .all || span == .custom ? min(interval().end.addingTimeInterval(-1), Date()) : date).start
+            scope.offset = p.calendar.dateComponents([.year], from: this, to: then).year ?? 0
+        } else if span == .all || span == .custom {
+            scope.offset = 0
+            if kind.takesAnyDates { scope.dates = interval() }
+        }
+        return scope
     }
 
     private func bucket(_ interval: DateInterval) -> PeriodUnit {
@@ -93,41 +115,67 @@ struct StatsView: View {
         return days <= 45 ? .day : days <= 120 ? .week : days <= 1500 ? .month : .year
     }
 
-    @ViewBuilder private func controls(_ now: DateInterval) -> some View {
-        Picker("Period", selection: $span) { ForEach(Span.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0) } }
-            .pickerStyle(.segmented)
-            .onChange(of: span) { _, _ in offset = 0 }
-        if span == .custom {
-            DateRangeRows(interval: $custom)
-        } else if span == .all {
-            LabeledContent("Since", value: now.start.formatted(date: .long, time: .omitted))
+    /// One line: the arrows move through time, and the title in the middle changes what a step is.
+    @ViewBuilder private func periodBar(_ now: DateInterval) -> some View {
+        if span == .all || span == .custom {
+            periodMenu(PeriodTitle.dates(now), steps: false).font(.headline).frame(maxWidth: .infinity, minHeight: 34)
         } else {
-            HStack {
-                Button("Earlier", systemImage: "chevron.left") { offset -= 1 }
-                Spacer()
-                Text(PeriodTitle.text(unit, now, store.db.settings)).font(.headline)
-                Spacer()
-                Button("Later", systemImage: "chevron.right") { offset += 1 }
+            PeriodBar(previous: "Earlier", next: "Later", step: { by in Layout.shared.animate { offset += by } }) {
+                periodMenu(PeriodTitle.text(unit, now, store.db.settings), steps: true)
             }
-            .labelStyle(.iconOnly).buttonStyle(.borderless)
         }
+    }
+
+    private func periodMenu(_ title: String, steps: Bool) -> some View {
+        Menu {
+            Picker("Period", selection: Binding(get: { span }, set: { span = $0; offset = 0 })) {
+                ForEach(Span.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0) }
+            }
+            .pickerStyle(.inline)
+            if steps, offset != 0 { Button("Go to today", systemImage: "arrow.uturn.backward") { offset = 0 } }
+        } label: {
+            VStack(spacing: 1) {
+                HStack(spacing: 5) {
+                    Text(title).lineLimit(1).minimumScaleFactor(0.8)
+                    Image(systemName: "chevron.up.chevron.down").font(.caption2.bold()).opacity(0.8)
+                }
+                if let filter { Text(filter).font(.caption).opacity(0.8).lineLimit(1) }
+            }
+            .foregroundStyle(.white)
+            .contentShape(Rectangle())
+        }
+        .accessibilityIdentifier("period")
+    }
+
+    /// Names the ledger and account, so a filter that was left on doesn't look like missing money.
+    private var filter: String? {
+        let names = [store.db.ledger(ledger)?.name, store.db.account(account)?.name].compactMap { $0 }
+        return names.isEmpty ? nil : names.joined(separator: " · ")
     }
 
     @ViewBuilder private func breakdown(_ entries: [StatEntry], _ old: [StatEntry]) -> some View {
         let slices = store.db.slices(entries, income: income, by: key)
         let previous = store.db.slices(old, income: income, by: key)
-        Picker("Show", selection: $income) { Text("Expense").tag(false); Text("Income").tag(true) }.pickerStyle(.segmented)
-        Picker("Group by", selection: $key) { ForEach(SliceKey.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0) } }
+        HStack {
+            Picker("Show", selection: $income) { Text("Expense").tag(false); Text("Income").tag(true) }.pickerStyle(.segmented)
+            Picker("Group by", selection: $key) { ForEach(SliceKey.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0) } }
+                .pickerStyle(.menu).labelsHidden().fixedSize()
+        }
+        .buttonStyle(.borderless)
         if slices.isEmpty {
-            EmptyNote(title: "Nothing to show", icon: "chart.pie", text: "There are no records for this period.")
+            Text("There are no records for this period.").font(.subheadline).foregroundStyle(.secondary)
         } else {
+            let shown = showsAll || slices.count <= 7 ? slices : Array(slices.prefix(6))
             if key == .category { CategoryDonut(slices: slices, currency: store.db.settings.baseCurrency) }
-            ForEach(slices) { slice in
+            ForEach(shown) { slice in
                 NavigationLink {
                     SliceRecords(slice: slice, entries: entries, income: income, key: key)
                 } label: {
-                    SliceRow(slice: slice, before: previous.first { $0.id == slice.id }?.amount, tint: income ? .income : .expense, yearAgo: against == .lastYear && span != .year)
+                    SliceRow(slice: slice, before: previous.first { $0.id == slice.id }?.amount, tint: income ? .income : .expense, yearAgo: yearAgo)
                 }
+            }
+            if slices.count > 7 {
+                Button(showsAll ? "Show fewer" : "Show all \(slices.count)") { Layout.shared.animate { showsAll.toggle() } }.font(.subheadline)
             }
         }
     }
@@ -199,6 +247,7 @@ struct SliceHistory: View {
     }
 }
 
+/// The figures in the main card, in white.
 struct SummaryTiles: View {
     var totals: Totals
     var before: Totals
@@ -206,23 +255,28 @@ struct SummaryTiles: View {
     var yearAgo = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            tile("Expense", totals.expense, before.expense)
-            Divider()
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Expense").font(.subheadline).opacity(0.8)
+                MoneyText(totals.expense, currency).font(.system(.largeTitle, design: .rounded).weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
+                Change(now: totals.expense, before: before.expense, yearAgo: yearAgo)
+            }
             HStack(alignment: .top) {
-                tile("Income", totals.income, before.income, small: true).frame(maxWidth: .infinity, alignment: .leading)
-                tile("Balance left", totals.balance, nil, small: true).frame(maxWidth: .infinity, alignment: .leading)
+                Figure("Income", totals.income, currency).frame(maxWidth: .infinity, alignment: .leading)
+                Figure("Balance left", totals.balance, currency).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(.vertical, 4)
     }
+}
 
-    private func tile(_ title: LocalizedStringKey, _ value: Decimal, _ old: Decimal?, small: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.subheadline).foregroundStyle(.secondary)
-            MoneyText(value, currency).font(.system(small ? .title3 : .largeTitle, design: .rounded).weight(.semibold))
-            if let old { Change(now: value, before: old, yearAgo: yearAgo) }
+/// Which colour is which in the main chart.
+private struct ColorKey: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 4) { Capsule().fill(Color.expense).frame(width: 12, height: 4); Text("Expense") }
+            HStack(spacing: 4) { Capsule().fill(Color.income).frame(width: 12, height: 4); Text("Income") }
         }
+        .font(.caption).foregroundStyle(.secondary)
     }
 }
 
@@ -231,6 +285,8 @@ struct Change: View {
     var now: Decimal
     var before: Decimal
     var yearAgo = false
+    /// Only the arrow and the size. VoiceOver still reads it in full.
+    var isShort = false
     var body: some View {
         if before > 0 {
             let change = ((now - before) / before).double
@@ -238,8 +294,13 @@ struct Change: View {
             let text: LocalizedStringKey = yearAgo
                 ? (abs(change) < 0.005 ? "About the same as a year before" : change >= 0 ? "\(size) more than a year before" : "\(size) less than a year before")
                 : (abs(change) < 0.005 ? "About the same as the period before" : change >= 0 ? "\(size) more than the period before" : "\(size) less than the period before")
-            Label(text, systemImage: abs(change) < 0.005 ? "equal" : change >= 0 ? "arrow.up.right" : "arrow.down.right")
-                .font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 3) {
+                Image(systemName: abs(change) < 0.005 ? "equal" : change >= 0 ? "arrow.up.right" : "arrow.down.right")
+                if !isShort { Text(text) } else if abs(change) >= 0.005 { Text(size) }
+            }
+            .font(.caption).foregroundStyle(.secondary)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(text))
         }
     }
 }
@@ -257,38 +318,40 @@ struct TrendChart: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                if let chosen {
-                    Text(unit == .year ? chosen.date.formatted(.dateTime.year()) : unit == .month ? chosen.date.formatted(.dateTime.month(.wide).year()) : chosen.date.formatted(.dateTime.day().month()))
-                    MoneyText(chosen.income, currency)
-                    Text("in,")
-                    MoneyText(chosen.expense, currency)
-                    Text("out")
-                } else { Text("Touch and hold a bar to see its amounts").foregroundStyle(.secondary) }
+        Chart {
+            ForEach(points) { point in
+                BarMark(x: .value("Date", point.date, unit: component), y: .value("Amount", point.income.double))
+                    .foregroundStyle(by: .value("Type", tr("Income")))
+                    .position(by: .value("Type", tr("Income")))
+                    .cornerRadius(3)
+                BarMark(x: .value("Date", point.date, unit: component), y: .value("Amount", point.expense.double))
+                    .foregroundStyle(by: .value("Type", tr("Expense")))
+                    .position(by: .value("Type", tr("Expense")))
+                    .cornerRadius(3)
             }
-            .font(.caption)
-            Chart {
-                ForEach(points) { point in
-                    BarMark(x: .value("Date", point.date, unit: component), y: .value("Amount", point.income.double))
-                        .foregroundStyle(by: .value("Type", tr("Income")))
-                        .position(by: .value("Type", tr("Income")))
-                        .cornerRadius(3)
-                    BarMark(x: .value("Date", point.date, unit: component), y: .value("Amount", point.expense.double))
-                        .foregroundStyle(by: .value("Type", tr("Expense")))
-                        .position(by: .value("Type", tr("Expense")))
-                        .cornerRadius(3)
-                }
-                if let chosen {
-                    RuleMark(x: .value("Date", chosen.date, unit: component)).foregroundStyle(Color.secondary.opacity(0.4)).lineStyle(StrokeStyle(lineWidth: 1))
-                }
+            if let chosen {
+                RuleMark(x: .value("Date", chosen.date, unit: component)).foregroundStyle(Color.secondary.opacity(0.4)).lineStyle(StrokeStyle(lineWidth: 1))
+                    .annotation(position: .top, spacing: 0, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) { readout(chosen) }
             }
-            .chartForegroundStyleScale([tr("Income"): Color.income, tr("Expense"): Color.expense])
-            .chartXSelection(value: $picked)
-            .chartYAxis { AxisMarks(format: FloatingPointFormatStyle<Double>.number.notation(.compactName)) }
-            .frame(height: 200)
         }
-        .padding(.vertical, 4)
+        .chartForegroundStyleScale([tr("Income"): Color.income, tr("Expense"): Color.expense])
+        .chartLegend(.hidden)
+        .chartXSelection(value: $picked)
+        .moneyAxis()
+        .frame(height: 170)
+        .sensoryFeedback(.selection, trigger: chosen?.date)
+    }
+
+    private func readout(_ point: TrendPoint) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(unit == .year ? point.date.formatted(.dateTime.year()) : unit == .month ? point.date.formatted(.dateTime.month(.wide).year()) : point.date.formatted(.dateTime.day().month()))
+                .foregroundStyle(.secondary)
+            HStack(spacing: 5) { Capsule().fill(Color.expense).frame(width: 10, height: 4); MoneyText(point.expense, currency) }
+            HStack(spacing: 5) { Capsule().fill(Color.income).frame(width: 10, height: 4); MoneyText(point.income, currency) }
+        }
+        .font(.caption)
+        .padding(8)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
     }
 }
 
@@ -336,8 +399,8 @@ struct CategoryDonut: View {
                 MoneyText(chosen?.amount ?? slices.reduce(0) { $0 + $1.amount }, currency).font(.headline)
             }
         }
-        .frame(height: 190)
-        .padding(.vertical, 8)
+        .frame(height: 176)
+        .padding(.vertical, 6)
     }
 }
 
@@ -357,10 +420,10 @@ struct SliceRow: View {
                     Text(slice.name).lineLimit(1)
                     Text(slice.share.formatted(.percent.precision(.fractionLength(0)))).font(.caption).foregroundStyle(.secondary)
                     Spacer()
+                    if let before { Change(now: slice.amount, before: before, yearAgo: yearAgo, isShort: true) }
                     MoneyText(slice.amount, store.db.settings.baseCurrency)
                 }
                 ProgressView(value: min(slice.share, 1)).tint(category.map { Color.named($0.color) } ?? tint)
-                if let before, before > 0 { Change(now: slice.amount, before: before, yearAgo: yearAgo) }
             }
         }
         .padding(.vertical, 2)

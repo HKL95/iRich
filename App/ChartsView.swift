@@ -2,26 +2,137 @@ import Charts
 import IRichCore
 import SwiftUI
 
-/// The list of extra charts, opened from Statistics.
+/// The charts the user keeps on the Statistics page, on this device.
+enum PinnedCharts {
+    static let key = "statsCards", standard = "pace"
+    static func read(_ saved: String) -> [ChartKind] { saved.split(separator: ",").compactMap { ChartKind(rawValue: String($0)) } }
+    static func save(_ kinds: [ChartKind]) -> String { kinds.map(\.rawValue).joined(separator: ",") }
+}
+
+/// Every chart, to open or to keep on the Statistics page.
 struct ChartsView: View {
-    var ledger: UUID?
+    var scope: (ChartKind) -> ChartScope
+    @AppStorage(PinnedCharts.key) private var saved = PinnedCharts.standard
 
     var body: some View {
-        List(ChartKind.allCases) { kind in
-            NavigationLink { ChartPage(kind: kind, scope: ChartScope(ledger: ledger)) } label: {
+        let pinned = PinnedCharts.read(saved), rest = ChartKind.allCases.filter { !pinned.contains($0) }
+        List {
+            if !pinned.isEmpty {
+                Section {
+                    ForEach(pinned) { row($0, true) }
+                        .onMove { from, to in
+                            var kinds = pinned
+                            kinds.move(fromOffsets: from, toOffset: to)
+                            saved = PinnedCharts.save(kinds)
+                        }
+                } header: { Text("On the Statistics page") } footer: { Text("Touch and hold a chart, then drag it to change the order.") }
+            }
+            if !rest.isEmpty { Section("Add a chart") { ForEach(rest) { row($0, false) } } }
+        }
+        .listLook()
+        .navigationTitle("Charts")
+        .navigationBarTitleDisplayMode(.inline)
+        .sensoryFeedback(.selection, trigger: saved)
+    }
+
+    private func row(_ kind: ChartKind, _ on: Bool) -> some View {
+        HStack(spacing: 12) {
+            Button {
+                var kinds = PinnedCharts.read(saved)
+                if on { kinds.removeAll { $0 == kind } } else { kinds.append(kind) }
+                Layout.shared.animate { saved = PinnedCharts.save(kinds) }
+            } label: {
+                Image(systemName: on ? "minus.circle.fill" : "plus.circle.fill")
+                    .font(.title2).symbolRenderingMode(.palette).foregroundStyle(.white, on ? Color.red : Color.green)
+                    .frame(width: 32, height: 40)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(on ? "Remove from the Statistics page" : "Add to the Statistics page")
+            .accessibilityIdentifier("pin-\(kind.rawValue)")
+            NavigationLink { ChartPage(kind: kind, scope: scope(kind)) } label: {
                 HStack(spacing: 12) {
-                    IconBadge(icon: kind.icon, color: "blue")
+                    Image(systemName: kind.icon).foregroundStyle(Color.accentColor).frame(width: 26)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(kind.title)
                         Text(kind.summary).font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                .padding(.vertical, 2)
             }
             .accessibilityIdentifier("chart-\(kind.rawValue)")
         }
-        .navigationTitle("More charts")
-        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// One chart on the Statistics page. It follows that page's period, and its title opens the full chart.
+struct ChartCard: View {
+    @Environment(Store.self) private var store
+    @AppStorage(PinnedCharts.key) private var saved = PinnedCharts.standard
+    var kind: ChartKind
+    var scope: ChartScope
+    /// What the page shows. The card names its own period when it differs.
+    var page: DateInterval
+
+    var body: some View {
+        Section {
+            NavigationLink { ChartPage(kind: kind, scope: scope) } label: {
+                CardTitle(kind.title) {
+                    HStack(spacing: 4) {
+                        if let period { Text(period).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                        options
+                    }
+                }
+            }
+            .accessibilityIdentifier("open-\(kind.rawValue)")
+            .listRowSeparator(.hidden, edges: .bottom)
+            ChartContent(kind: kind, scope: scope).environment(\.shortChart, true)
+        }
+    }
+
+    private var options: some View {
+        let kinds = PinnedCharts.read(saved), place = kinds.firstIndex(of: kind) ?? 0
+        return Menu {
+            if place > 0 { Button("Move up", systemImage: "arrow.up") { move(place, -1) } }
+            if place < kinds.count - 1 { Button("Move down", systemImage: "arrow.down") { move(place, 1) } }
+            Button("Remove", systemImage: "minus.circle", role: .destructive) {
+                Layout.shared.animate { saved = PinnedCharts.save(kinds.filter { $0 != kind }) }
+            }
+        } label: {
+            Image(systemName: "ellipsis").foregroundStyle(.secondary).frame(width: 36, height: 28).contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("Chart options")
+        .accessibilityIdentifier("options-\(kind.rawValue)")
+    }
+
+    private var period: String? {
+        if kind.units.isEmpty { return String(localized: "Last 12 months") }
+        let own = scope.interval(kind, store.db)
+        return own == page ? nil : PeriodTitle.text(scope.step(kind), own, store.db.settings)
+    }
+
+    private func move(_ place: Int, _ by: Int) {
+        var kinds = PinnedCharts.read(saved)
+        kinds.swapAt(place, place + by)
+        Layout.shared.animate { saved = PinnedCharts.save(kinds) }
+    }
+}
+
+extension EnvironmentValues {
+    /// True on the Statistics page, where a chart leaves out its extra figures and hints.
+    @Entry var shortChart = false
+}
+
+/// A section of its own on a chart's page, and plain rows inside a card.
+struct ChartBlock<Content: View>: View {
+    @Environment(\.shortChart) private var short
+    var note: LocalizedStringKey?
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        if short { content } else {
+            Section { content } footer: { if let note { Text(note) } }
+        }
     }
 }
 
@@ -76,16 +187,30 @@ enum ChartKind: String, CaseIterable, Identifiable {
         switch self {
         case .trend, .kept: []
         case .heat: [.year]
-        case .pace, .flow, .map, .rhythm, .changes, .sizes: [.month, .year]
+        case .pace, .flow, .map, .rhythm, .changes, .sizes: [.week, .month, .year]
         }
     }
+
+    /// Whether the chart can show any two dates, not only whole weeks, months and years.
+    var takesAnyDates: Bool { [.flow, .map, .rhythm, .sizes].contains(self) }
 }
 
 struct ChartScope: Hashable {
     var ledger: UUID?
+    var account: UUID?
     var unit = PeriodUnit.month
     var offset = 0
     var months = 12
+    /// Two dates of the user's own, in place of a whole period.
+    var dates: DateInterval?
+
+    func step(_ kind: ChartKind) -> PeriodUnit { kind.units.contains(unit) ? unit : kind.units.first ?? .month }
+
+    @MainActor func interval(_ kind: ChartKind, _ db: Database) -> DateInterval {
+        if let dates { return dates }
+        let p = db.periods, unit = step(kind)
+        return p.neighbour(unit, of: p.interval(unit, containing: Date()), offset: offset)
+    }
 }
 
 struct ChartPage: View {
@@ -93,90 +218,129 @@ struct ChartPage: View {
     var kind: ChartKind
     @State var scope: ChartScope
 
-    private var unit: PeriodUnit { kind.units.contains(scope.unit) ? scope.unit : kind.units.first ?? .month }
-    private var interval: DateInterval {
-        let p = store.db.periods
-        return p.neighbour(unit, of: p.interval(unit, containing: Date()), offset: scope.offset)
-    }
-
     var body: some View {
         List {
             Section { controls }
-            // The charts below keep their own selection, so touching one never recalculates the figures.
-            content
+            // The charts keep their own selection, so touching one never recalculates the figures.
+            ChartContent(kind: kind, scope: scope)
         }
+        .listLook()
         .navigationTitle(kind.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            Menu {
-                Picker("Ledger", selection: $scope.ledger) {
-                    Text("All ledgers").tag(UUID?.none)
-                    ForEach(store.db.ledgers) { Label($0.name, systemImage: $0.icon).tag(Optional($0.id)) }
-                }
-            } label: { Label("Ledger", systemImage: "book.closed") }
-        }
+        .toolbar { FilterMenu(ledger: $scope.ledger, account: $scope.account) }
     }
 
     @ViewBuilder private var controls: some View {
         if kind.units.isEmpty {
             Picker("Range", selection: $scope.months) { Text("6 months").tag(6); Text("1 year").tag(12); Text("2 years").tag(24) }.pickerStyle(.segmented)
         } else {
+            let unit = scope.step(kind), now = scope.interval(kind, store.db)
             if kind.units.count > 1 {
-                Picker("Period", selection: $scope.unit) { Text("Month").tag(PeriodUnit.month); Text("Year").tag(PeriodUnit.year) }
-                    .pickerStyle(.segmented)
-                    .onChange(of: scope.unit) { _, _ in scope.offset = 0 }
+                Picker("Period", selection: Binding<PeriodUnit?>(get: { scope.dates == nil ? unit : nil }, set: { new in
+                    guard let new else { return }
+                    scope.unit = new; scope.offset = 0; scope.dates = nil
+                })) {
+                    Text("Week").tag(Optional(PeriodUnit.week)); Text("Month").tag(Optional(PeriodUnit.month)); Text("Year").tag(Optional(PeriodUnit.year))
+                }
+                .pickerStyle(.segmented)
             }
-            HStack {
-                Button("Earlier", systemImage: "chevron.left") { scope.offset -= 1 }
-                Spacer()
-                Text(PeriodTitle.text(unit, interval, store.db.settings)).font(.headline)
-                Spacer()
-                Button("Later", systemImage: "chevron.right") { scope.offset += 1 }.disabled(scope.offset >= 0)
+            if scope.dates == nil {
+                PeriodBar(previous: "Earlier", next: "Later", step: { by in if by < 0 || scope.offset < 0 { scope.offset += by } }) {
+                    Text(PeriodTitle.text(unit, now, store.db.settings))
+                }
+            } else {
+                Text(PeriodTitle.dates(now)).font(.headline).frame(maxWidth: .infinity)
             }
-            .labelStyle(.iconOnly).buttonStyle(.borderless)
         }
     }
+}
+
+/// Works out the figures for one chart and draws it.
+struct ChartContent: View {
+    @Environment(Store.self) private var store
+    var kind: ChartKind
+    var scope: ChartScope
+
+    private var unit: PeriodUnit { scope.step(kind) }
+
+    var body: some View { content }
 
     @ViewBuilder private var content: some View {
-        let db = store.db, now = interval, base = db.settings.baseCurrency
+        let db = store.db, now = scope.interval(kind, db), base = db.settings.baseCurrency
         switch kind {
         case .pace:
-            PaceSection(pace: db.spendingPace(ledgerID: scope.ledger, unit: unit, containing: now.start), budget: budget(now), unit: unit, currency: base)
+            PaceSection(pace: db.spendingPace(ledgerID: scope.ledger, accountID: scope.account, unit: unit, containing: now.start), budget: budget(now), unit: unit, currency: base)
         case .flow:
-            let entries = db.entries(ledgerID: scope.ledger, in: now)
+            let entries = db.entries(ledgerID: scope.ledger, accountID: scope.account, in: now)
             FlowSection(flow: db.moneyFlow(entries), entries: entries, currency: base).id(scope)
         case .map:
-            MapSection(entries: db.entries(ledgerID: scope.ledger, in: now), currency: base).id(scope)
+            MapSection(entries: db.entries(ledgerID: scope.ledger, accountID: scope.account, in: now), currency: base).id(scope)
         case .heat:
-            let spending = db.entries(ledgerID: scope.ledger, in: now).filter { !$0.isIncome }
-            HeatSection(spending: spending, points: db.trend(spending, in: now, by: .day), since: db.firstDay(ledgerID: scope.ledger), currency: base).id(scope)
+            let spending = db.entries(ledgerID: scope.ledger, accountID: scope.account, in: now).filter { !$0.isIncome }
+            HeatSection(spending: spending, points: db.trend(spending, in: now, by: .day), since: db.firstDay(ledgerID: scope.ledger, accountID: scope.account), currency: base).id(scope)
         case .rhythm:
             // Weekdays before the first record would drag the averages down.
-            let used = DateInterval(start: min(max(now.start, db.firstDay(ledgerID: scope.ledger)), now.end), end: now.end)
-            RhythmSection(rhythm: db.spendingRhythm(db.entries(ledgerID: scope.ledger, in: now), in: used), currency: base).id(scope)
+            let used = DateInterval(start: min(max(now.start, db.firstDay(ledgerID: scope.ledger, accountID: scope.account)), now.end), end: now.end)
+            RhythmSection(rhythm: db.spendingRhythm(db.entries(ledgerID: scope.ledger, accountID: scope.account, in: now), in: used), currency: base).id(scope)
         case .trend:
-            CategoryTrendSection(trend: db.categoryTrend(ledgerID: scope.ledger, months: scope.months), currency: base)
+            CategoryTrendSection(trend: db.categoryTrend(ledgerID: scope.ledger, accountID: scope.account, months: scope.months), currency: base)
         case .changes:
-            ChangesSection(changes: db.categoryChanges(ledgerID: scope.ledger, unit: unit, containing: now.start),
-                           entries: db.entries(ledgerID: scope.ledger, in: now), isRunning: scope.offset == 0, currency: base)
+            ChangesSection(changes: db.categoryChanges(ledgerID: scope.ledger, accountID: scope.account, unit: unit, containing: now.start),
+                           entries: db.entries(ledgerID: scope.ledger, accountID: scope.account, in: now), isRunning: now.contains(Date()), currency: base)
         case .kept:
             let range = db.recentMonths(scope.months)
-            KeptSection(points: db.trend(db.entries(ledgerID: scope.ledger, in: range), in: range, by: .month), currency: base)
+            KeptSection(points: db.trend(db.entries(ledgerID: scope.ledger, accountID: scope.account, in: range), in: range, by: .month), currency: base)
         case .sizes:
-            SizesSection(sizes: db.purchaseSizes(db.entries(ledgerID: scope.ledger, in: now)), currency: base).id(scope)
+            SizesSection(sizes: db.purchaseSizes(db.entries(ledgerID: scope.ledger, accountID: scope.account, in: now)), currency: base).id(scope)
         }
     }
 
     /// The limit for everything in the ledger, when there is one for this kind of period.
     private func budget(_ now: DateInterval) -> Decimal? {
         let db = store.db
-        guard let ledger = scope.ledger ?? (db.ledgers.count == 1 ? db.ledgers.first?.id : nil),
+        guard scope.account == nil, let ledger = scope.ledger ?? (db.ledgers.count == 1 ? db.ledgers.first?.id : nil),
               let budget = db.budgets.first(where: { $0.ledgerID == ledger && $0.categoryID == nil && $0.period == unit }) else { return nil }
         return db.budgetStatus(budget, on: now.start).limit
     }
 }
 
 // MARK: Shared parts
+
+/// Limits Statistics and its charts to one ledger or account.
+struct FilterMenu<More: View>: View {
+    @Environment(Store.self) private var store
+    @Binding var ledger: UUID?
+    @Binding var account: UUID?
+    @ViewBuilder var more: More
+
+    var body: some View {
+        Menu {
+            Picker("Ledger", selection: $ledger) {
+                Text("All ledgers").tag(UUID?.none)
+                ForEach(store.db.ledgers) { IconLabel($0.name, $0.icon).tag(Optional($0.id)) }
+            }
+            .pickerStyle(.menu)
+            Picker("Account", selection: $account) {
+                Text("All accounts").tag(UUID?.none)
+                ForEach(store.db.openAccounts()) { IconLabel($0.name, $0.icon).tag(Optional($0.id)) }
+            }
+            .pickerStyle(.menu)
+            more
+        } label: { Label("Filters", systemImage: account == nil && ledger == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") }
+    }
+}
+
+extension FilterMenu where More == EmptyView {
+    init(ledger: Binding<UUID?>, account: Binding<UUID?>) { self.init(ledger: ledger, account: account) { EmptyView() } }
+}
+
+extension PeriodTitle {
+    /// Two dates of the user's own.
+    static func dates(_ interval: DateInterval) -> String {
+        let style = Date.FormatStyle.dateTime.day().month(.abbreviated).year()
+        return "\(interval.start.formatted(style)) – \(interval.end.addingTimeInterval(-1).formatted(style))"
+    }
+}
 
 func recordCount(_ count: Int) -> LocalizedStringKey { count == 1 ? "1 record" : "\(count) records" }
 
@@ -235,8 +399,11 @@ struct RecordsPage: View {
 
 /// What a chart shows when there is nothing to draw.
 struct NoChart: View {
+    @Environment(\.shortChart) private var short
     var body: some View {
-        EmptyNote(title: "Nothing to show", icon: "chart.xyaxis.line", text: "There are no records for this period.")
+        if short { Text("There are no records for this period.").font(.subheadline).foregroundStyle(.secondary) } else {
+            EmptyNote(title: "Nothing to show", icon: "chart.xyaxis.line", text: "There are no records for this period.")
+        }
     }
 }
 
