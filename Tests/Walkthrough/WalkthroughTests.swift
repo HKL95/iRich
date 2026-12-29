@@ -150,11 +150,19 @@ final class WalkthroughTests: XCTestCase {
         let update = app.buttons["Update to iRich 0.1.999"].firstMatch
         XCTAssertTrue(update.waitForExistence(timeout: 5))
         update.tap()
-        XCTAssertTrue(app.navigationBars["Update"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Update iRich?"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Update with SideStore"].waitForExistence(timeout: 5))
         shoot("flow-update")
         app.swipeUp()
-        XCTAssertTrue(app.buttons["Install with SideStore"].waitForExistence(timeout: 5))
         shoot("flow-update-install")
+        app.swipeDown()
+        let method = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Update method")).firstMatch
+        for (choice, confirm) in [("BariStore", "Update with BariStore"), ("Manual download", "Download the IPA"), ("SideStore", "Update with SideStore")] {
+            method.tap()
+            app.buttons[choice].firstMatch.tap()
+            XCTAssertTrue(app.buttons[confirm].waitForExistence(timeout: 5), "\(choice) was not picked")
+            shoot("flow-update-\(choice)")
+        }
         app.buttons["Later"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 5))
     }
