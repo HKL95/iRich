@@ -386,12 +386,18 @@ private struct CompareContent: View {
                     }
                 }
                 .chartYAxis {
-                    AxisMarks(values: .automatic(desiredCount: 4)) { value in
+                    AxisMarks(values: steps(low - room, high + room)) { value in
                         AxisGridLine()
                         if let share = value.as(Double.self) { AxisValueLabel { Text(verbatim: share.formatted(.percent.precision(.fractionLength(0...2)))) } }
                     }
                 }
                 .accessibilityLabel("Chart")
         }
+    }
+
+    /// Round shares for the axis, always with zero among them. The automatic ones can leave only zero.
+    private func steps(_ low: Double, _ high: Double) -> [Double] {
+        let step = [0.0005, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5].first { (high - low) / $0 <= 5 } ?? 10
+        return (Int((low / step).rounded(.up))...Int((high / step).rounded(.down))).map { Double($0) * step }
     }
 }
