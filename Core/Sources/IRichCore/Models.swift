@@ -100,8 +100,8 @@ public enum AccountType: String, Codable, CaseIterable, Sendable {
         case .savings: tr("Savings")
         case .prepaid: tr("Prepaid card")
         case .loan: tr("Loan")
-        case .receivable: tr("Money lent")
-        case .payable: tr("Money borrowed")
+        case .receivable: tr("Lent to others")
+        case .payable: tr("Borrowed from others")
         case .allowance: tr("Card someone else pays")
         case .other: tr("Other")
         }
@@ -256,10 +256,10 @@ public enum RepaymentMethod: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .equalPayment: tr("Equal payments")
-        case .equalPrincipal: tr("Equal principal")
-        case .interestFirst: tr("Interest first, principal at the end")
-        case .flatInterest: tr("Equal principal and flat interest")
+        case .equalPayment: tr("Same payment every month")
+        case .equalPrincipal: tr("Payments that get smaller")
+        case .interestFirst: tr("Interest only, loan repaid at the end")
+        case .flatInterest: tr("Flat rate")
         }
     }
 }

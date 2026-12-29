@@ -192,7 +192,7 @@ struct LayoutView: View {
             if let sample = store.db.transactions.max(by: { $0.date < $1.date }) {
                 Section("Preview") { TransactionRow(t: sample) }
             }
-            Section("Look") {
+            Section("Icon and colour") {
                 AccentRow(selection: $layout.accent)
                 Picker("Row size", selection: $layout.density) { ForEach(Layout.Density.allCases, id: \.self) { Text($0.title).tag($0) } }
                 Picker("Icons", selection: $layout.icons) { ForEach(Layout.Icons.allCases, id: \.self) { Text($0.title).tag($0) } }

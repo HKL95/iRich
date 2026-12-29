@@ -84,7 +84,7 @@ struct TagEditor: View {
                     if joins { Text("There is already a tag with this name. Saving joins the two.") }
                     else if !isNew { Text("A new name is changed on every record.") }
                 }
-                Section("Look") { ColorRow(selection: $tag.color) }
+                Section("Icon and colour") { ColorRow(selection: $tag.color) }
                 if !isNew {
                     Section {
                         Toggle("Archived", isOn: $tag.archived)

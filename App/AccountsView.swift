@@ -208,21 +208,21 @@ struct AccountDetail: View {
                         MoneyText(store.db.balance(id), account.currency).font(.system(.largeTitle, design: .rounded).weight(.semibold))
                     } }
                     if let credit = store.db.creditStatus(id) {
-                        LabeledContent("Statement still to pay") { MoneyText(credit.statementDue, account.currency) }
+                        LabeledContent("Statement amount due") { MoneyText(credit.statementDue, account.currency) }
                         LabeledContent("Due date", value: credit.dueDate.formatted(date: .abbreviated, time: .omitted))
-                        if let available = credit.available { LabeledContent("Credit available") { MoneyText(available, account.currency) } }
+                        if let available = credit.available { LabeledContent("Available credit") { MoneyText(available, account.currency) } }
                         if let limit = account.creditLimit, limit > 0 {
                             ProgressView(value: min((credit.outstanding / limit).double, 1)) { Text("\((credit.outstanding / limit).double.formatted(.percent.precision(.fractionLength(0)))) of your limit used").font(.caption) }
                         }
                     }
                     if account.loan != nil { NavigationLink("Repayment plan") { LoanPlanView(id: id) } }
-                    if account.type != .allowance { Button("Match the real balance") { actual = store.db.balance(id); reconciling = true } }
+                    if account.type != .allowance { Button("Correct the balance") { actual = store.db.balance(id); reconciling = true } }
                 }
                 Section {
                     NavigationLink { AccountPeriodsView(id: id) } label: { Label(account.statementDay == nil ? "By month" : "Statements", systemImage: "list.bullet.rectangle.portrait") }
                     if account.type == .creditCard {
                         Button("Pay this card", systemImage: "arrow.down.to.line") { pay(account) }
-                        Button("Pay it off in instalments", systemImage: "square.stack.3d.up") { startPlan(account) }
+                        Button("Pay it off in installments", systemImage: "square.stack.3d.up") { startPlan(account) }
                     }
                     if account.type == .receivable || account.type == .payable, store.db.balance(id) != 0 {
                         if let day = account.settleBy { LabeledContent("Pay back by", value: day.formatted(date: .abbreviated, time: .omitted)) }
@@ -282,11 +282,11 @@ struct AccountDetail: View {
         NavigationStack {
             Form {
                 Section {
-                    AmountField(title: "Real balance (\(account.currency))", value: $actual, allowsNegative: true)
-                    Toggle("Count the difference as income or expense", isOn: $count)
-                } footer: { Text("For money you owe, enter a minus sign. iRich records one adjustment for the difference.") }
+                    AmountField(title: "Actual balance (\(account.currency))", value: $actual, allowsNegative: true)
+                    Toggle("Count the difference as income/expense", isOn: $count)
+                } footer: { Text("If you owe money on this account, enter a minus sign. iRich records the difference as a balance adjustment.") }
             }
-            .navigationTitle("Match balance")
+            .navigationTitle("Correct the balance")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { reconciling = false } }
@@ -346,15 +346,15 @@ struct AccountEditor: View {
                 Section {
                     TextField("Group, such as Family or Overseas", text: $a.group)
                     TextField("Note", text: $a.note)
-                    Toggle("Leave out of net worth", isOn: $a.excludeFromNetWorth)
-                    Toggle("Hide in the account list", isOn: $a.hidden)
+                    Toggle("Exclude from net worth", isOn: $a.excludeFromNetWorth)
+                    Toggle("Hide from account list", isOn: $a.hidden)
                     if !isNew { Toggle("Archived", isOn: $a.archived) }
-                    Toggle("Use for new records", isOn: Binding(
+                    Toggle("Default account", isOn: Binding(
                         get: { store.db.settings.defaultAccountID == a.id },
                         set: { on in store.change { $0.settings.defaultAccountID = on ? a.id : nil } })).disabled(isNew)
                 }
                 LedgerChoices(selection: $a.ledgerIDs)
-                Section("Look") { ColorRow(selection: $a.color); IconGrid(selection: $a.icon, color: a.color) }
+                Section("Icon and colour") { ColorRow(selection: $a.color); IconGrid(selection: $a.icon, color: a.color) }
                 if !isNew { Button("Delete account", role: .destructive) { confirming = true } }
             }
             .navigationTitle(isNew ? "New account" : "Edit account")
@@ -424,15 +424,15 @@ struct LoanFields: View {
     var body: some View {
         Section {
             AmountField(title: "Amount borrowed", value: $loan.principal)
-            AmountField(title: "Yearly rate, %", value: $loan.annualRate)
-            Stepper("Monthly payments: \(loan.periods)", value: $loan.periods, in: 1...480)
-            Stepper("Already paid: \(loan.paidPeriods)", value: $loan.paidPeriods, in: 0...max(loan.periods - 1, 0)).disabled(!isNew)
+            AmountField(title: "Yearly interest rate (%)", value: $loan.annualRate)
+            Stepper("Number of payments: \(loan.periods)", value: $loan.periods, in: 1...480)
+            Stepper("Payments already made: \(loan.paidPeriods)", value: $loan.paidPeriods, in: 0...max(loan.periods - 1, 0)).disabled(!isNew)
             DatePicker("First payment", selection: $loan.firstRepayment, displayedComponents: .date).disabled(!isNew)
             Picker("Method", selection: $loan.method) { ForEach(RepaymentMethod.allCases, id: \.self) { Text($0.title).tag($0) } }.pickerStyle(.navigationLink)
         } header: { Text("Loan") }
         Section {
             AccountPicker(title: "Pay from", selection: $loan.payFromAccountID, none: "Don't record payments")
-            AccountPicker(title: "Money received in", selection: $loan.receivingAccountID)
+            AccountPicker(title: "Loan paid into", selection: $loan.receivingAccountID)
             CategoryPicker(title: "Interest category", kind: .expense, selection: $loan.interestCategoryID)
         } footer: { Text("With a Pay from account, iRich records each payment on its date. The interest counts as an expense.") }
     }
@@ -458,7 +458,7 @@ struct LoanPlanView: View {
                     }
                     .onDelete { offsets in update { $0.rateChanges.remove(atOffsets: offsets) } }
                     Button("Change the interest rate") { rate = loan.rateChanges.last?.rate ?? loan.annualRate; changingRate = true }
-                    Button("Set my own principal amounts") { customising = true }
+                    Button("Set the principal in each payment") { customising = true }
                 }
                 Section("Payments") {
                     ForEach(plan) { part in
@@ -500,7 +500,7 @@ struct LoanPlanView: View {
     private var rateSheet: some View {
         NavigationStack {
             Form {
-                AmountField(title: "New yearly rate, %", value: $rate)
+                AmountField(title: "New yearly interest rate (%)", value: $rate)
                 DatePicker("Starts on", selection: $from, displayedComponents: .date)
             }
             .navigationTitle("Interest rate")
@@ -532,12 +532,12 @@ struct CustomPrincipalSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    LabeledContent("Still to assign", value: gap.money(currency))
+                    LabeledContent("Left to divide", value: gap.money(currency))
                     if isCustom { Button("Go back to the calculated plan") { save(nil); dismiss() } }
                 } footer: { Text("The amounts must add up to \(total.money(currency)).") }
                 Section { ForEach(values.indices, id: \.self) { i in AmountField(title: "Payment \(i + 1)", value: $values[i]) } }
             }
-            .navigationTitle("Principal per payment")
+            .navigationTitle("Principal in each payment")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

@@ -174,7 +174,7 @@ struct MonthSummary: View {
             }
             HStack(spacing: 28) {
                 figure("Income", totals.income, base)
-                figure("Left over", totals.balance, base)
+                figure("Balance left", totals.balance, base)
             }
         }
         .padding(.vertical, 6)
@@ -353,7 +353,7 @@ struct RecordList<Header: View>: View {
             .swipeActions(edge: .trailing) {
                 Button("Delete", systemImage: "trash", role: .destructive) { delete(t) }
                 if t.claim == .pending {
-                    Button("Reimburse", systemImage: "person.badge.clock") { claiming = t }.tint(.income)
+                    Button("Paid back", systemImage: "person.badge.clock") { claiming = t }.tint(.income)
                 } else if t.kind == .expense {
                     Button("Refund", systemImage: "arrow.uturn.backward") { refunding = t }.tint(.gray)
                 }
@@ -368,7 +368,7 @@ struct RecordList<Header: View>: View {
                     Button("Copy with the same date", systemImage: "doc.on.doc") { editing = EntryRequest(transaction: t.repeated(on: t.date), isNew: true) }
                 }
                 if t.claim == .pending {
-                    Button("Reimburse", systemImage: "person.badge.clock") { claiming = t }
+                    Button("Mark as paid back", systemImage: "person.badge.clock") { claiming = t }
                 } else if t.kind == .expense {
                     Button("Refund", systemImage: "arrow.uturn.backward") { refunding = t }
                 }
@@ -496,9 +496,9 @@ struct FilterSheet: View {
                         ForEach(store.db.allPayees, id: \.self) { Text($0).tag(Optional($0)) }
                     }
                     .pickerStyle(.navigationLink)
-                    Picker("Reimbursement", selection: $filter.claim) {
+                    Picker("Claim", selection: $filter.claim) {
                         Text("Any").tag(ClaimState?.none)
-                        Text("To claim").tag(Optional(ClaimState.pending)); Text("Reimbursed").tag(Optional(ClaimState.settled)); Text("Not claimed").tag(Optional(ClaimState.none))
+                        Text("To claim").tag(Optional(ClaimState.pending)); Text("Paid back").tag(Optional(ClaimState.settled)); Text("Not claimed").tag(Optional(ClaimState.none))
                     }
                     Picker("Currency", selection: $filter.currency) {
                         Text("Any").tag(String?.none)
@@ -506,18 +506,18 @@ struct FilterSheet: View {
                     }
                     Toggle("With photos", isOn: $filter.hasPhotos)
                     Toggle("With a discount", isOn: $filter.hasDiscount)
-                    Toggle("Left out of totals or budgets", isOn: $filter.isExcluded)
+                    Toggle("Excluded from totals or budgets", isOn: $filter.isExcluded)
                 }
                 Section {
-                    OptionalAmountField(title: "At least", value: $filter.minAmount)
-                    OptionalAmountField(title: "At most", value: $filter.maxAmount)
+                    OptionalAmountField(title: "Minimum amount", value: $filter.minAmount)
+                    OptionalAmountField(title: "Maximum amount", value: $filter.maxAmount)
                 }
                 Picker("Sort by", selection: $filter.order) {
                     Text("Newest first").tag(RecordOrder.newest); Text("Oldest first").tag(RecordOrder.oldest)
                     Text("Largest first").tag(RecordOrder.largest); Text("Smallest first").tag(RecordOrder.smallest)
                 }
                 Section {
-                    Toggle("Limit dates", isOn: Binding(get: { filter.interval != nil }, set: { on in
+                    Toggle("Choose dates", isOn: Binding(get: { filter.interval != nil }, set: { on in
                         filter.interval = on ? store.db.periods.interval(.month, containing: Date()) : nil
                     }))
                     if filter.interval != nil { DateRangeRows(interval: Binding(get: { filter.interval! }, set: { filter.interval = $0 })) }
@@ -595,10 +595,10 @@ struct BatchSheet: View {
                     }
                 }
                 Section {
-                    if kinds.contains(.expense) { choice("To be reimbursed", $change.toClaim) }
-                    choice("Leave out of budgets", $change.excludeFromBudget)
-                    choice("Leave out of income and expense", $change.excludeFromStats)
-                } footer: { Text("Refunds, reimbursements and expenses already paid back stay as they are.") }
+                    if kinds.contains(.expense) { choice("To claim", $change.toClaim) }
+                    choice("Exclude from budget", $change.excludeFromBudget)
+                    choice("Exclude from income/expense", $change.excludeFromStats)
+                } footer: { Text("Refunds, claim payments and claims already paid back stay as they are.") }
             }
             .navigationTitle("Change \(ids.count) records")
             .navigationBarTitleDisplayMode(.inline)

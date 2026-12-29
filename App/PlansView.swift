@@ -43,7 +43,7 @@ struct BudgetRow: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 IconBadge(icon: category?.icon ?? "tray.full", color: category?.color ?? "blue", size: 30)
-                Text(category == nil ? String(localized: "Everything") : store.db.categoryPath(budget.categoryID))
+                Text(category == nil ? String(localized: "All categories") : store.db.categoryPath(budget.categoryID))
                 Spacer()
                 MoneyText(status.spent, base)
             }
@@ -52,7 +52,7 @@ struct BudgetRow: View {
                 HStack(spacing: 4) { MoneyText(daily, base); Text("a day until \(status.interval.end.addingTimeInterval(-1).formatted(.dateTime.day().month()))") }.font(.caption).foregroundStyle(.secondary)
             }
             if status.carried != 0 {
-                HStack(spacing: 4) { Text("Carried over"); MoneyText(status.carried, base, sign: true) }.font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 4) { Text("Carried over from before"); MoneyText(status.carried, base, sign: true) }.font(.caption).foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 4)
@@ -68,12 +68,12 @@ struct BudgetEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                CategoryPicker(title: "For", kind: .expense, selection: $budget.categoryID, none: "Everything")
-                Picker("Every", selection: $budget.period) { Text("Week").tag(PeriodUnit.week); Text("Month").tag(PeriodUnit.month); Text("Year").tag(PeriodUnit.year) }
-                AmountField(title: "Limit (\(store.db.settings.baseCurrency))", value: $budget.amount)
+                CategoryPicker(title: "Category", kind: .expense, selection: $budget.categoryID, none: "All categories")
+                Picker("Period", selection: $budget.period) { Text("Week").tag(PeriodUnit.week); Text("Month").tag(PeriodUnit.month); Text("Year").tag(PeriodUnit.year) }
+                AmountField(title: "Budget amount (\(store.db.settings.baseCurrency))", value: $budget.amount)
                 Section {
-                    Toggle("Carry over what's left", isOn: $budget.carryForward)
-                    if budget.carryForward { DatePicker("Counting from", selection: $budget.startDate, displayedComponents: .date) }
+                    Toggle("Carry over unused budget", isOn: $budget.carryForward)
+                    if budget.carryForward { DatePicker("Start carrying over from", selection: $budget.startDate, displayedComponents: .date) }
                 } footer: { Text("Unspent money is added to the next period. Overspending is taken off it.") }
             }
             .navigationTitle("Budget")
@@ -173,8 +173,8 @@ struct RecurringEditor: View {
             Form {
                 Section { TextField("Name", text: $r.name); TransactionField(t: $r.template) }
                 Section {
-                    Stepper("Every \(r.every) × \(tr(r.unit.rawValue.capitalized))", value: $r.every, in: 1...99)
-                    Picker("Unit", selection: $r.unit) { ForEach(PeriodUnit.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0) } }.pickerStyle(.segmented)
+                    Stepper(repeats, value: $r.every, in: 1...99)
+                    Picker("How often", selection: $r.unit) { ForEach(PeriodUnit.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0) } }.pickerStyle(.segmented)
                     DatePicker("First time", selection: $r.startDate)
                     Picker("Ends", selection: $ends) { Text("Never").tag(0); Text("On a date").tag(1); Text("After a number of times").tag(2) }
                     if ends == 1 { DatePicker("Last day", selection: Binding(get: { r.endDate ?? Date() }, set: { r.endDate = Calendar.current.startOfDay(for: $0) }), displayedComponents: .date) }
@@ -188,6 +188,15 @@ struct RecurringEditor: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(r.template.amount <= 0) }
             }
+        }
+    }
+
+    private var repeats: LocalizedStringKey {
+        switch r.unit {
+        case .day: r.every == 1 ? "Every day" : "Every \(r.every) days"
+        case .week: r.every == 1 ? "Every week" : "Every \(r.every) weeks"
+        case .month: r.every == 1 ? "Every month" : "Every \(r.every) months"
+        case .year: r.every == 1 ? "Every year" : "Every \(r.every) years"
         }
     }
 
@@ -270,7 +279,7 @@ struct InstallmentEditor: View {
                     AmountField(title: plan.isCardBill == true ? "Amount to spread" : "Price", value: $plan.principal)
                     AmountField(title: "Total interest", value: $plan.totalInterest)
                     CurrencyPicker(selection: $plan.currency)
-                    Stepper("Monthly bills: \(plan.periods)", value: $plan.periods, in: 1...120)
+                    Stepper("Number of months: \(plan.periods)", value: $plan.periods, in: 1...120)
                     DatePicker("First bill", selection: $plan.firstDate, displayedComponents: .date)
                 } footer: { if plan.isCardBill == true { Text("The purchases on the bill are already recorded, so only the interest counts as new spending.") } }
                 Section {
@@ -279,12 +288,12 @@ struct InstallmentEditor: View {
                     LedgerPicker(selection: $plan.ledgerID)
                 }
                 Section {
-                    Stepper("Already billed: \(plan.postedPeriods)", value: $plan.postedPeriods, in: 0...plan.periods)
-                    if plan.postedPeriods > 0 { Toggle("Record those bills too", isOn: $plan.recordPostedPeriods) }
-                    Picker("Card balance", selection: $plan.debt) { Text("Grows with each bill").tag(DebtRecognition.perPeriod); Text("Takes the full price now").tag(DebtRecognition.upfront) }
+                    Stepper("Months already billed: \(plan.postedPeriods)", value: $plan.postedPeriods, in: 0...plan.periods)
+                    if plan.postedPeriods > 0 { Toggle("Add those months to my records", isOn: $plan.recordPostedPeriods) }
+                    Picker("Add to card balance", selection: $plan.debt) { Text("Month by month").tag(DebtRecognition.perPeriod); Text("Full price now").tag(DebtRecognition.upfront) }
                     Picker("Interest", selection: $plan.interest) { Text("Spread evenly").tag(InterestPosting.spread); Text("All in the first bill").tag(InterestPosting.firstPeriod) }
-                    Picker("Leftover cents", selection: $plan.rounding) { Text("First bill").tag(RoundingSlot.first); Text("Last bill").tag(RoundingSlot.last) }
-                } footer: { Text("Saving rebuilds the bills this plan has already recorded.") }
+                    Picker("Extra cents go to", selection: $plan.rounding) { Text("First bill").tag(RoundingSlot.first); Text("Last bill").tag(RoundingSlot.last) }
+                } footer: { Text("Saving replaces the bills already recorded for this plan.") }
                 if plan.principal > 0 {
                     Section("Bills") {
                         ForEach(parts, id: \.index) { part in
@@ -444,10 +453,10 @@ struct SavingEditor: View {
                     TextField("What are you saving for?", text: $goal.name)
                     Picker("Plan", selection: $goal.mode) { ForEach(SavingMode.allCases, id: \.self) { Text($0.title).tag($0) } }.disabled(!goal.deposits.isEmpty)
                     CurrencyPicker(selection: $goal.currency).disabled(!goal.deposits.isEmpty)
-                    AmountField(title: goal.mode == .flexible ? "Target" : goal.mode == .fixed ? "Each time" : "First amount", value: $goal.amount)
-                    if goal.mode == .weeks52 || goal.mode == .days365 { AmountField(title: "Add each time", value: $goal.increment) }
+                    AmountField(title: goal.mode == .flexible ? "Target" : goal.mode == .fixed ? "Amount each time" : "First amount", value: $goal.amount)
+                    if goal.mode == .weeks52 || goal.mode == .days365 { AmountField(title: "Increase each time by", value: $goal.increment) }
                     if goal.mode == .fixed {
-                        Picker("Every", selection: $goal.unit) { ForEach(PeriodUnit.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0) } }
+                        Picker("How often", selection: $goal.unit) { ForEach(PeriodUnit.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0) } }
                         Stepper("\(goal.steps) times", value: $goal.steps, in: 1...600)
                     }
                     DatePicker("Start", selection: $goal.startDate, displayedComponents: .date)
@@ -456,9 +465,9 @@ struct SavingEditor: View {
                     }
                     LabeledContent("Total", value: goal.target.money(goal.currency))
                 }
-                Section { AccountPicker(title: "Kept in", selection: $goal.accountID) } footer: { Text("Choose an account to record a transfer into it with each deposit.") }
+                Section { AccountPicker(title: "Saved in account", selection: $goal.accountID) } footer: { Text("Choose an account to record a transfer into it with each deposit.") }
                 Section { Toggle("Archived", isOn: Binding(get: { goal.archived == true }, set: { goal.archived = $0 ? true : nil })) }
-                Section("Look") { ColorRow(selection: $goal.color); IconGrid(selection: $goal.icon, color: goal.color) }
+                Section("Icon and colour") { ColorRow(selection: $goal.color); IconGrid(selection: $goal.icon, color: goal.color) }
             }
             .navigationTitle("Savings goal")
             .navigationBarTitleDisplayMode(.inline)
@@ -568,10 +577,10 @@ struct ClaimsView: View {
         let settled = db.transactions.filter { $0.claim == .settled && matches($0) }.sorted { $0.date > $1.date }
         let picked = pending.filter { chosen.contains($0.id) }
         List {
-            if pending.isEmpty && settled.isEmpty { EmptyNote(title: "Nothing to claim", icon: "person.badge.clock", text: "Turn on To be reimbursed when you add an expense someone will pay back.") }
+            if pending.isEmpty && settled.isEmpty { EmptyNote(title: "Nothing to claim", icon: "person.badge.clock", text: "When you add an expense that someone will pay back, open its details and turn on To claim.") }
             if !pending.isEmpty {
                 Section {
-                    LabeledContent("Waiting for") { MoneyText(pending.reduce(0) { $0 + owed($1, db) }, base) }
+                    LabeledContent("Total to claim") { MoneyText(pending.reduce(0) { $0 + owed($1, db) }, base) }
                     if choosing {
                         Button(picked.count == pending.count ? "Select none" : "Select all") { chosen = picked.count == pending.count ? [] : Set(pending.map(\.id)) }
                     }
@@ -584,24 +593,24 @@ struct ClaimsView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                } header: { Text("Waiting") } footer: { Text("Tap an expense when the money arrives. These don't count as spending.") }
+                } header: { Text("To claim") } footer: { Text("Tap an expense when you get the money back. Claims aren't counted as expenses.") }
             }
             ForEach(months(settled), id: \.start) { month in
                 Section {
                     ForEach(month.items) { TransactionRow(t: $0, showsDate: true) }
                 } header: {
-                    HStack { Text("Reimbursed"); Text(month.start.formatted(.dateTime.month(.wide).year())); Spacer(); MoneyText(month.items.reduce(0) { $0 + db.toBase($1.net, $1.currency) }, base) }
+                    HStack { Text("Paid back"); Text(month.start.formatted(.dateTime.month(.wide).year())); Spacer(); MoneyText(month.items.reduce(0) { $0 + db.toBase($1.net, $1.currency) }, base) }
                 }
             }
         }
         .listLook()
         .searchable(text: $text, prompt: "Note, payee, tag or category")
-        .navigationTitle("Reimbursements")
+        .navigationTitle("Claims")
         .toolbar {
             ToolbarItem(placement: .primaryAction) { Button(choosing ? "Done" : "Select") { choosing.toggle(); chosen = [] }.disabled(pending.isEmpty) }
             if choosing {
                 ToolbarItem(placement: .bottomBar) {
-                    Button("Reimburse \(picked.count)") { many = true }
+                    Button("Mark \(picked.count) as paid back") { many = true }
                         .disabled(picked.isEmpty || Set(picked.map(\.currency)).count > 1)
                 }
             }

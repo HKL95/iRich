@@ -234,7 +234,7 @@ public extension Database {
             var t = Transaction(ledgerID: plan.ledgerID, kind: .income, amount: plan.principal - settled, currency: plan.currency, date: plan.postedPeriods > 0 ? min(now, plan.firstDate) : now)
             t.id = UUID(seed: "installment.\(plan.id).full")
             t.accountID = plan.accountID
-            t.note = "\(plan.name) (\(tr("moved to instalments")))"
+            t.note = "\(plan.name) (\(tr("moved to installments")))"
             t.excludeFromStats = true
             t.excludeFromBudget = true
             t.source = .installment

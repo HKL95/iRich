@@ -211,7 +211,7 @@ struct SummaryTiles: View {
             Divider()
             HStack(alignment: .top) {
                 tile("Income", totals.income, before.income, small: true).frame(maxWidth: .infinity, alignment: .leading)
-                tile("Left over", totals.balance, nil, small: true).frame(maxWidth: .infinity, alignment: .leading)
+                tile("Balance left", totals.balance, nil, small: true).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .padding(.vertical, 4)
@@ -391,10 +391,10 @@ struct YearView: View {
             } else {
                 Section {
                     LabeledContent("Spent") { MoneyText(s.totals.expense, base) }
-                    LabeledContent("Earned") { MoneyText(s.totals.income, base) }
-                    LabeledContent("Kept") { MoneyText(s.totals.balance, base) }
+                    LabeledContent("Income") { MoneyText(s.totals.income, base) }
+                    LabeledContent("Balance left") { MoneyText(s.totals.balance, base) }
                     if s.totals.income > 0 {
-                        LabeledContent("Share of income kept", value: (s.totals.balance / s.totals.income).double.formatted(.percent.precision(.fractionLength(0))))
+                        LabeledContent("Savings rate", value: (s.totals.balance / s.totals.income).double.formatted(.percent.precision(.fractionLength(0))))
                     }
                 }
                 Section {

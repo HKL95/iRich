@@ -38,7 +38,7 @@ enum ChartKind: String, CaseIterable, Identifiable {
         case .rhythm: "When you spend"
         case .trend: "Categories over time"
         case .changes: "What changed"
-        case .kept: "Share of income kept"
+        case .kept: "Savings rate"
         case .sizes: "Purchase sizes"
         }
     }

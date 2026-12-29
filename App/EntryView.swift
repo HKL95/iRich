@@ -343,10 +343,16 @@ struct EntryDetails: View {
                 TagSection(tags: $t.tags)
                 Section {
                     if t.kind == .expense, t.claim != .settled {
-                        Toggle("To be reimbursed", isOn: Binding(get: { t.claim == .pending }, set: { t.claim = $0 ? .pending : .none }))
+                        Toggle("To claim", isOn: Binding(get: { t.claim == .pending }, set: { t.claim = $0 ? .pending : .none }))
                     }
-                    Toggle("Leave out of budgets", isOn: $t.excludeFromBudget)
-                    Toggle("Leave out of income and expense", isOn: $t.excludeFromStats)
+                    Toggle("Exclude from budget", isOn: $t.excludeFromBudget)
+                    Toggle("Exclude from income/expense", isOn: $t.excludeFromStats)
+                } footer: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if t.kind == .expense, t.claim != .settled { Text("To claim: someone will pay you back, so it isn't counted as your expense.") }
+                        Text("Exclude from budget: it doesn't use up any budget.")
+                        Text("Exclude from income/expense: it isn't counted in your totals, charts or budgets. Your account balance still changes.")
+                    }
                 }
                 Section("Photos") {
                     PhotosPicker(selection: $picks, maxSelectionCount: 6, matching: .images) { Label("Add photos", systemImage: "photo.badge.plus") }

@@ -120,8 +120,8 @@ final class DepthTests: XCTestCase {
     func testBudgetAndRecurringPages() {
         open("more")
         app.buttons["Budgets"].firstMatch.tap()
-        containing("Everything").tap()
-        XCTAssertTrue(app.navigationBars["Everything"].waitForExistence(timeout: 5))
+        containing("All categories").tap()
+        XCTAssertTrue(app.navigationBars["All categories"].waitForExistence(timeout: 5))
         shoot("deep-budget")
         app.navigationBars.buttons.firstMatch.tap()
         app.navigationBars.buttons.firstMatch.tap()

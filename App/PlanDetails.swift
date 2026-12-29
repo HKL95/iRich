@@ -60,7 +60,7 @@ struct BudgetDetail: View {
                 }
             }
             .listLook()
-            .navigationTitle(budget.categoryID == nil ? String(localized: "Everything") : db.categoryPath(budget.categoryID))
+            .navigationTitle(budget.categoryID == nil ? String(localized: "All categories") : db.categoryPath(budget.categoryID))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Edit") { editing = budget } }
             .sheet(item: $editing) { BudgetEditor(budget: $0) }
@@ -141,7 +141,7 @@ struct UpcomingView: View {
                 Picker("Range", selection: $days) { Text("30 days").tag(30); Text("90 days").tag(90); Text("1 year").tag(365) }.pickerStyle(.segmented)
                 LabeledContent("Going out") { MoneyText(out, base) }
                 LabeledContent("Coming in") { MoneyText(into, base) }
-            } footer: { Text("From recurring records, instalments, loans, cards to pay, and money lent or borrowed with a date.") }
+            } footer: { Text("From recurring records, installments, loans, cards to pay, and money lent or borrowed with a date.") }
             if list.isEmpty { EmptyNote(title: "Nothing coming up", icon: "calendar", text: "Recurring records and payments with a date appear here.") }
             ForEach(list) { item in
                 HStack(spacing: 12) {
@@ -190,14 +190,14 @@ struct ClaimManySheet: View {
                 Section {
                     LabeledContent("\(claims.count) expenses", value: owed.money(currency))
                     AmountField(title: "Received (\(currency))", value: $amount)
-                    AccountPicker(title: "Paid into", selection: $account)
+                    AccountPicker(title: "Received into", selection: $account)
                     DatePicker("Date", selection: $date, in: ...Date())
                 } footer: {
-                    if amount < owed { Text("This pays the oldest expenses first. The other \((owed - amount).money(currency)) stays waiting.") }
+                    if amount < owed { Text("This pays the oldest expenses first. The other \((owed - amount).money(currency)) stays under To claim.") }
                     else if amount > owed { Text("The extra \((amount - owed).money(currency)) will be recorded as income.") }
                 }
             }
-            .navigationTitle("Reimbursement")
+            .navigationTitle("Claim received")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

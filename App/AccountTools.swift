@@ -72,7 +72,7 @@ struct SplitSheet: View {
             Form {
                 Section {
                     LabeledContent("Total", value: whole.net.money(whole.currency))
-                    LabeledContent("Still to assign", value: left.money(whole.currency)).foregroundStyle(left == 0 ? Color.secondary : Color.expense)
+                    LabeledContent("Left to divide", value: left.money(whole.currency)).foregroundStyle(left == 0 ? Color.secondary : Color.expense)
                 }
                 ForEach($parts) { $part in
                     Section {
@@ -317,7 +317,7 @@ struct LendSheet: View {
                     TextField("Who", text: $person)
                     Suggestions(options: Set(people).sorted(), text: person) { person = $0 }
                     AmountField(title: "Amount (\(store.db.account(account)?.currency ?? store.db.settings.baseCurrency))", value: $amount)
-                    AccountPicker(title: borrowed ? "Paid into" : "Paid from", selection: $account, none: "Choose")
+                    AccountPicker(title: borrowed ? "Received into" : "Paid from", selection: $account, none: "Choose")
                     DatePicker("Date", selection: $date)
                 }
                 Section {
@@ -358,7 +358,7 @@ struct RepaySheet: View {
             Form {
                 AmountField(title: "Paid back (\(debt.currency))", value: $amount)
                 AmountField(title: "Interest on top", value: $interest)
-                AccountPicker(title: debt.type == .payable ? "Paid from" : "Paid into", selection: $account, none: "Choose")
+                AccountPicker(title: debt.type == .payable ? "Paid from" : "Received into", selection: $account, none: "Choose")
                 DatePicker("Date", selection: $date)
             }
             .navigationTitle("Repayment")
