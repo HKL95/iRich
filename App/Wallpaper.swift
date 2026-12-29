@@ -532,7 +532,6 @@ struct WallpaperView: View {
                     .accessibilityIdentifier("add-wallpaper")
                 }
                 .bare()
-                if library.items.count > 1 { Toggle("A different one each time iRich opens", isOn: $layout.wallpaper.shuffles).listRowBackground(Color.cardRow) }
             } header: { Text("Your pictures and videos") } footer: {
                 Text("They stay on this iPhone. Videos play without sound, up to 30 seconds. Touch and hold one to remove it.")
             }
@@ -557,6 +556,7 @@ struct WallpaperView: View {
         @Bindable var layout = layout
         let isPicture = layout.backdrop == .picture, hasEffect = !isPicture || layout.wallpaper.overlay != nil && !isVideo
         Section {
+            if isPicture, WallpaperLibrary.shared.items.count > 1 { Toggle("A different one each time iRich opens", isOn: $layout.wallpaper.shuffles) }
             if isPicture, !isVideo {
                 Picker("Moving effect", selection: $layout.wallpaper.overlay) {
                     Text("None").tag(Wallpaper.Effect?.none)
