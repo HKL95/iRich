@@ -434,7 +434,7 @@ public struct Database: Codable, Sendable {
             parent.id = starterID(item.0, .expense)
             db.categories.append(parent)
             for (childIndex, child) in item.3.enumerated() {
-                var category = Category(kind: .expense, name: name(child), icon: item.1, color: item.2, parentID: parent.id, order: childIndex)
+                var category = Category(kind: .expense, name: name(child), icon: CategoryIcon.match(name(child)) ?? item.1, color: item.2, parentID: parent.id, order: childIndex)
                 category.id = starterID(child, .expense)
                 db.categories.append(category)
             }
