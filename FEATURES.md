@@ -58,6 +58,8 @@ The lists come from each app's App Store page and iCost's help site.
 | English and Chinese interface | Yes | Not listed |
 | Reminders to record, and before a card is due | Not listed | Not listed |
 | Your own layout: colours, row size, icons, lettering, movable cards of six sizes, favourite pages and tab order | Not listed | Not listed |
+| Wallpapers: moving effects, your own pictures and videos, colours, blur and dim | Not listed | Not listed |
+| Any colour for the app | Not listed | Not listed |
 | New record button on every page, as a round button in the tab bar | Yes | Not listed |
 | Bars for each day's spending that filter the records when tapped | Not listed | Not listed |
 | Fold away a day's records | Yes | Not listed |

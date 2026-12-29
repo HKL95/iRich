@@ -40,6 +40,7 @@ struct AccountsView: View {
                 }
                 if style == .pie || style == .blocks, !visible.isEmpty {
                     AccountsSplitSection(accounts: visible, grouping: grouping, balances: balances, isPie: style == .pie) { page = .account($0) }
+                        .listRowBackground(Color.cardRow)
                 }
                 if style == .pies, !visible.isEmpty { pies(groups, visible, balances) }
                 let most = style != .bars ? 0 : visible.map { $0.type == .allowance || db.rate($0.currency) == nil ? 0 : abs(db.toBase(balances[$0.id] ?? 0, $0.currency)) }.max() ?? 0
@@ -48,7 +49,7 @@ struct AccountsView: View {
                     let isClosed = closed.contains(group.name) && !searching
                     Section {
                         GroupHeader(group: group, currency: base, isClosed: isClosed) { fold(group.name, closed) }
-                            .listRowBackground(isRows ? nil : Color.clear)
+                            .listRowBackground(isRows ? Color.cardRow : Color.clear)
                             .listRowInsets(isRows ? nil : EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
                             .listRowSeparator(isRows ? .automatic : .hidden)
                         if !isClosed {
@@ -56,20 +57,21 @@ struct AccountsView: View {
                                 switch style {
                                 case .tiles: tiles(group.accounts, balances, trends)
                                 case .wallet: wallet(group.accounts, balances, trends)
-                                case .bars: bars(group.accounts, balances, most)
-                                default: rows(group.accounts, balances)
+                                case .bars: bars(group.accounts, balances, most).listRowBackground(Color.cardRow)
+                                default: rows(group.accounts, balances).listRowBackground(Color.cardRow)
                                 }
                             }
                         }
                     }
                 }
                 if visible.isEmpty, searching { ContentUnavailableView.search(text: text) }
-                if db.accounts.contains(where: { $0.hidden && !$0.archived }) { Toggle("Show hidden accounts", isOn: $showHidden) }
+                if db.accounts.contains(where: { $0.hidden && !$0.archived }) { Toggle("Show hidden accounts", isOn: $showHidden).listRowBackground(Color.cardRow) }
                 let archived = db.accounts.filter(\.archived)
                 if !archived.isEmpty {
                     Section("Archived") {
                         ForEach(archived) { a in NavigationLink { AccountDetail(id: a.id) } label: { AccountRow(account: a, balance: balances[a.id] ?? 0) } }
                     }
+                    .listRowBackground(Color.cardRow)
                 }
             }
             .listLook()
@@ -113,6 +115,7 @@ struct AccountsView: View {
                 .buttonStyle(.borderless).font(.subheadline.weight(.semibold))
             }
         }
+        .listRowBackground(Color.cardRow)
     }
 
     private func rows(_ list: [Account], _ balances: [UUID: Decimal]) -> some View {

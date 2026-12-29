@@ -115,7 +115,7 @@ enum MorePage: String, CaseIterable, Identifiable {
         case .exporting: "excel csv share"
         case .backups: "icloud restore 恢复"
         case .sync: "icloud devices share 共享"
-        case .look: "theme colour font tab bar cards row size icons 主题 颜色 字体"
+        case .look: "wallpaper background picture photo video effect 壁纸 背景 动态 theme colour font tab bar cards row size icons 主题 颜色 字体"
         case .panel: "top rotating ticker clock stock news widget 顶部 滚动 面板"
         case .passcode: "face id touch lock security 面容 安全"
         case .reminders: "notification card due 通知"
@@ -210,12 +210,12 @@ struct MoreView: View {
     @ViewBuilder private var results: some View {
         let found = MorePage.allCases.filter { $0.matches(text) }
         if found.isEmpty { ContentUnavailableView.search(text: text) }
-        ForEach(found) { row($0) }
+        ForEach(found) { row($0) }.listRowBackground(Color.cardRow)
     }
 
     @ViewBuilder private var sections: some View {
         let pins = Layout.shared.pins
-        if !pins.isEmpty { Section { grid("Favourites", pins) } }
+        if !pins.isEmpty { Section { grid("Favourites", pins) }.listRowBackground(Color.cardRow) }
         Section {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 ForEach(MorePage.planning) { tile($0) }
@@ -223,12 +223,13 @@ struct MoreView: View {
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
         }
-        Section { grid("Organise", MorePage.organising) }
-        Section { grid("Your data", MorePage.data) }
+        Section { grid("Organise", MorePage.organising) }.listRowBackground(Color.cardRow)
+        Section { grid("Your data", MorePage.data) }.listRowBackground(Color.cardRow)
         Section {
             Toggle(isOn: $hidden) { label("Hide amounts", "eye.slash", "gray") }
             ForEach(MorePage.app) { row($0) }
         }
+        .listRowBackground(Color.cardRow)
     }
 
     /// A planning page with how it stands now.
@@ -245,7 +246,7 @@ struct MoreView: View {
             }
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity, minHeight: 64)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+            .background(Color.cardFill, in: RoundedRectangle(cornerRadius: 20))
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel(page.title)

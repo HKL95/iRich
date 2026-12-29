@@ -46,10 +46,10 @@ struct StatsView: View {
             List {
                 if !db.currenciesMissingRates.isEmpty {
                     Label("No exchange rate for \(db.currenciesMissingRates.joined(separator: ", ")). Those amounts are counted one for one. Add rates under More, Currencies.",
-                          systemImage: "exclamationmark.triangle.fill").font(.footnote)
+                          systemImage: "exclamationmark.triangle.fill").font(.footnote).listRowBackground(Color.cardRow)
                 }
                 Section { periodBar(now).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
-                if span == .custom { Section { DateRangeRows(interval: $custom) } }
+                if span == .custom { Section { DateRangeRows(interval: $custom) }.listRowBackground(Color.cardRow) }
                 CardRows(board: .statistics)
             }
             .listLook()

@@ -11,15 +11,17 @@ struct IRichApp: App {
     init() {
         Words.translate = { Bundle.main.localizedString(forKey: $0, value: nil, table: nil) }
         WatchLink.shared.start()
+        WallpaperLibrary.shared.shuffle()
     }
 
     var body: some Scene {
+        let look = layout.appearance(appearance)
         WindowGroup {
-            LockGate(appearance: appearance) { MainView() }
+            LockGate(appearance: look) { MainView() }
                 .environment(store)
                 .tint(layout.accentColor)
                 .fontDesign(layout.font.design)
-                .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
+                .preferredColorScheme(look == "dark" ? .dark : look == "light" ? .light : nil)
                 .onOpenURL { url in store.pendingLink = Links.action(for: url, in: store.db) }
         }
         .onChange(of: phase) { _, new in
@@ -72,7 +74,7 @@ struct MainView: View {
         @Bindable var store = store
         VStack(spacing: 0) {
             // Not a safe area inset: the pages' own bars don't move down for one.
-            LivePanel()
+            LivePanel().background { if Layout.shared.backdrop != .standard { WallpaperBackground(alignment: .top) } }
             tabs
         }
         .background { Color(.systemGroupedBackground).ignoresSafeArea() }

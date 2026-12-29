@@ -105,7 +105,7 @@ struct AccountsBar: View {
                 }
                 .font(.subheadline).lineLimit(1).minimumScaleFactor(0.8)
                 .padding(.horizontal, 14).frame(height: 38)
-                .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+                .background(Color.cardFill, in: Capsule())
             }
             .accessibilityIdentifier("group-and-sort")
             Spacer(minLength: 0)
@@ -117,7 +117,7 @@ struct AccountsBar: View {
                 }
                 .font(.subheadline.weight(.semibold))
                 .padding(.horizontal, 14).frame(height: 38)
-                .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+                .background(Color.cardFill, in: Capsule())
             }
             .accessibilityIdentifier("show-as")
             .accessibilityHint("Show accounts as")
@@ -210,7 +210,7 @@ struct AccountTile: View {
         .frame(maxWidth: .infinity, minHeight: 104, maxHeight: .infinity, alignment: .topLeading)
         .padding(14)
         .background {
-            Color(.secondarySystemGroupedBackground)
+            Color.cardFill
             LinearGradient(colors: [account.tint.opacity(0.20), account.tint.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing)
         }
         .clipShape(RoundedRectangle(cornerRadius: 22))

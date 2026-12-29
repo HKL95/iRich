@@ -232,7 +232,7 @@ struct GroupPie: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22))
+        .background(Color.cardFill, in: RoundedRectangle(cornerRadius: 22))
         .accessibilityElement(children: .combine)
     }
 }

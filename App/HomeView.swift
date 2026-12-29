@@ -34,6 +34,7 @@ struct HomeView: View {
                     Section {
                         EmptyNote(title: "No records this month", icon: "tray", text: "Tap + to add your first expense, income or transfer.")
                     }
+                    .listRowBackground(Color.cardRow)
                 }
             }
             .cardBoard(board)
@@ -178,9 +179,10 @@ struct RecordList<Header: View>: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    .listRowBackground(Color.cardRow)
                 }
             } else {
-                Section { ForEach(transactions) { row($0, showsDate: true) } }
+                Section { ForEach(transactions) { row($0, showsDate: true) } }.listRowBackground(Color.cardRow)
             }
         }
         .listLook()

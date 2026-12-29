@@ -390,7 +390,8 @@ private struct WideCard: View {
                 .padding(.bottom, card.isLine ? 0 : -8)
                 .background { CardSpot(board: board, card: card.id).padding(-12) }
                 .listRowSeparator(.hidden, edges: .bottom)
-            if !card.isLine { CardFace(board: board, kind: kind, card: card).background { CardSpot(board: board, card: card.id).padding(-12) } }
+                .listRowBackground(Color.cardRow)
+            if !card.isLine { CardFace(board: board, kind: kind, card: card).background { CardSpot(board: board, card: card.id).padding(-12) }.listRowBackground(Color.cardRow) }
         }
     }
 }
@@ -420,7 +421,7 @@ extension View {
         foregroundStyle(isHero ? Color.white : Color.primary)
             .padding(14)
             .frame(maxWidth: .infinity, minHeight: height, maxHeight: .infinity, alignment: .topLeading)
-            .background { if isHero { HeroFill() } else { Color(.secondarySystemGroupedBackground) } }
+            .background { if isHero { HeroFill() } else { Color.cardFill } }
             .clipShape(RoundedRectangle(cornerRadius: 26))
     }
 }
