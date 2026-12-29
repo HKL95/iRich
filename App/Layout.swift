@@ -79,6 +79,8 @@ final class Layout {
         var animates = true
         /// Pages kept at the top of More.
         var pins: [String] = []
+        /// Shows every subcategory under its category on a new record.
+        var grouped = true
 
         init() {}
         /// Reads each choice by itself, so one that is missing or unknown doesn't lose the others.
@@ -100,6 +102,7 @@ final class Layout {
             accent = read(.accent, accent)
             animates = read(.animates, animates)
             pins = read(.pins, pins)
+            grouped = read(.grouped, grouped)
         }
     }
 
@@ -122,6 +125,7 @@ final class Layout {
     var accent: String { get { saved.accent } set { saved.accent = newValue } }
     var animates: Bool { get { saved.animates } set { saved.animates = newValue } }
 
+    var groupsCategories: Bool { get { saved.grouped } set { saved.grouped = newValue } }
     var pins: [MorePage] { get { saved.pins.compactMap(MorePage.init) } set { saved.pins = newValue.map(\.rawValue) } }
 
     var visibleCards: [HomeCard] { saved.cards.filter { !saved.hidden.contains($0) } }
@@ -210,6 +214,9 @@ struct LayoutView: View {
                 Picker("Background", selection: $layout.backdrop) { ForEach(Layout.Backdrop.allCases, id: \.self) { Text($0.title).tag($0) } }
                 Toggle("Animations", isOn: $layout.animates)
             }
+            Section {
+                Toggle("Show categories in groups", isOn: $layout.groupsCategories)
+            } header: { Text("New record") } footer: { Text("Every subcategory is in view under its category. Turn this off to see the main categories first.") }
             Section {
                 ForEach(layout.cards) { card in
                     Toggle(isOn: Binding(get: { layout.shows(card) }, set: { on in layout.animate { layout.show(card, on) } })) {

@@ -389,7 +389,7 @@ public extension Database {
                 return topOnly ? chosen.parentID ?? chosen.id : chosen.id
             }
             let base = category(parent)
-            let new = Category(kind: kind, name: name, icon: base?.icon ?? "tag", color: base?.color ?? colors[result.categories.count % colors.count],
+            let new = Category(kind: kind, name: name, icon: CategoryIcon.match(name) ?? base?.icon ?? "tag", color: base?.color ?? colors[result.categories.count % colors.count],
                                parentID: parent, order: categories.count)
             categories.append(new)
             result.categories.insert(new.id)
