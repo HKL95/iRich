@@ -37,7 +37,18 @@ final class LiveCardsTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
     }
 
-    private func add(_ kinds: [String]) { for kind in kinds { find("add-live.\(kind)").tap() } }
+    private func add(_ kinds: [String]) {
+        for kind in kinds {
+            let id = "add-live.\(kind)"
+            find(id)
+            // A tap while the list is still coasting only stops it, and no card is added.
+            sleep(1)
+            find(id).tap()
+            sleep(1)
+            if find(id).value as? String == "0" { find(id).tap() }
+            XCTAssertEqual(find(id).value as? String, "1", id)
+        }
+    }
 
     func testAddEditFoldAndRemove() {
         open()
