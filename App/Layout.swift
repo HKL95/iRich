@@ -1,33 +1,9 @@
 import IRichCore
 import SwiftUI
 
-/// A part of the Records page that can be moved or hidden.
-enum HomeCard: String, Codable, CaseIterable, Identifiable {
+/// The parts the Records page had until version 0.1.55. Only read to turn them into cards.
+enum HomeCard: String, Codable, CaseIterable {
     case summary, budget, trend, calendar, quickAdd, accounts, categories
-
-    var id: String { rawValue }
-    var title: LocalizedStringKey {
-        switch self {
-        case .summary: "Month summary"
-        case .budget: "Budget"
-        case .trend: "Daily spending"
-        case .calendar: "Calendar"
-        case .quickAdd: "Templates"
-        case .accounts: "Account balances"
-        case .categories: "Top categories"
-        }
-    }
-    var icon: String {
-        switch self {
-        case .summary: "dollarsign.circle"
-        case .budget: "gauge.with.needle"
-        case .trend: "chart.bar"
-        case .calendar: "calendar"
-        case .quickAdd: "bolt"
-        case .accounts: "creditcard"
-        case .categories: "square.grid.2x2"
-        }
-    }
 }
 
 /// How this device shows the app. Kept apart from the records, so each device can look different.
@@ -115,7 +91,6 @@ final class Layout {
         saved = UserDefaults.standard.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) } ?? Saved()
     }
 
-    var cards: [HomeCard] { get { saved.cards } set { saved.cards = newValue } }
     var tabs: [Tab] { get { saved.tabs } set { saved.tabs = newValue } }
     var startTab: Tab { get { saved.startTab } set { saved.startTab = newValue } }
     var density: Density { get { saved.density } set { saved.density = newValue } }
@@ -131,9 +106,6 @@ final class Layout {
     var visibleCards: [HomeCard] { saved.cards.filter { !saved.hidden.contains($0) } }
 
     func shows(_ card: HomeCard) -> Bool { !saved.hidden.contains(card) }
-    func show(_ card: HomeCard, _ on: Bool) {
-        if on { saved.hidden.remove(card) } else { saved.hidden.insert(card) }
-    }
 
     func reset() { saved = Saved() }
 
@@ -218,13 +190,10 @@ struct LayoutView: View {
                 Toggle("Show categories in groups", isOn: $layout.groupsCategories)
             } header: { Text("New record") } footer: { Text("Every subcategory is in view under its category. Turn this off to see the main categories first.") }
             Section {
-                ForEach(layout.cards) { card in
-                    Toggle(isOn: Binding(get: { layout.shows(card) }, set: { on in layout.animate { layout.show(card, on) } })) {
-                        Label(card.title, systemImage: card.icon)
-                    }
+                ForEach([(CardBoard.records, "Records" as LocalizedStringKey, "list.bullet.rectangle"), (CardBoard.accounts, "Accounts" as LocalizedStringKey, "creditcard"), (CardBoard.statistics, "Statistics" as LocalizedStringKey, "chart.pie")], id: \.0.key) { board, title, icon in
+                    NavigationLink { CardArranger(board: board) } label: { Label(title, systemImage: icon) }
                 }
-                .onMove { layout.cards.move(fromOffsets: $0, toOffset: $1) }
-            } header: { Text("Records page") } footer: { Text("Touch and hold a row, then drag it to change the order.") }
+            } header: { Text("Cards on each page") } footer: { Text("Or press and hold any card on a page. Then drag cards to move them, and pull a bottom corner to resize one.") }
             Section {
                 ForEach(layout.tabs, id: \.self) { Label($0.title, systemImage: $0.icon) }
                     .onMove { layout.tabs.move(fromOffsets: $0, toOffset: $1) }
@@ -235,7 +204,7 @@ struct LayoutView: View {
         .listLook()
         .navigationTitle("Layout and look")
         .confirmationDialog("Go back to the standard layout?", isPresented: $resetting, titleVisibility: .visible) {
-            Button("Reset", role: .destructive) { layout.animate { layout.reset() } }
+            Button("Reset", role: .destructive) { layout.animate { layout.reset() }; CardBoard.records.reset() }
         }
     }
 }
@@ -257,177 +226,5 @@ private struct AccentRow: View {
             }
             .padding(.vertical, 4)
         }
-    }
-}
-
-// MARK: Cards on the Records page
-
-extension Database {
-    /// The current ledger's budget for everything in a month, when there is one.
-    func monthBudget(_ month: DateInterval) -> BudgetStatus? {
-        budgets.first { $0.ledgerID == settings.defaultLedgerID && $0.categoryID == nil && $0.period == .month }.map { budgetStatus($0, on: month.start) }
-    }
-}
-
-struct BudgetCard: View {
-    @Environment(Store.self) private var store
-    var month: DateInterval
-
-    var body: some View {
-        if let status = store.db.monthBudget(month) {
-            VStack(alignment: .leading, spacing: 10) {
-                CardTitle("Budget")
-                BudgetBar(status: status, currency: store.db.settings.baseCurrency)
-            }
-            .padding(.vertical, 4)
-        }
-    }
-}
-
-/// One bar for each day of the month. Tapping a bar shows that day's records.
-struct DailyCard: View {
-    @Environment(Store.self) private var store
-    var month: DateInterval
-    @Binding var chosen: Date?
-
-    var body: some View {
-        let db = store.db, c = db.periods.calendar, base = db.settings.baseCurrency
-        let points = db.trend(db.entries(ledgerID: db.settings.defaultLedgerID, in: month), in: month, by: .day)
-        // One very large day, such as rent, would flatten all the others. It is cut off, and drawn with a gap to show that.
-        let sizes = points.map(\.expense.double).filter { $0 > 0 }.sorted()
-        let usual = sizes.isEmpty ? 0 : sizes[sizes.count / 2]
-        let top = max(min(sizes.last ?? 0, usual * 5), 1)
-        let picked = points.first { p in chosen.map { c.isDate($0, inSameDayAs: p.date) } ?? false }
-        VStack(alignment: .leading, spacing: 10) {
-            CardTitle("Daily spending") {
-                if let picked {
-                    Button { Layout.shared.animate { chosen = nil } } label: {
-                        HStack(spacing: 5) {
-                            Text(picked.date.formatted(.dateTime.day().month()))
-                            MoneyText(picked.expense, base)
-                            Image(systemName: "xmark.circle.fill")
-                        }
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Show the whole month")
-                }
-            }
-            GeometryReader { space in
-                HStack(alignment: .bottom, spacing: 3) {
-                    ForEach(points) { point in
-                        let share = min(1, max(0, point.expense.double) / top), isCut = point.expense.double > top
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(point.expense > 0 ? Color.expense.opacity(picked == nil || picked?.id == point.id ? 1 : 0.35) : Color(.tertiarySystemFill))
-                            .frame(height: point.expense > 0 ? max(4, share * space.size.height) : 3)
-                            .overlay(alignment: .top) { if isCut { Rectangle().fill(Color(.secondarySystemGroupedBackground)).frame(height: 2).padding(.top, 7) } }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    }
-                }
-                .contentShape(Rectangle())
-                .onTapGesture { spot in
-                    guard !points.isEmpty else { return }
-                    let day = points[min(points.count - 1, max(0, Int(spot.x / space.size.width * CGFloat(points.count))))].date
-                    Layout.shared.animate { chosen = picked?.date == day ? nil : day }
-                }
-            }
-            .frame(height: 48)
-            .accessibilityElement()
-            .accessibilityLabel("Daily spending")
-            .accessibilityIdentifier("daily-bars")
-            HStack {
-                if let first = points.first, let last = points.last {
-                    Text(first.date.formatted(.dateTime.day().month()))
-                    Spacer()
-                    Text(last.date.formatted(.dateTime.day().month()))
-                }
-            }
-            .font(.caption2).foregroundStyle(.secondary)
-        }
-        .padding(.vertical, 2)
-        .sensoryFeedback(.selection, trigger: chosen)
-    }
-}
-
-struct QuickAddCard: View {
-    @Environment(Store.self) private var store
-
-    var body: some View {
-        let templates = store.db.templates.sorted { $0.order < $1.order }
-        CardTitle("Templates").listRowSeparator(.hidden)
-        if templates.isEmpty {
-            Text("Save a template and it appears here, ready to record with one tap.").font(.footnote).foregroundStyle(.secondary)
-        } else {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(templates) { template in
-                        Button { store.use(template) } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(template.name).font(.subheadline.weight(.medium))
-                                if template.transaction.amount > 0 { MoneyText(template.transaction.net, template.transaction.currency).font(.caption).foregroundStyle(.secondary) } else { Text("Any amount").font(.caption).foregroundStyle(.secondary) }
-                            }
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
-                        }
-                        .buttonStyle(PressStyle())
-                    }
-                }
-            }
-        }
-    }
-}
-
-struct AccountsCard: View {
-    @Environment(Store.self) private var store
-    var open: (UUID) -> Void
-
-    var body: some View {
-        let db = store.db, balances = db.balances()
-        CardTitle("Account balances").listRowSeparator(.hidden)
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(db.accounts.filter { !$0.archived && !$0.hidden }.sorted { $0.order < $1.order }) { account in
-                    Button { open(account.id) } label: {
-                        VStack(alignment: .leading, spacing: 8) {
-                            IconBadge(icon: account.icon, color: account.color, size: 28)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(account.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                MoneyText(balances[account.id] ?? 0, account.currency).font(.subheadline.weight(.semibold)).lineLimit(1)
-                            }
-                        }
-                        .frame(minWidth: 96, alignment: .leading)
-                        .padding(12)
-                        .background(Color.named(account.color).opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
-                    }
-                    .buttonStyle(PressStyle())
-                }
-            }
-        }
-    }
-}
-
-struct TopCategoriesCard: View {
-    @Environment(Store.self) private var store
-    var month: DateInterval
-
-    var body: some View {
-        let db = store.db
-        let top = db.slices(db.entries(ledgerID: db.settings.defaultLedgerID, in: month), income: false, by: .category).filter { $0.amount > 0 }.prefix(4)
-        VStack(alignment: .leading, spacing: 10) {
-            CardTitle("Top categories")
-            if top.isEmpty { Text("Nothing spent this month.").font(.footnote).foregroundStyle(.secondary) }
-            ForEach(top) { slice in
-                let category = db.category(slice.categoryID)
-                HStack(spacing: 10) {
-                    IconBadge(icon: category?.icon ?? "questionmark", color: category?.color ?? "gray", size: 28)
-                    Text(slice.name).lineLimit(1)
-                    Spacer()
-                    Text(slice.share.formatted(.percent.precision(.fractionLength(0)))).font(.caption).foregroundStyle(.secondary)
-                    MoneyText(slice.amount, db.settings.baseCurrency)
-                }
-                .font(.subheadline)
-                .accessibilityElement(children: .combine)
-            }
-        }
-        .padding(.vertical, 4)
     }
 }

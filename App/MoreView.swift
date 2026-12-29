@@ -7,12 +7,12 @@ enum MorePage: String, CaseIterable, Identifiable {
     case budgets, recurring, claims, savings, installments, debts
     case categories, tags, payees, ledgers, templates, currencies, map, computer
     case importing, exporting, backups, sync
-    case look, passcode, reminders, preferences, shortcuts, about
+    case look, panel, passcode, reminders, preferences, shortcuts, about
 
     static let planning: [MorePage] = [.budgets, .recurring, .claims, .savings, .installments, .debts]
     static let organising: [MorePage] = [.categories, .tags, .payees, .ledgers, .templates, .currencies, .map, .computer]
     static let data: [MorePage] = [.importing, .exporting, .backups, .sync]
-    static let app: [MorePage] = [.look, .passcode, .reminders, .preferences, .shortcuts, .about]
+    static let app: [MorePage] = [.look, .panel, .passcode, .reminders, .preferences, .shortcuts, .about]
 
     var id: String { rawValue }
 
@@ -38,6 +38,7 @@ enum MorePage: String, CaseIterable, Identifiable {
         case .backups: "Backups"
         case .sync: "Sync and family"
         case .look: "Layout and look"
+        case .panel: "Live panel"
         case .passcode: "Passcode"
         case .reminders: "Reminders"
         case .preferences: "Preferences"
@@ -68,6 +69,7 @@ enum MorePage: String, CaseIterable, Identifiable {
         case .backups: "icloud"
         case .sync: "arrow.triangle.2.circlepath.icloud"
         case .look: "paintbrush"
+        case .panel: "rectangle.topthird.inset.filled"
         case .passcode: "lock"
         case .reminders: "bell"
         case .preferences: "slider.horizontal.3"
@@ -82,6 +84,7 @@ enum MorePage: String, CaseIterable, Identifiable {
         case .recurring, .currencies, .exporting: "green"
         case .claims, .templates, .reminders: "orange"
         case .savings, .look: "pink"
+        case .panel: "indigo"
         case .installments, .categories, .shortcuts: "purple"
         case .debts, .ledgers, .sync: "teal"
         case .tags, .computer: "indigo"
@@ -113,6 +116,7 @@ enum MorePage: String, CaseIterable, Identifiable {
         case .backups: "icloud restore 恢复"
         case .sync: "icloud devices share 共享"
         case .look: "theme colour font tab bar cards row size icons 主题 颜色 字体"
+        case .panel: "top rotating ticker clock stock news widget 顶部 滚动 面板"
         case .passcode: "face id touch lock security 面容 安全"
         case .reminders: "notification card due 通知"
         case .preferences: "settings dark mode appearance month start week default account delete 设置 深色"
@@ -171,6 +175,7 @@ enum MorePage: String, CaseIterable, Identifiable {
         case .backups: BackupsView()
         case .sync: SyncView()
         case .look: LayoutView()
+        case .panel: PanelView()
         case .passcode: SecurityView()
         case .reminders: RemindersView()
         case .preferences: PreferencesView()
@@ -576,30 +581,33 @@ struct CurrenciesView: View {
     @Environment(Store.self) private var store
     @State private var base = ""
     @State private var adding = "USD"
-    @State private var busy = false
     @State private var message: String?
 
     var body: some View {
+        @Bindable var live = LiveRates.shared
         let settings = store.db.settings
         List {
             Section {
                 if !base.isEmpty { CurrencyPicker(title: "Main currency", selection: $base) }
             } footer: { Text("Totals, budgets and net worth use this currency. Budget limits keep their number when you change it.") }
             Section {
-                Button { update() } label: { HStack { Text("Update rates now"); if busy { Spacer(); ProgressView() } } }.disabled(busy)
+                Toggle("Update rates automatically", isOn: $live.isOn).accessibilityIdentifier("live-rates")
+                Button { update() } label: { HStack { Text("Update rates now"); if live.isBusy { Spacer(); ProgressView() } } }.disabled(live.isBusy)
                 if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
             } footer: {
-                VStack(alignment: .leading) {
-                    Text("Rates come from the European Central Bank through frankfurter.dev.")
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Rates are updated when you open iRich and every minute while you use it. Currencies you use come from Yahoo Finance, others from the European Central Bank through frankfurter.dev. Only the names of the currencies are sent, never your amounts.")
                     if let date = settings.ratesUpdated { Text("Last updated \(date.formatted(date: .abbreviated, time: .shortened))") }
                 }
             }
-            Section("Value of 1 unit in \(settings.baseCurrency)") {
+            Section {
                 ForEach(settings.rates.keys.filter { $0 != settings.baseCurrency }.sorted(), id: \.self) { code in
                     AmountField(title: "\(code)", value: Binding(get: { store.db.settings.rates[code] ?? 0 }, set: { v in if v > 0 { store.change { $0.settings.rates[code] = v } } }))
                 }
                 CurrencyPicker(title: "Add a currency", selection: $adding)
                 Button("Add \(adding)") { store.change { $0.settings.rates[adding] = $0.settings.rates[adding] ?? 1 } }
+            } header: { Text("Value of 1 unit in \(settings.baseCurrency)") } footer: {
+                if live.isOn { Text("Automatic updates replace a rate you type. Turn them off to keep your own.") }
             }
         }
         .navigationTitle("Currencies")
@@ -621,22 +629,13 @@ struct CurrenciesView: View {
     }
 
     private func update() {
-        busy = true
         message = nil
-        let base = store.db.settings.baseCurrency
         Task {
-            do {
-                let rates = try await Rates.fetch(base: base)
-                store.change { db in
-                    db.settings.rates.merge(rates) { $1 }
-                    db.settings.ratesUpdated = Date()
-                }
-                let missing = store.db.currenciesMissingRates
-                message = missing.isEmpty ? String(localized: "Rates updated.") : String(localized: "Rates updated, but there is none for \(missing.joined(separator: ", ")). Enter it by hand.")
-            } catch {
-                message = String(localized: "Rates could not be updated. Check your connection, or enter them by hand. Not every currency is covered.")
+            switch await LiveRates.shared.update(store, isAsked: true) {
+            case .updated: message = String(localized: "Rates updated.")
+            case .missing(let codes): message = String(localized: "Rates updated, but there is none for \(codes.joined(separator: ", ")). Enter it by hand.")
+            case .failed: message = String(localized: "Rates could not be updated. Check your connection, or enter them by hand. Not every currency is covered.")
             }
-            busy = false
         }
     }
 }

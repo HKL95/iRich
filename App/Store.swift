@@ -127,6 +127,20 @@ final class Store {
         }
     }
 
+    /// Takes new exchange rates. They are not a change by the user: they don't count as an edit for sync or make a backup due.
+    func takeRates(_ new: [String: Decimal], isAsked: Bool) {
+        // An offered Undo would no longer fit. The next minute brings new rates.
+        if isAsked { undo = nil }
+        guard undo == nil else { return }
+        let moved = db.movedRates(new), now = Date()
+        guard !moved.isEmpty || (db.settings.ratesUpdated.map { abs(now.timeIntervalSince($0)) > 600 } ?? true) || isAsked else { return }
+        var kept = db
+        if !moved.isEmpty, kept.keepPaidAmounts(now: now) { change { $0 = kept } }
+        db.settings.rates.merge(moved) { $1 }
+        db.settings.ratesUpdated = now
+        saveSoon(isEdit: false)
+    }
+
     // MARK: Sync
 
     func startSync() {
@@ -181,9 +195,9 @@ final class Store {
         } catch { syncProblem = error.localizedDescription }
     }
 
-    private func saveSoon() {
+    private func saveSoon(isEdit: Bool = true) {
         revision += 1
-        BackupFolder.isDue = true
+        if isEdit { BackupFolder.isDue = true }
         saveTask?.cancel()
         saveTask = Task {
             try? await Task.sleep(for: .milliseconds(400))
@@ -245,6 +259,7 @@ final class Store {
             }
             await sync()
         }
+        Task { await LiveRates.shared.update(self) }
     }
 
     /// Earlier imports left most accounts grey and in Other. Puts them right the first time this version opens, and tells the user on the Accounts page.
@@ -538,6 +553,15 @@ enum Demo {
                 if account.type == .creditCard { account.creditLimit = 5000 }
                 db.accounts.append(account)
             }
+        }
+        // Many categories, a few very large and most very small, as real records often are.
+        if ProcessInfo.processInfo.arguments.contains("-uneven") {
+            for (i, one) in db.topCategories(.expense).enumerated() {
+                var t = Transaction(ledgerID: ledger, kind: .expense, amount: [Decimal(6840), 1912, 604, 188, 96, 41, 23, 12, 7, 3, 2][min(i, 10)], currency: "SGD", date: ago(i % 4))
+                t.categoryID = one.id; t.accountID = card.id
+                db.transactions.append(t)
+            }
+            add(.income, "380", "Interest", 1, pot.id)
         }
         db.lend(150, isBorrowed: false, person: "Ben", account: bank.id, date: ago(12), settleBy: c.date(byAdding: .day, value: 14, to: c.startOfDay(for: now)))
         return db

@@ -106,31 +106,28 @@ struct PaceSection: View {
 
 struct FlowSection: View {
     @Environment(\.shortChart) private var short
-    @Environment(Store.self) private var store
-    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.chartScale) private var scale
     var flow: MoneyFlow
     var entries: [StatEntry]
     var currency: String
     @State private var picked: String?
-    @State private var shown = false
-
-    private let labelWidth: CGFloat = 96, bar: CGFloat = 8, slot = 42.0
-    private var height: CGFloat { CGFloat(max(320, Double(max(flow.sources.count, flow.uses.count)) * (slot + 4))) }
 
     var body: some View {
         if flow.total <= 0 { NoChart() } else {
             ChartBlock {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .top) {
-                        KeyFigure(name: "Money in", amount: sum(flow.sources, except: .fromSavings), currency: currency)
-                        KeyFigure(name: "Money out", amount: sum(flow.uses, except: .leftOver), currency: currency)
+                VStack(alignment: .leading, spacing: 12) {
+                    if short { legend(flow.sources) } else {
+                        HStack(alignment: .top) {
+                            KeyFigure(name: "Money in", amount: sum(flow.sources, except: .fromSavings), currency: currency)
+                            KeyFigure(name: "Money out", amount: sum(flow.uses, except: .leftOver), currency: currency)
+                        }
+                        legend(flow.sources)
                     }
-                    GeometryReader { diagram($0.size) }.frame(height: height)
+                    FlowPicture(flow: flow, currency: currency, picked: $picked).frame(height: max(short ? 200 * scale : 340, CGFloat(flow.uses.count) * 38))
                     if picked == nil, !short { Text("Tap a stream or a name to follow it.").font(.caption).foregroundStyle(.secondary) }
                 }
                 .chartPadding()
             }
-            .onAppear { withAnimation(still ? nil : .smooth(duration: 0.7)) { shown = true } }
             .sensoryFeedback(.selection, trigger: picked)
             if let node = (flow.sources + flow.uses).first(where: { $0.id == picked }) {
                 ChartBlock {
@@ -150,6 +147,82 @@ struct FlowSection: View {
         nodes.filter { $0.kind != kind }.reduce(Decimal(0)) { $0 + $1.amount }
     }
 
+    /// Where the money came from. The colours are those of the bar on the left.
+    private func legend(_ sources: [MoneyFlow.Node]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(sources.enumerated()), id: \.element.id) { i, node in
+                Button { withAnimation(.snappy) { picked = picked == node.id ? nil : node.id } } label: {
+                    HStack(spacing: 7) {
+                        RoundedRectangle(cornerRadius: 3).fill(FlowPicture.source(i)).frame(width: 10, height: 10)
+                        Text(node.name).lineLimit(1)
+                        Spacer(minLength: 6)
+                        MoneyText(node.amount, currency).fontWeight(.medium)
+                    }
+                    .font(.caption)
+                    .frame(minHeight: 26)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .opacity(picked == nil || picked == node.id ? 1 : 0.4)
+            }
+        }
+    }
+}
+
+/// All income as one bar on the left. A stream runs from it to everything the money went to.
+struct FlowPicture: View {
+    @Environment(Store.self) private var store
+    var flow: MoneyFlow
+    var currency: String
+    var showsNames = true
+    @Binding var picked: String?
+    @State private var shown = false
+
+    private let bar: CGFloat = 9
+    /// Shades of the income colour, the largest source first.
+    static func source(_ i: Int) -> Color { .income.opacity([1, 0.68, 0.45, 0.3][min(i, 3)]) }
+
+    var body: some View {
+        GeometryReader { space in
+            let size = space.size, names: CGFloat = showsNames ? min(126, size.width * 0.38) : 0
+            let uses = { () -> MoneyFlow in var one = flow; one.sources = []; return one }()
+            // Only the names on the right need a least height, so the income bar can fill its side.
+            let layout = uses.layout(height: Double(size.height), minimum: showsNames ? 34 : 6)
+            let right = size.width - names - bar, hits = flow.uses.map(\.id).contains(picked ?? "")
+            ZStack(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    ForEach(Array(zip(flow.uses, layout.uses)), id: \.0.id) { node, place in
+                        let ribbon = Ribbon(x0: bar, y0: place.centreTop, x1: right, y1: place.middle - max(place.height, 3) / 2, thickness: place.height, end: max(place.height, 3))
+                        let isDimmed = hits && picked != node.id
+                        ribbon.fill(LinearGradient(colors: [Color.income.opacity(isDimmed ? 0.06 : 0.28), color(node).opacity(isDimmed ? 0.1 : 0.62)], startPoint: .leading, endPoint: .trailing))
+                            .contentShape(ribbon)
+                            .onTapGesture { pick(node.id) }
+                            .accessibilityHidden(true)
+                        RoundedRectangle(cornerRadius: min(3, max(place.height, 3) / 2)).fill(color(node)).opacity(isDimmed ? 0.3 : 1)
+                            .frame(width: bar, height: max(place.height, 3)).offset(x: right, y: place.middle - max(place.height, 3) / 2)
+                    }
+                    VStack(spacing: 1) {
+                        ForEach(Array(flow.sources.enumerated()), id: \.element.id) { i, node in
+                            Rectangle().fill(Self.source(i)).frame(height: max(1, layout.centreHeight * node.slice.share - 1))
+                        }
+                    }
+                    .frame(width: bar)
+                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                    .offset(y: layout.centreTop)
+                }
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
+                // The streams run in from the left when the chart appears.
+                .mask(alignment: .leading) { Rectangle().frame(width: shown ? size.width : bar) }
+                if showsNames {
+                    ForEach(Array(zip(flow.uses, layout.uses)), id: \.0.id) { node, place in
+                        label(node, width: names - 8, isDimmed: hits && picked != node.id).position(x: size.width - (names - 8) / 2, y: place.middle)
+                    }
+                }
+            }
+        }
+        .onAppear { withAnimation(Layout.shared.motion == nil ? nil : .smooth(duration: 0.7)) { shown = true } }
+    }
+
     private func color(_ node: MoneyFlow.Node) -> Color {
         switch node.kind {
         case .category: .named(store.db.category(node.slice.categoryID)?.color ?? "gray")
@@ -158,79 +231,40 @@ struct FlowSection: View {
         }
     }
 
-    private func diagram(_ size: CGSize) -> some View {
-        let layout = flow.layout(height: Double(size.height), minimum: slot)
-        let leftBar = labelWidth, centre = (size.width - bar) / 2, rightBar = size.width - labelWidth - bar
-        return ZStack(alignment: .topLeading) {
-            ZStack(alignment: .topLeading) {
-                ForEach(Array(zip(flow.sources, layout.sources)), id: \.0.id) { node, place in
-                    stream(node, Ribbon(x0: leftBar + bar, y0: place.middle - place.height / 2, x1: centre, y1: place.centreTop, thickness: place.height))
-                    block(color(node), node.id, x: leftBar, y: place.middle - place.height / 2, height: place.height)
-                }
-                ForEach(Array(zip(flow.uses, layout.uses)), id: \.0.id) { node, place in
-                    stream(node, Ribbon(x0: centre + bar, y0: place.centreTop, x1: rightBar, y1: place.middle - place.height / 2, thickness: place.height))
-                    block(color(node), node.id, x: rightBar, y: place.middle - place.height / 2, height: place.height)
-                }
-                block(.primary, nil, x: centre, y: layout.centreTop, height: layout.centreHeight)
-            }
-            .frame(width: size.width, height: size.height, alignment: .topLeading)
-            // The streams run in from the left when the page opens.
-            .mask(alignment: .leading) { Rectangle().frame(width: shown ? size.width : labelWidth) }
-            ForEach(Array(zip(flow.sources, layout.sources)), id: \.0.id) { node, place in
-                label(node, .trailing).position(x: (labelWidth - 6) / 2, y: place.middle)
-            }
-            ForEach(Array(zip(flow.uses, layout.uses)), id: \.0.id) { node, place in
-                label(node, .leading).position(x: size.width - (labelWidth - 6) / 2, y: place.middle)
-            }
-        }
-    }
-
-    private func isDimmed(_ id: String?) -> Bool { picked != nil && id != nil && picked != id }
     private func pick(_ id: String) { withAnimation(.snappy) { picked = picked == id ? nil : id } }
 
-    private func stream(_ node: MoneyFlow.Node, _ ribbon: Ribbon) -> some View {
-        ribbon.fill(color(node).opacity(isDimmed(node.id) ? 0.08 : picked == node.id ? 0.6 : 0.32))
-            .contentShape(ribbon)
-            .onTapGesture { pick(node.id) }
-            .accessibilityHidden(true)
-    }
-
-    private func block(_ color: Color, _ id: String?, x: CGFloat, y: Double, height: Double) -> some View {
-        RoundedRectangle(cornerRadius: 2).fill(color).opacity(isDimmed(id) ? 0.3 : 1)
-            .frame(width: bar, height: max(2, height)).offset(x: x, y: y)
-            .accessibilityHidden(true)
-    }
-
-    private func label(_ node: MoneyFlow.Node, _ side: HorizontalAlignment) -> some View {
+    private func label(_ node: MoneyFlow.Node, width: CGFloat, isDimmed: Bool) -> some View {
         Button { pick(node.id) } label: {
-            VStack(alignment: side, spacing: 1) {
-                Text(node.name).font(.caption).lineLimit(1)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(node.name).font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.85)
                 MoneyText(node.amount, currency).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .frame(width: labelWidth - 6, height: slot, alignment: side == .leading ? .leading : .trailing)
+            .frame(width: width, height: 34, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .opacity(isDimmed(node.id) ? 0.4 : 1)
+        .opacity(isDimmed ? 0.4 : 1)
         .accessibilityAddTraits(picked == node.id ? .isSelected : [])
     }
 }
 
-/// A stream of even thickness that curves from one height to another.
+/// A stream that curves from one height to another.
 struct Ribbon: Shape {
     var x0: CGFloat
     var y0: Double
     var x1: CGFloat
     var y1: Double
     var thickness: Double
+    /// Thickness at the far end, where a very small stream is drawn a little thicker so it can be seen.
+    var end: Double
 
     func path(in _: CGRect) -> Path {
-        let middle = (x0 + x1) / 2, a = CGFloat(y0), b = CGFloat(y1), t = CGFloat(max(1, thickness))
+        let middle = (x0 + x1) / 2, a = CGFloat(y0), b = CGFloat(y1), t = CGFloat(max(0.5, thickness)), u = CGFloat(max(0.5, end))
         var path = Path()
         path.move(to: CGPoint(x: x0, y: a))
         path.addCurve(to: CGPoint(x: x1, y: b), control1: CGPoint(x: middle, y: a), control2: CGPoint(x: middle, y: b))
-        path.addLine(to: CGPoint(x: x1, y: b + t))
-        path.addCurve(to: CGPoint(x: x0, y: a + t), control1: CGPoint(x: middle, y: b + t), control2: CGPoint(x: middle, y: a + t))
+        path.addLine(to: CGPoint(x: x1, y: b + u))
+        path.addCurve(to: CGPoint(x: x0, y: a + t), control1: CGPoint(x: middle, y: b + u), control2: CGPoint(x: middle, y: a + t))
         path.closeSubpath()
         return path
     }

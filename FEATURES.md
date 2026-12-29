@@ -20,7 +20,7 @@ The lists come from each app's App Store page and iCost's help site.
 | Match an account to its real balance | Yes | Not listed |
 | Net worth over time | Yes | Not listed |
 | Several ledgers, with copy and archive | Yes | Not listed |
-| Many currencies with updated or hand-entered rates | Yes | Yes |
+| Many currencies with rates that update when the app opens and every minute, or entered by hand | Yes | Yes |
 | Weekly, monthly and yearly budgets, for everything or one category | Yes | Yes |
 | Budget carry-over | Yes | Not listed |
 | Your own start day for the month | Not listed | Yes |
@@ -57,7 +57,7 @@ The lists come from each app's App Store page and iCost's help site.
 | Share a record as a picture | Yes | Not listed |
 | English and Chinese interface | Yes | Not listed |
 | Reminders to record, and before a card is due | Not listed | Not listed |
-| Your own layout: colours, row size, icons, lettering, movable cards, favourite pages and tab order | Not listed | Not listed |
+| Your own layout: colours, row size, icons, lettering, movable cards of six sizes, favourite pages and tab order | Not listed | Not listed |
 | New record button on every page, as a round button in the tab bar | Yes | Not listed |
 | Bars for each day's spending that filter the records when tapped | Not listed | Not listed |
 | Fold away a day's records | Yes | Not listed |
@@ -75,6 +75,8 @@ The lists come from each app's App Store page and iCost's help site.
 | Account types of your own, and moving several accounts at once | Not listed | Not listed |
 | Imported accounts sorted by name, with the logos of about 110 banks, brokers and wallets fetched automatically, and a logo search in the App Store for any other | Not listed | Not listed |
 | Cards for the time, stock prices, news, weather, exchange rates, storage and countdowns on the Records page. Add, remove, resize, fold, reorder and edit them | Not listed | Not listed |
+| Charts of an exchange rate, a stock price, or several currencies compared, from one day to five years | Not listed | Not listed |
+| A live panel at the top of the app that turns through the time, budget, rates, stock prices, news and more | Not listed | Not listed |
 | Accounts and categories shown only in chosen ledgers | Yes | Not listed |
 | Cards someone else pays, with a monthly limit | Yes | Not listed |
 | Paying a card bill in installments | Yes | Not listed |
@@ -90,7 +92,7 @@ The lists come from each app's App Store page and iCost's help site.
 
 ## Charts iCost doesn't list
 
-Checked against iCost's App Store page and update history on 2026-12-28. Those name a pie chart, bar and line charts of income and expense, category details with the change from the month before, a comparison of years, a calendar and an asset trend. The Statistics page is made of cards that can be added from a gallery of previews, edited, resized, folded, moved and removed. Besides charts like iCost's, the gallery holds a running balance, a waterfall from income to balance, a spending shape against the period before, a spending calendar, largest expenses, budgets and single figures, and these:
+Checked against iCost's App Store page and update history on 2026-12-28. Those name a pie chart, bar and line charts of income and expense, category details with the change from the month before, a comparison of years, a calendar and an asset trend. The Statistics page is made of cards that can be added from a gallery of previews, edited, resized, folded, moved and removed. Holding any card starts an edit mode, where cards are dragged to move them and pulled by a corner to resize them. Besides charts like iCost's, the gallery holds a running balance, a waterfall from income to balance, a spending shape against the period before, a spending calendar, largest expenses, budgets and single figures, and these:
 
 - **Spending pace:** your running total against the period before and your budget, with a likely total
 - **Money flow:** streams from each kind of income to each category
