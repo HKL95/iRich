@@ -50,12 +50,32 @@ public struct Release: Hashable, Sendable, Identifiable {
         let assets: [Asset]
     }
 
-    /// SideStore downloads the IPA behind this link and asks before it installs it.
-    public var installLink: URL { Self.sideStore("install", file) }
-    public static var sourceLink: URL { sideStore("source", source) }
+    /// The installer downloads the IPA behind this link and asks before it installs it.
+    public func installLink(_ installer: Installer, shell: String = "ashell") -> URL { installer.link(for: file, isSource: false, shell: shell) }
+}
 
-    private static func sideStore(_ action: String, _ url: URL) -> URL {
-        URL(string: "sidestore://\(action)?url=\(url.absoluteString.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)")!
+/// An app on the iPhone that can sign and install the IPA.
+public enum Installer: String, CaseIterable, Identifiable, Sendable {
+    case sideStore, bariStore
+
+    public var id: String { rawValue }
+    public var name: String { self == .sideStore ? "SideStore" : "BariStore" }
+
+    /// Adds iRich's source, so that the installer can list new versions by itself.
+    public func sourceLink(shell: String = "ashell") -> URL { link(for: Release.source, isSource: true, shell: shell) }
+
+    /// BariStore runs inside a-Shell, so its links go to a-Shell as the command to run. `shell` is the scheme of
+    /// a-Shell ("ashellplus") or a-Shell mini ("ashellmini"); both also answer to "ashell".
+    public func link(for url: URL, isSource: Bool, shell: String = "ashell") -> URL {
+        let address = url.absoluteString.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn:
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._"))!
+        switch self {
+        case .sideStore:
+            return URL(string: "sidestore://\(isSource ? "source" : "install")?url=\(address)")!
+        case .bariStore:
+            let words = isSource ? ["sourceapp", address, "com.irich.app"] : ["ipa", address]
+            return URL(string: "\(shell)://baristore%20open%20" + words.joined(separator: "%20"))!
+        }
     }
 }
 

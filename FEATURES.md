@@ -90,7 +90,7 @@ The lists come from each app's App Store page and iCost's help site.
 | Coming up: what recurring records will do next, with skip and record now | Not listed | Not listed |
 | Search that can keep your last filters | Yes | Not listed |
 | Filters for claims, photos, currency and missing details | Not listed | Not listed |
-| Check GitHub for new versions and update through SideStore | Not listed | Not listed |
+| Check GitHub for new versions and update through SideStore or BariStore | Not listed | Not listed |
 
 ## Charts iCost doesn't list
 

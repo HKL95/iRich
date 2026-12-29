@@ -43,7 +43,7 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.irich.app
             CFBundleURLSchemes: [irich]
-        LSApplicationQueriesSchemes: [sidestore, localdevvpn]
+        LSApplicationQueriesSchemes: [sidestore, localdevvpn, ashellplus, ashellmini]
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UISupportedInterfaceOrientations~ipad:

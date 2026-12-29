@@ -155,6 +155,15 @@ final class WalkthroughTests: XCTestCase {
         app.swipeUp()
         XCTAssertTrue(app.buttons["Install with SideStore"].waitForExistence(timeout: 5))
         shoot("flow-update-install")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Install with,")).firstMatch.tap()
+        app.buttons["BariStore"].firstMatch.tap()
+        app.swipeUp()
+        XCTAssertTrue(app.buttons["Install with BariStore"].waitForExistence(timeout: 5))
+        shoot("flow-update-baristore")
+        // Puts the usual choice back for the tests that follow.
+        app.swipeDown()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Install with,")).firstMatch.tap()
+        app.buttons["SideStore"].firstMatch.tap()
         app.buttons["Later"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 5))
     }

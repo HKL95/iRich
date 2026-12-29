@@ -33,12 +33,21 @@ final class ReleaseTests: XCTestCase {
 
     func testSideStoreLinksCarryTheWholeAddress() throws {
         let release = try list(item(9))[0]
-        for (link, action, url) in [(release.installLink, "install", release.file), (Release.sourceLink, "source", Release.source)] {
+        for (link, action, url) in [(release.installLink(.sideStore), "install", release.file), (Installer.sideStore.sourceLink(), "source", Release.source)] {
             let parts = try XCTUnwrap(URLComponents(url: link, resolvingAgainstBaseURL: false))
             XCTAssertEqual(parts.scheme, "sidestore")
             XCTAssertEqual(parts.host, action)
             XCTAssertEqual(parts.queryItems, [URLQueryItem(name: "url", value: url.absoluteString)])
         }
+    }
+
+    /// The form BariStore's link maker writes and its links.py reads.
+    func testBariStoreLinksRunItsCommandInAShell() throws {
+        let release = try list(item(9))[0]
+        XCTAssertEqual(release.installLink(.bariStore).absoluteString,
+                       "ashell://baristore%20open%20ipa%20https%3A%2F%2Fgithub.com%2FHKL95%2FiRich%2Freleases%2Fdownload%2Fbuild-9%2FiRich.ipa")
+        XCTAssertEqual(Installer.bariStore.sourceLink(shell: "ashellmini").absoluteString,
+                       "ashellmini://baristore%20open%20sourceapp%20https%3A%2F%2Fgithub.com%2FHKL95%2FiRich%2Freleases%2Flatest%2Fdownload%2Fapps.json%20com.irich.app")
     }
 
     func testRecognisesTheVPN() {
