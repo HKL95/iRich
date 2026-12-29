@@ -20,9 +20,11 @@ The IPA is not signed by Apple, because that needs a developer certificate. Inst
 
 ## Updating
 
-About, under More, looks for a new build here once a day and hands it to SideStore. It can turn on LocalDevVPN first, which SideStore needs for installing. SideStore still asks before it installs, because iOS doesn't let an app update itself.
+About, under More, looks for a new build here once a day and hands it to SideStore or [BariStore](https://github.com/barismd/BariStore), or downloads the IPA. It asks first in a window showing the new version and the method it detected, which can be changed there. It can turn on LocalDevVPN first, which SideStore needs for installing. Either app still asks before it installs, because iOS doesn't let an app update itself.
 
-SideStore can also list new versions by itself from this source: `https://github.com/HKL95/iRich/releases/latest/download/apps.json`. The build writes it with `Scripts/release.py`. A build that fails the app test is marked as a pre-release and left out.
+BariStore runs inside a-Shell or a-Shell mini, and replaces the installed iRich only when it signs with the same Apple ID as before.
+
+SideStore and BariStore can also list new versions by themselves from this source: `https://github.com/HKL95/iRich/releases/latest/download/apps.json`. The build writes it with `Scripts/release.py`. A build that fails the app test is marked as a pre-release and left out.
 
 ## Opening the project
 

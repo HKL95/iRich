@@ -1,11 +1,11 @@
 import IRichCore
 import SwiftUI
 
-/// Looks for new builds on GitHub and hands them to SideStore, which asks before it installs them.
+/// Looks for new builds on GitHub and hands them to SideStore or BariStore, which ask before they install them.
 @MainActor @Observable
 final class Updater {
     static let shared = Updater()
-    static let dailyKey = "updateDaily", earlyKey = "updateEarly", vpnKey = "updateVPN"
+    static let dailyKey = "updateDaily", earlyKey = "updateEarly", installerKey = "updateInstaller", shellKey = "updateShell"
     private static let nextKey = "updateNext"
 
     private(set) var update: AppUpdate?
@@ -74,16 +74,16 @@ final class Updater {
         return !windows.contains { !$0.isHidden && $0.windowLevel == .normal && $0.rootViewController?.presentedViewController != nil }
     }
 
-    /// Returns what went wrong, or nil once SideStore has opened.
+    /// Returns what went wrong, or nil once the installer has opened.
     func install() async -> LocalizedStringKey? {
         guard let update, !isDemo else { return nil }
-        let turnsOn = UserDefaults.standard.object(forKey: Self.vpnKey) as? Bool ?? true
-        if !LocalVPN.isOn, LocalVPN.isInstalled, turnsOn, await !LocalVPN.turnOn() {
+        let installer = Installer.chosen
+        if installer != .manual, !LocalVPN.isOn, LocalVPN.isInstalled, installer.turnsVPNOn, await !LocalVPN.turnOn() {
             return "The VPN didn't turn on. Check LocalDevVPN, then try again."
         }
         // Installing closes the app, so nothing may be left unsaved.
         Store.shared.flush()
-        guard await UIApplication.shared.open(update.release.installLink) else { return "SideStore didn't open. Is it installed?" }
+        guard await UIApplication.shared.open(update.release.installLink(installer, shell: AShell.scheme)) else { return installer.didNotOpen }
         postpone(days: 1)
         return nil
     }
@@ -94,6 +94,71 @@ final class Updater {
         "html_url":"https://github.com/HKL95/iRich/releases/tag/build-999","assets":[{"name":"iRich.ipa","size":2600000,
         "browser_download_url":"https://github.com/HKL95/iRich/releases/download/build-999/iRich.ipa"}]}]
         """.utf8))) ?? []
+}
+
+extension Installer {
+    /// What the person picked, or else what iRich finds on this iPhone.
+    @MainActor static var chosen: Installer { Installer(rawValue: UserDefaults.standard.string(forKey: Updater.installerKey) ?? "") ?? detected.0 }
+
+    @MainActor static let detected: (Installer, Clue) = {
+        // The demo shows the usual case, since the simulator has none of these apps.
+        if ProcessInfo.processInfo.arguments.contains("-demo") { return (.sideStore, .signedThisCopy) }
+        let types = Bundle.main.infoDictionary?["CFBundleURLTypes"] as? [[String: Any]] ?? []
+        return detect(schemes: types.flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] },
+                      hasAppGroupList: Bundle.main.infoDictionary?["ALTAppGroups"] != nil,
+                      hasSideStore: AShell.has("sidestore"),
+                      hasAShell: AShell.has("ashell") || AShell.has("ashellplus") || AShell.has("ashellmini"))
+    }()
+
+    var title: String { self == .manual ? String(localized: "Manual download") : name }
+    @MainActor var foundNote: LocalizedStringKey {
+        let (way, clue) = Self.detected
+        switch clue {
+        case .signedThisCopy: return "Detected: \(way.title) installed this copy of iRich."
+        case .onThisPhone: return "Detected: \(way.title) is on this iPhone."
+        case .nothingFound: return "iRich couldn't tell how it was installed, so choose a way here."
+        }
+    }
+    /// Turning on LocalDevVPN would switch off any other VPN, so for BariStore, which often uses another, it is opt-in.
+    var turnsVPNOn: Bool { UserDefaults.standard.object(forKey: vpnKey) as? Bool ?? (self == .sideStore) }
+    var vpnKey: String { self == .sideStore ? "updateVPN" : "updateVPNBariStore" }
+    var didNotOpen: LocalizedStringKey {
+        switch self {
+        case .sideStore: "SideStore didn't open. Is it installed?"
+        case .bariStore: "a-Shell didn't open. Is it installed, with BariStore in it?"
+        case .manual: "The download didn't open."
+        }
+    }
+}
+
+/// The app BariStore runs in.
+@MainActor
+enum AShell {
+    static func has(_ scheme: String) -> Bool { UIApplication.shared.canOpenURL(URL(string: "\(scheme)://")!) }
+    /// With both a-Shell apps installed, only the person knows which one holds BariStore.
+    static var hasBoth: Bool { has("ashellplus") && has("ashellmini") }
+    static var scheme: String {
+        if hasBoth, let chosen = UserDefaults.standard.string(forKey: Updater.shellKey) { return chosen }
+        return has("ashellplus") ? "ashellplus" : has("ashellmini") ? "ashellmini" : "ashell"
+    }
+}
+
+/// How updates are installed, and for BariStore which a-Shell it is in.
+private struct InstallerPickers: View {
+    @AppStorage(Updater.installerKey) private var saved = ""
+    @AppStorage(Updater.shellKey) private var shell = "ashellplus"
+
+    var body: some View {
+        Picker("Update method", selection: Binding(get: { Installer(rawValue: saved) ?? Installer.detected.0 }, set: { saved = $0.rawValue })) {
+            ForEach(Installer.allCases) { Text(verbatim: $0.title).tag($0) }
+        }
+        if Installer(rawValue: saved) ?? Installer.detected.0 == .bariStore, AShell.hasBoth {
+            Picker("BariStore is in", selection: $shell) {
+                Text(verbatim: "a-Shell").tag("ashellplus")
+                Text(verbatim: "a-Shell mini").tag("ashellmini")
+            }
+        }
+    }
 }
 
 /// The VPN on this iPhone that SideStore installs through. iRich can switch on LocalDevVPN, and notices others that work the same way.
@@ -144,6 +209,8 @@ struct AboutView: View {
     @State private var updater = Updater.shared
     @AppStorage(Updater.dailyKey) private var daily = true
     @AppStorage(Updater.earlyKey) private var early = false
+    @AppStorage(Updater.installerKey) private var saved = ""
+    private var installer: Installer { Installer(rawValue: saved) ?? Installer.detected.0 }
     @State private var showing = false
     @State private var problem: LocalizedStringKey?
 
@@ -171,14 +238,22 @@ struct AboutView: View {
                     }
                     .disabled(updater.isChecking)
                 }
+                InstallerPickers()
                 Toggle("Check every day", isOn: $daily)
                 Toggle("Include early builds", isOn: $early)
                     .onChange(of: early) { updater.startOver() }
-            } header: { Text("Updates") } footer: { Text("New builds come from GitHub and are installed by SideStore. Early builds haven't passed every automatic test.") }
-            Section {
-                Button { open(Release.sourceLink) } label: { Label("Add iRich to SideStore", systemImage: "plus.app") }
-                if let problem { Text(problem).font(.footnote).foregroundStyle(.red) }
-            } footer: { Text("Optional. Install iRich once from this source in SideStore, over the copy you have, and SideStore lists new versions too.") }
+            } header: { Text("Updates") } footer: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(installer.foundNote)
+                    Text("New builds come from GitHub, and iRich asks before it updates. Early builds haven't passed every automatic test.")
+                }
+            }
+            if installer != .manual {
+                Section {
+                    Button { open(installer.sourceLink(shell: AShell.scheme)) } label: { Label("Add iRich to \(installer.name)", systemImage: "plus.app") }
+                    if let problem { Text(problem).font(.footnote).foregroundStyle(.red) }
+                } footer: { Text("Optional. Install iRich once from this source in \(installer.name), over the copy you have, and \(installer.name) lists new versions too.") }
+            }
             Section {
                 Link(destination: Release.repository) { Label("Source code on GitHub", systemImage: "chevron.left.forwardslash.chevron.right") }
                 Link(destination: Release.repository.appending(path: "releases")) { Label("All versions", systemImage: "clock.arrow.circlepath") }
@@ -186,19 +261,24 @@ struct AboutView: View {
         }.listRowBackground(Color.cardRow) }
         .listLook()
         .navigationTitle("About")
+        .onChange(of: installer) { problem = nil }
         .sheet(isPresented: $showing) { UpdateView() }
     }
 
     private func open(_ url: URL) {
-        Task { problem = await UIApplication.shared.open(url) ? nil : "SideStore didn't open. Is it installed?" }
+        Task { problem = await UIApplication.shared.open(url) ? nil : installer.didNotOpen }
     }
 }
 
+/// Asks before updating: what the new version brings and how it will be installed.
 struct UpdateView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @State private var updater = Updater.shared
-    @AppStorage(Updater.vpnKey) private var turnsOn = true
+    @AppStorage(Updater.installerKey) private var saved = ""
+    private var installer: Installer { Installer(rawValue: saved) ?? Installer.detected.0 }
+    @AppStorage(Installer.sideStore.vpnKey) private var turnsOnForSideStore = true
+    @AppStorage(Installer.bariStore.vpnKey) private var turnsOnForBariStore = false
     @State private var vpnIsOn = LocalVPN.isOn
     @State private var working = false
     @State private var problem: LocalizedStringKey?
@@ -214,10 +294,13 @@ struct UpdateView: View {
                                 Text(update.release.title).font(.headline)
                                 Text("You have \(Updater.version)").font(.subheadline).foregroundStyle(.secondary)
                             }
-                            Spacer()
-                            Text(update.release.bytes, format: .byteCount(style: .file)).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        LabeledContent("Size") { Text(update.release.bytes, format: .byteCount(style: .file)) }
+                        if let published = update.release.published {
+                            LabeledContent("Released") { Text(published, format: .dateTime.day().month().year()) }
                         }
                     }
+                    Section { InstallerPickers() } footer: { Text(installer.foundNote) }
                     Section("What's new") {
                         ForEach(update.changes) { build in
                             VStack(alignment: .leading, spacing: 4) {
@@ -226,33 +309,58 @@ struct UpdateView: View {
                             }
                         }
                     }
-                    Section {
-                        LabeledContent("VPN for SideStore") { Text(vpnIsOn ? "On" : "Off").foregroundStyle(vpnIsOn ? Color.green : Color.secondary) }
-                        if LocalVPN.isInstalled { Toggle("Turn it on when needed", isOn: $turnsOn) }
-                        else if !vpnIsOn { Link("Get LocalDevVPN", destination: LocalVPN.store) }
-                    } footer: { Text("SideStore needs its VPN to install apps. iRich can turn on LocalDevVPN. If you use another VPN app for this, turn it on yourself.") }
-                    Section {
-                        Button { start() } label: {
-                            HStack {
-                                Spacer()
-                                if working { ProgressView() } else { Text("Install with SideStore").font(.headline) }
-                                Spacer()
-                            }
+                    if installer == .sideStore {
+                        Section {
+                            LabeledContent("VPN for SideStore") { Text(vpnIsOn ? "On" : "Off").foregroundStyle(vpnIsOn ? Color.green : Color.secondary) }
+                            if LocalVPN.isInstalled { Toggle("Turn it on when needed", isOn: $turnsOnForSideStore) }
+                            else if !vpnIsOn { Link("Get LocalDevVPN", destination: LocalVPN.store) }
+                        } footer: { Text("SideStore needs its VPN to install apps. iRich can turn on LocalDevVPN. If you use another VPN app for this, turn it on yourself.") }
+                    } else if installer == .bariStore, LocalVPN.isInstalled {
+                        Section { Toggle("Turn on LocalDevVPN first", isOn: $turnsOnForBariStore) } footer: {
+                            Text("BariStore installs through Clash Mi or LocalDevVPN. Connect the one you set up for it, or let iRich turn on LocalDevVPN.")
                         }
-                        .disabled(working)
-                        if let problem { Text(problem).font(.footnote).foregroundStyle(.red) }
-                        Link("Download the IPA instead", destination: update.release.file)
-                    } footer: { Text("SideStore asks before it installs. If it asks about app extensions, keep them, because they are iRich's widgets. Don't delete iRich first, or your records go with it.") }
+                    }
                 }
             }.listRowBackground(Color.cardRow) }
             .listLook()
-            .navigationTitle("Update")
+            .safeAreaInset(edge: .bottom) { confirmation }
+            .navigationTitle("Update iRich?")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Later") { updater.postpone(days: 3); dismiss() } }
-            }
             .onChange(of: phase) { vpnIsOn = LocalVPN.isOn }
+            .onChange(of: saved) { problem = nil }
         }
+    }
+
+    private var confirmation: some View {
+        VStack(spacing: 8) {
+            if let problem { Text(problem).font(.footnote).foregroundStyle(.red) }
+            Button { start() } label: {
+                Group {
+                    if working { ProgressView() }
+                    else if installer == .manual { Text("Download the IPA") }
+                    else { Text("Update with \(installer.name)") }
+                }
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(working || updater.update == nil)
+            Button("Later") { updater.postpone(days: 3); dismiss() }
+            Group {
+                switch installer {
+                case .sideStore: Text("SideStore asks again before installing. Keep the app extensions, and don't delete iRich first.")
+                case .bariStore: Text("Keep a-Shell open and Use main profile on. Sign with the same Apple ID as before, and don't delete iRich first.")
+                case .manual: Text("Install the downloaded file over iRich with your sideloading app. Don't delete iRich first.")
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+        }
+        .padding()
+        .frame(maxWidth: .infinity)
+        .background(.bar)
     }
 
     private func start() {
