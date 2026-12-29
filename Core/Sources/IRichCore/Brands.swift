@@ -19,6 +19,18 @@ public struct Brand: Identifiable, Hashable, Sendable {
 
     /// The icon to store on an account.
     public var icon: String { "brand:\(id)" }
+    /// A system symbol for places that can't draw the tile, such as menus.
+    public var symbol: String {
+        switch kind {
+        case .bank, .pension, .studentLoan: "building.columns"
+        case .broker: "chart.line.uptrend.xyaxis"
+        case .wallet: "wallet.bifold"
+        case .card, .prepaid: "creditcard"
+        case .phone: "simcard"
+        }
+    }
+    /// For the icon search.
+    public func isNamed(_ text: String) -> Bool { name.lowercased().contains(text) || words.contains { $0.contains(text) } }
     /// Black or white, whichever reads better on the tile.
     public var isLight: Bool {
         let (r, g, b) = (Double(color >> 16 & 255), Double(color >> 8 & 255), Double(color & 255))

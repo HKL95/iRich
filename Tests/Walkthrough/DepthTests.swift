@@ -99,7 +99,7 @@ final class DepthTests: XCTestCase {
     func testStatementsAndCardPayment() {
         open("accounts")
         shoot("deep-account-groups")
-        app.staticTexts["Rewards Card"].firstMatch.tap()
+        find(app.staticTexts["Rewards Card"].firstMatch).tap()
         XCTAssertTrue(app.buttons["Statements"].waitForExistence(timeout: 5))
         shoot("deep-card")
         app.buttons["Pay this card"].tap()
@@ -112,8 +112,8 @@ final class DepthTests: XCTestCase {
     }
 
     func testLending() {
-        open("accounts")
-        app.buttons["Lent and borrowed"].firstMatch.tap()
+        open("more")
+        find(app.buttons["Lent and borrowed"].firstMatch).tap()
         XCTAssertTrue(app.navigationBars["Lent and borrowed"].waitForExistence(timeout: 5))
         containing("Ben").tap()
         XCTAssertTrue(app.buttons["Record a repayment"].waitForExistence(timeout: 5))

@@ -214,11 +214,13 @@ final class WalkthroughTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Year in review"].waitForExistence(timeout: 5))
         shoot("stats-year")
         app.tabBars.buttons["Accounts"].tap()
-        app.buttons["Net worth over time"].firstMatch.tap()
+        app.buttons["widget-worth"].firstMatch.tap()
         sleep(1)
         shoot("accounts-worth")
         app.navigationBars.buttons.firstMatch.tap()
-        app.staticTexts["Rewards Card"].firstMatch.tap()
+        let card = app.staticTexts["Rewards Card"].firstMatch
+        for _ in 0..<5 where !card.exists || card.frame.maxY > app.frame.height - 110 { app.swipeUp(velocity: .slow) }
+        card.tap()
         sleep(1)
         shoot("accounts-card")
     }

@@ -115,7 +115,7 @@ struct ChooseView: View {
                         Button {
                             link.send(WatchRecord(isIncome: isIncome, amount: amount, categoryID: c.id, accountID: account))
                             saved = true
-                        } label: { Label { Text(c.name) } icon: { if c.icon.isEmojiIcon { Text(verbatim: c.icon) } else { Image(systemName: c.icon.iconPhoto == nil ? c.icon : "tag").foregroundStyle(Color.named(c.color)) } } }
+                        } label: { Label { Text(c.name) } icon: { if c.icon.isEmojiIcon { Text(verbatim: c.icon) } else { Image(systemName: c.icon.isSymbolIcon ? c.icon : "tag").foregroundStyle(Color.named(c.color)) } } }
                     }
                 }
             }
