@@ -246,7 +246,7 @@ final class WalkthroughTests: XCTestCase {
         }
         app.buttons["Done"].firstMatch.tap()
         app.swipeUp(velocity: .slow)
-        XCTAssertTrue(app.buttons.containing(NSPredicate(format: "label CONTAINS 'Rainy Day'")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons.containing(NSPredicate(format: "label CONTAINS 'Everyday Bank'")).firstMatch.waitForExistence(timeout: 5))
         shoot("layout-home")
         // Moves to another month and back with a swipe and with the arrows.
         let month = app.buttons["Next month"].firstMatch
