@@ -28,6 +28,11 @@ final class DepthTests: XCTestCase {
 
     private func containing(_ text: String) -> XCUIElement { app.buttons.containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }
 
+    /// What is on screen, for the message of a failed check: pictures of a branch can't be opened from the log.
+    private var seen: String {
+        "On screen: " + (app.staticTexts.allElementsBoundByIndex + app.buttons.allElementsBoundByIndex).prefix(80).map { "\($0.label)\($0.isEnabled ? "" : " (off)")" }.joined(separator: " | ")
+    }
+
     func testSplitAPayment() {
         open("home")
         app.buttons["Add record"].firstMatch.tap()
@@ -39,15 +44,17 @@ final class DepthTests: XCTestCase {
         app.buttons["Pay with several accounts"].tap()
         XCTAssertTrue(app.navigationBars["Split payment"].waitForExistence(timeout: 5))
         let amounts = app.textFields.matching(NSPredicate(format: "placeholderValue == '0'"))
-        amounts.element(boundBy: 0).tap()
-        amounts.element(boundBy: 0).typeText("12")
-        let accounts = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Account'"))
-        accounts.element(boundBy: 1).tap()
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Choose' OR value CONTAINS 'Choose'")).firstMatch.tap()
         app.buttons["Rainy Day"].firstMatch.tap()
-        app.buttons.matching(identifier: "Put the rest here").allElementsBoundByIndex.last?.tap()
+        amounts.element(boundBy: 1).tap()
+        amounts.element(boundBy: 1).typeText("12")
+        // The first one stays clear of the keyboard.
+        app.buttons["Put the rest here"].firstMatch.tap()
         shoot("deep-split")
-        app.navigationBars["Split payment"].buttons["Save"].tap()
-        XCTAssertTrue(app.staticTexts["-$18.00"].firstMatch.waitForExistence(timeout: 5))
+        let save = app.navigationBars["Split payment"].buttons["Save"]
+        XCTAssertTrue(save.isEnabled, seen)
+        save.tap()
+        XCTAssertTrue(app.staticTexts["-$18.00"].firstMatch.waitForExistence(timeout: 5), seen)
         XCTAssertTrue(app.staticTexts["-$12.00"].firstMatch.exists)
     }
 
@@ -76,6 +83,7 @@ final class DepthTests: XCTestCase {
         shoot("deep-selection")
         app.buttons["Select none"].tap()
         find(app.staticTexts["-$32.60"].firstMatch).tap()
+        XCTAssertTrue(app.buttons["Change 1"].waitForExistence(timeout: 5), seen)
         app.buttons["Change 1"].tap()
         XCTAssertTrue(app.navigationBars["Change 1 records"].waitForExistence(timeout: 5))
         shoot("deep-batch")
@@ -133,7 +141,8 @@ final class DepthTests: XCTestCase {
         containing("Streamly").tap()
         XCTAssertTrue(app.buttons["Record the next one now"].waitForExistence(timeout: 5))
         app.buttons["Record the next one now"].tap()
-        XCTAssertTrue(app.staticTexts["1 times"].waitForExistence(timeout: 5))
+        let once = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '1 time' OR value CONTAINS '1 time'")).firstMatch
+        XCTAssertTrue(once.waitForExistence(timeout: 5), seen)
         shoot("deep-recurring")
     }
 

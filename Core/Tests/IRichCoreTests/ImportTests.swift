@@ -71,7 +71,7 @@ final class ImportTests: XCTestCase {
         // Rows iRich can't place are shown to the user, not dropped quietly.
         XCTAssertEqual(preview.skipped.map(\.line), [6])
         XCTAssertTrue(preview.skipped[0].text.contains("to a friend"))
-        XCTAssertEqual(db.newAccounts(in: preview.rows), ["招商信用卡", "DBS Bank", "现金"])
+        XCTAssertEqual(db.importAccounts(in: preview.rows).filter(\.isNew).map(\.name), ["招商信用卡", "DBS Bank", "现金"])
 
         db.importRows(preview.rows)
         let lunch = db.transactions[0], move = db.transactions[2]
@@ -123,7 +123,9 @@ final class ImportTests: XCTestCase {
         let text = "Date,Type,Amount,Category,Subcategory,Account,Ledger\n2026-03-01,Expense,5,Pets,Toys,DBS,Trip\n2026-03-02,Expense,6,Pets,Food,DBS,"
         let other = Ledger(name: "Family")
         db.ledgers.append(other)
-        let result = db.importRows(try db.previewImport(text).rows, into: other.id)
+        var options = ImportOptions()
+        options.ledgerID = other.id
+        let result = db.importRows(try db.previewImport(text).rows, options)
         XCTAssertEqual(db.ledger(db.transactions[0].ledgerID)?.name, "Trip")
         XCTAssertEqual(db.transactions[1].ledgerID, other.id)
 
@@ -158,5 +160,116 @@ final class ImportTests: XCTestCase {
             for i in cut..<min(cut + 6, bad.count) { bad[i] ^= 0x5A }
             _ = try? XLSX.read(bad)
         }
+    }
+
+    // MARK: iCost's export, with made-up records in the layout of a real one
+
+    static let exported = """
+    Date,Type,Amount,First-Level Category,Second-Level Category,Account 1,Account 2,Remark,Currency,Tag,Ledger,Address,Refund,Discount,Fee
+    2026/03/01 09:00:00,Income,1000,Pay ,Basic ,My Bank,,,SGD,,Daily,,,,
+    2026/03/02 09:00:00,Expense,-20.5,Meals ,,Blue card,,Lunch,SGD,,Daily,1 Some Road,,,
+    2026/03/03 09:00:00,Claimed,30,Rides ,,Blue card,,,SGD,,Daily,,,,
+    2026/03/04 09:00:00,Claimed,20,Rides ,,Blue card,,,SGD,,Daily,,,,
+    2026/03/05 09:00:00,Pending,7,Rides ,,Blue card,,,SGD,,Daily,,,,
+    2026/03/06 09:00:00,Claim (Recorded),45,Rides ,,My Bank,,,SGD,,Daily,,,,
+    2026/03/06 09:00:00,Claim Outcome,-5,Rides ,,My Bank,,,SGD,,Daily,,,,
+    2026/03/07 09:00:00,Claim Income,3,Rides ,,My Bank,,,SGD,,Daily,,,,
+    2026/03/08 09:00:00,Repayment,28.889999999999997,Repayment,,My Bank,Blue card,,SGD,,Daily,,,,
+    2026/03/09 09:00:00,Transfer,100,Transfer,,My Bank,Ringgit,,SGD,,Trip,,,,
+    2026/03/10 09:00:00,Expense,-10,Meals ,,Ringgit,,,MYR,,Trip,,,,
+    2026/03/11 09:00:00,Expense,-0,Meals ,,Blue card,,Free,SGD,,Daily,,,,
+    """
+
+    func balance(_ name: String) -> Decimal { db.balance(db.accounts.first { $0.name == name }!.id) }
+
+    func testICostExportBalances() throws {
+        let preview = try db.previewImport(Self.exported)
+        XCTAssertEqual(preview.skipped.map(\.line), [13])
+        var options = ImportOptions()
+        options.rates = RateHistory(["2026-03-06": ["MYR": Decimal(string: "0.25")!], "2026-03-20": ["MYR": 1]])
+        options.accounts = db.importAccounts(in: preview.rows)
+        XCTAssertEqual(options.accounts.map(\.currency), ["SGD", "SGD", "MYR"])
+        XCTAssertEqual(options.accounts.map(\.type), [.bank, .creditCard, .other])
+        db.importRows(preview.rows, options)
+
+        // The shortfall and surplus are already part of what was received.
+        XCTAssertEqual(balance("My Bank"), Decimal(string: "916.11")!)
+        XCTAssertEqual(balance("Blue card"), Decimal(string: "-48.61")!)
+        XCTAssertEqual(balance("Ringgit"), 390)
+        // Later rates leave old transfers alone.
+        db.settings.rates["MYR"] = 2
+        XCTAssertEqual(balance("Ringgit"), 390)
+
+        XCTAssertEqual(db.pendingClaims.map(\.amount), [7])
+        let daily = db.ledgers.first { $0.name == "Daily" }!.id
+        let totals = db.totals(ledgerID: daily, in: nil)
+        XCTAssertEqual([totals.income, totals.expense], [1003, Decimal(string: "25.5")!])
+        // Nothing ties a payment to an imported claim, so it can still be corrected.
+        let settled = db.transactions.first { $0.claim == .settled }!
+        XCTAssertNoThrow(try db.checked(settled))
+        // The payment names no category, or "Rides" would turn into an income category.
+        XCTAssertFalse(db.categories.contains { $0.kind == .income && $0.name == "Rides" })
+    }
+
+    func testMatchBalance() throws {
+        db.importRows(try db.previewImport(Self.exported).rows)
+        let card = db.accounts.first { $0.name == "Blue card" }!.id, count = db.transactions.count
+        db.matchBalance(card, to: Decimal(string: "-500.25")!)
+        XCTAssertEqual(db.balance(card), Decimal(string: "-500.25")!)
+        XCTAssertEqual(db.transactions.count, count)
+        // Clearing every record and importing again gives the same totals.
+        db.transactions = []
+        db.importRows(try db.previewImport(Self.exported).rows)
+        XCTAssertEqual(db.balance(card), Decimal(string: "-500.25")!)
+    }
+
+    func testAsksAboutMissingCategories() throws {
+        let rows = try db.previewImport(Self.exported).rows
+        let missing = db.missingCategories(in: rows)
+        XCTAssertEqual(missing.map { "\($0.parentName)>\($0.name)" }, [">Meals", ">Rides", ">Pay", "Pay>Basic"])
+        XCTAssertEqual(missing.map(\.count), [2, 4, 0, 1])
+        var options = ImportOptions()
+        let food = db.categories.first { $0.name == "Food" }!.id, bonus = db.categories.first { $0.name == "Bonus" }!.id
+        options.categories = [missing[0].id: food, missing[2].id: bonus]
+        db.importRows(rows, options)
+        XCTAssertFalse(db.categories.contains { $0.name == "Meals" || $0.name == "Pay" })
+        XCTAssertEqual(db.categoryPath(db.transactions[0].categoryID), "Bonus › Basic")
+        XCTAssertEqual(db.transactions[1].categoryID, food)
+        XCTAssertEqual(db.missingCategories(in: rows).map(\.name), ["Meals", "Pay", "Basic"])
+    }
+
+    /// The first version of the importer dropped the categories and claims, and gave accounts the wrong currency.
+    func testImportingAgainRepairsAnEarlierImport() throws {
+        for line in [(TransactionKind.expense, Decimal(string: "20.5")!, 2, "Blue card", "Lunch", "SGD"), (.expense, 10, 10, "Ringgit", "", "MYR")] {
+            if !db.accounts.contains(where: { $0.name == line.3 }) { db.accounts.append(Account(name: line.3, type: .other, currency: "SGD")) }
+            var t = Transaction(ledgerID: db.settings.defaultLedgerID, kind: line.0, amount: line.1, currency: line.5, date: date(2026, 3, line.2, 9))
+            t.accountID = db.accounts.last!.id
+            t.note = line.4
+            t.source = .imported
+            db.transactions.append(t)
+        }
+        db.transactions[1].tags = ["mine"]
+        let before = db
+        let preview = try db.previewImport(Self.exported)
+        XCTAssertEqual(preview.rows.filter(\.isDuplicate).count, 2)
+        XCTAssertEqual(preview.rows.compactMap(\.completes), before.transactions.map(\.id))
+        var options = ImportOptions()
+        options.rates = RateHistory(["2026-03-06": ["MYR": Decimal(string: "0.25")!]])
+        options.accounts = db.importAccounts(in: preview.rows)
+        let result = db.importRows(preview.rows, options)
+
+        XCTAssertEqual(db.transactions.count, preview.rows.count)
+        XCTAssertEqual(db.categoryPath(db.transactions[0].categoryID), "Meals")
+        XCTAssertEqual(db.transactions[0].place, "1 Some Road")
+        XCTAssertEqual(db.transactions[1].tags, ["mine"])
+        XCTAssertEqual(db.accounts.first { $0.name == "Ringgit" }?.currency, "MYR")
+        XCTAssertEqual(balance("Ringgit"), 390)
+        XCTAssertEqual(balance("Blue card"), Decimal(string: "-48.61")!)
+        XCTAssertEqual(try db.previewImport(Self.exported).rows.compactMap(\.completes), [])
+
+        db.undoImport(result)
+        XCTAssertEqual(db.transactions, before.transactions)
+        XCTAssertEqual(db.accounts, before.accounts)
+        XCTAssertEqual(db.categories, before.categories)
     }
 }

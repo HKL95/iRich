@@ -364,136 +364,7 @@ struct CurrenciesView: View {
     }
 }
 
-// MARK: Import and export
-
-struct ImportView: View {
-    @Environment(Store.self) private var store
-    @State private var choosing = false
-    @State private var reading = false
-    @State private var preview: ImportPreview?
-    @State private var newAccounts: [String] = []
-    @State private var includeDuplicates = false
-    @State private var ledger: UUID?
-    @State private var done: ImportResult?
-    @State private var message: String?
-
-    var body: some View {
-        List {
-            Section {
-                Button("Choose a file", systemImage: "doc.badge.plus") { choosing = true }.disabled(reading)
-                if reading { HStack { Text("Reading the file"); Spacer(); ProgressView() } }
-                if let message { Text(message) }
-                if let done {
-                    Button("Undo this import", systemImage: "arrow.uturn.backward", role: .destructive) {
-                        store.change { $0.undoImport(done) }
-                        self.done = nil
-                        message = String(localized: "The import was undone.")
-                    }
-                }
-            } footer: {
-                Text(done == nil ? "Works with Excel and CSV files from iCost and iRich, bills from WeChat Pay and Alipay, and any sheet that has Date and Amount headings."
-                     : "Check your account balances. If one is wrong, open the account and tap Correct the balance.")
-            }
-            if preview == nil, done == nil {
-                Section("Moving from iCost") {
-                    Text("1. In iCost, open Settings, then Bill Export, and export all your records.")
-                    Text("2. Save the file to the Files app.")
-                    Text("3. Choose it here. You can look through the records before anything is saved.")
-                }
-            }
-            if let preview { summary(preview) }
-        }
-        .navigationTitle("Import")
-        .fileImporter(isPresented: $choosing, allowedContentTypes: [.spreadsheet, UTType(filenameExtension: "xlsx") ?? .spreadsheet, .commaSeparatedText, .tabSeparatedText, .plainText]) { result in
-            message = nil
-            preview = nil
-            done = nil
-            switch result {
-            case .success(let url): read(url)
-            case .failure(let error): message = error.localizedDescription
-            }
-        }
-    }
-
-    @ViewBuilder private func summary(_ preview: ImportPreview) -> some View {
-        let duplicates = preview.rows.filter(\.isDuplicate).count
-        let rows = preview.rows.filter { includeDuplicates || !$0.isDuplicate }
-        Section {
-            LabeledContent("Records found", value: "\(preview.rows.count)")
-            if duplicates > 0 { Toggle("Include \(duplicates) you already have", isOn: $includeDuplicates) }
-            if !newAccounts.isEmpty { LabeledContent("New accounts", value: newAccounts.joined(separator: ", ")) }
-            if store.db.ledgers.filter({ !$0.archived }).count > 1, preview.rows.contains(where: \.ledgerName.isEmpty) {
-                Picker("Ledger", selection: $ledger) {
-                    ForEach(store.db.ledgers.filter { !$0.archived }) { Text($0.name).tag(Optional($0.id)) }
-                }
-            }
-            if !preview.skipped.isEmpty {
-                NavigationLink { SkippedLinesView(lines: preview.skipped) } label: { LabeledContent("Lines skipped", value: "\(preview.skipped.count)") }
-            }
-            Button("Import \(rows.count) records") {
-                store.change { done = $0.importRows(rows, into: ledger) }
-                message = String(localized: "\(rows.count) records imported.")
-                self.preview = nil
-            }
-            .disabled(rows.isEmpty)
-        }
-        Section("Preview") {
-            ForEach(rows.prefix(50)) { row in
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack {
-                        Text(row.categoryName.isEmpty ? tr(row.transaction.kind.rawValue.capitalized) : row.categoryName)
-                        Spacer()
-                        MoneyText(row.transaction.kind == .expense ? -row.transaction.net : row.transaction.net, row.transaction.currency)
-                    }
-                    Text([row.transaction.date.formatted(date: .abbreviated, time: .omitted),
-                          row.toAccountName.isEmpty || row.transaction.kind != .transfer ? row.accountName : "\(row.accountName) → \(row.toAccountName)",
-                          row.transaction.payee, row.transaction.note].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
-        }
-    }
-
-    private func read(_ url: URL) {
-        reading = true
-        let db = store.db
-        ledger = db.settings.defaultLedgerID
-        Task {
-            do {
-                // Years of records take a moment, so keep the screen responsive meanwhile.
-                let found = try await Task.detached(priority: .userInitiated) {
-                    let ok = url.startAccessingSecurityScopedResource()
-                    defer { if ok { url.stopAccessingSecurityScopedResource() } }
-                    let data = try Data(contentsOf: url)
-                    if XLSX.isWorkbook(data) { return try db.previewImport(sheets: XLSX.read(data)) }
-                    // Alipay saves its bills in an older Chinese encoding.
-                    let gb18030 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
-                    guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: gb18030) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
-                    return try db.previewImport(text)
-                }.value
-                newAccounts = db.newAccounts(in: found.rows)
-                preview = found
-            } catch { message = error.localizedDescription }
-            reading = false
-        }
-    }
-}
-
-/// The lines an import leaves out, so nothing goes missing without the user knowing.
-struct SkippedLinesView: View {
-    var lines: [ImportPreview.Skipped]
-
-    var body: some View {
-        List(lines) { line in
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Line \(line.line): \(line.reason)")
-                Text(line.text).font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .navigationTitle("Lines skipped")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
+// MARK: Export
 
 struct ExportView: View {
     @Environment(Store.self) private var store
@@ -624,6 +495,7 @@ struct PreferencesView: View {
     @AppStorage("rowPlace") private var showsPlace = false
     @AppStorage("rowNoteFirst") private var noteFirst = false
     @AppStorage("keepFilters") private var keepsFilters = false
+    @State private var deleting = false
 
     var body: some View {
         Form {
@@ -643,8 +515,18 @@ struct PreferencesView: View {
                 Toggle("Show the note before the category", isOn: $noteFirst)
             }
             Section { Toggle("Keep search filters", isOn: $keepsFilters) } footer: { Text("Search opens with the filters you used last time.") }
+            Section {
+                Button("Delete all records", role: .destructive) { deleting = true }.disabled(store.db.transactions.isEmpty)
+            } footer: { Text("Accounts, categories and budgets stay. You can also run Delete All Records in the Shortcuts app.") }
         }
         .navigationTitle("Preferences")
+        .confirmationDialog("Delete all \(store.db.transactions.count) records in iRich?", isPresented: $deleting, titleVisibility: .visible) {
+            Button("Delete all records", role: .destructive) {
+                do { try store.deleteAllRecords() } catch { store.notice = error.localizedDescription }
+            }
+        } message: {
+            Text("A copy is kept on this iPhone under Backups.") + Text(verbatim: SyncFolder.url == nil ? "" : " " + String(localized: "Devices that sync with this one will change too."))
+        }
     }
 
     private func setting<T>(_ path: WritableKeyPath<Settings, T>) -> Binding<T> {
@@ -659,6 +541,7 @@ struct ShortcutsHelp: View {
                 Text("Search for iRich in the Shortcuts app. Every action has more details under its arrow, such as tags, ledger and currency.")
                 Text("Under How to save, choose whether iRich saves right away, asks you first, or opens the filled-in record.")
                 Text("Find Record filters and sorts your records. Pass what it finds to Change Records, Delete Records or Export Records.")
+                Text("Delete All Records empties iRich in one go. It asks first and keeps a copy under Backups.")
             }
             Section("Ideas for automations") {
                 Text("Every evening: Get Summary, then Show Notification.")

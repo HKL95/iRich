@@ -28,7 +28,7 @@ public extension Database {
         guard t.amount > 0 else { throw EntryProblem.amount }
         guard t.discount >= 0, t.fee >= 0, t.discount <= t.amount else { throw EntryProblem.discount }
         guard ledger(t.ledgerID) != nil else { throw EntryProblem.ledger }
-        if let old, old.claim == .settled || old.claimOf != nil { throw EntryProblem.settled }
+        if let old, old.isLocked { throw EntryProblem.settled }
         if t.kind == .transfer {
             guard let from = account(t.accountID), let to = account(t.toAccountID) else { throw EntryProblem.accounts }
             guard from.id != to.id else { throw EntryProblem.sameAccount }

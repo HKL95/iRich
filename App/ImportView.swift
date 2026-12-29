@@ -1,0 +1,319 @@
+import IRichCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct ImportView: View {
+    @Environment(Store.self) private var store
+    @State private var choosing = false
+    @State private var reading = false
+    @State private var preview: ImportPreview?
+    @State private var options = ImportOptions()
+    @State private var missing: [MissingCategory] = []
+    @State private var includeDuplicates = false
+    @State private var completeEarlier = true
+    @State private var confirming = false
+    @State private var done: ImportResult?
+    @State private var message: String?
+    @State private var warning: String?
+
+    var body: some View {
+        List {
+            Section {
+                Button("Choose a file", systemImage: "doc.badge.plus") { choosing = true }.disabled(reading)
+                if reading { HStack { Text("Reading the file"); Spacer(); ProgressView() } }
+                if let message { Text(message) }
+                if let warning { Label(warning, systemImage: "exclamationmark.triangle").font(.footnote) }
+                if let done {
+                    Button("Undo this import", systemImage: "arrow.uturn.backward", role: .destructive) {
+                        store.change { $0.undoImport(done) }
+                        self.done = nil
+                        message = String(localized: "The import was undone.")
+                    }
+                }
+            } footer: {
+                if done == nil { Text("Works with Excel and CSV files from iCost and iRich, bills from WeChat Pay and Alipay, and any sheet that has Date and Amount headings.") }
+            }
+            if let preview { summary(preview) } else {
+                Section {
+                    NavigationLink { MatchBalancesView() } label: { Label("Match account balances", systemImage: "equal.circle") }
+                } footer: {
+                    Text("iCost's file doesn't say what each account held before its first record, so totals can differ. Enter today's balance from iCost and iRich will match it.")
+                }
+                if done == nil {
+                    Section("Moving from iCost") {
+                        Text("1. In iCost, open Settings, then Bill Export, and export all your records.")
+                        Text("2. Save the file to the Files app.")
+                        Text("3. Choose it here. You can look through the records before anything is saved.")
+                    }
+                }
+            }
+        }
+        .navigationTitle("Import")
+        .task {
+            // Lets the walkthrough import a file without the system's file browser.
+            let arguments = UserDefaults.standard
+            if arguments.bool(forKey: "importTest"), let path = arguments.string(forKey: "importFile"), preview == nil, done == nil { read(URL(fileURLWithPath: path)) }
+        }
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [.spreadsheet, UTType(filenameExtension: "xlsx") ?? .spreadsheet, .commaSeparatedText, .tabSeparatedText, .plainText]) { result in
+            message = nil
+            warning = nil
+            preview = nil
+            done = nil
+            switch result {
+            case .success(let url): read(url)
+            case .failure(let error): message = error.localizedDescription
+            }
+        }
+        .confirmationDialog("Create what's missing?", isPresented: $confirming, titleVisibility: .visible) {
+            Button("Create and import") { save() }
+            Button("Look through the list first", role: .cancel) {}
+        } message: { Text("iRich doesn't have these yet: \(whatIsNew).") }
+    }
+
+    /// The rows to save, given the switches.
+    private var chosen: [ImportPreview.Row] {
+        (preview?.rows ?? []).compactMap { row in
+            var row = row
+            if !row.isDuplicate { return row }
+            if includeDuplicates { row.completes = nil; return row }
+            return completeEarlier && row.completes != nil ? row : nil
+        }
+    }
+
+    private var toCreate: [MissingCategory] { missing.filter { options.categories[$0.id] == nil } }
+
+    private var whatIsNew: String {
+        let accounts = options.accounts.filter(\.isNew).count
+        let first = String(localized: "\(toCreate.count) categories"), second = String(localized: "\(accounts) accounts")
+        if toCreate.isEmpty { return second }
+        return accounts == 0 ? first : String(localized: "\(first) and \(second)")
+    }
+
+    @ViewBuilder private func summary(_ preview: ImportPreview) -> some View {
+        let duplicates = preview.rows.filter(\.isDuplicate).count
+        let lacking = preview.rows.filter { $0.completes != nil }.count
+        let rows = chosen
+        Section {
+            LabeledContent("Records found", value: "\(preview.rows.count)")
+            if !missing.isEmpty {
+                NavigationLink { MissingCategoriesView(missing: missing, choices: $options.categories) } label: { LabeledContent("New categories", value: "\(toCreate.count)") }
+            }
+            if !options.accounts.isEmpty {
+                NavigationLink { ImportAccountsView(accounts: $options.accounts) } label: {
+                    LabeledContent("Accounts", value: String(localized: "\(options.accounts.filter(\.isNew).count) new"))
+                }
+            }
+            if store.db.ledgers.filter({ !$0.archived }).count > 1, preview.rows.contains(where: \.ledgerName.isEmpty) {
+                Picker("Ledger", selection: $options.ledgerID) {
+                    ForEach(store.db.ledgers.filter { !$0.archived }) { Text($0.name).tag(Optional($0.id)) }
+                }
+            }
+            if !preview.skipped.isEmpty {
+                NavigationLink { SkippedLinesView(lines: preview.skipped) } label: { LabeledContent("Lines skipped", value: "\(preview.skipped.count)") }
+            }
+        }
+        if duplicates > 0 {
+            Section {
+                if lacking > 0 { Toggle("Update \(lacking) you already have", isOn: $completeEarlier).disabled(includeDuplicates) }
+                Toggle("Include \(duplicates) you already have", isOn: $includeDuplicates)
+            } footer: {
+                if lacking > 0 { Text("Adds the categories, places and converted amounts that an earlier import left out. Your own changes stay.") }
+            }
+        }
+        Section {
+            Button("Import \(rows.count) records") {
+                if toCreate.isEmpty, !options.accounts.contains(where: \.isNew) { save() } else { confirming = true }
+            }
+            .disabled(rows.isEmpty)
+        }
+        Section("Preview") {
+            ForEach(rows.prefix(50)) { row in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text(row.categoryName.isEmpty ? tr(row.transaction.kind.rawValue.capitalized) : row.categoryName)
+                        Spacer()
+                        MoneyText(row.transaction.kind == .expense ? -row.transaction.net : row.transaction.net, row.transaction.currency)
+                    }
+                    Text([row.transaction.date.formatted(date: .abbreviated, time: .omitted),
+                          row.toAccountName.isEmpty || row.transaction.kind != .transfer ? row.accountName : "\(row.accountName) → \(row.toAccountName)",
+                          row.transaction.payee, row.transaction.note].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+        }
+    }
+
+    private func save() {
+        let rows = chosen
+        store.change { done = $0.importRows(rows, options) }
+        let updated = rows.filter { $0.completes != nil }.count
+        message = String(localized: "\(rows.count - updated) records imported.") + (updated > 0 ? " " + String(localized: "\(updated) records updated.") : "")
+        preview = nil
+    }
+
+    private func read(_ url: URL) {
+        reading = true
+        includeDuplicates = false
+        completeEarlier = true
+        let db = store.db
+        Task {
+            do {
+                // Years of records take a moment, so keep the screen responsive meanwhile.
+                let (found, missing, accounts) = try await Task.detached(priority: .userInitiated) {
+                    let ok = url.startAccessingSecurityScopedResource()
+                    defer { if ok { url.stopAccessingSecurityScopedResource() } }
+                    let found = try Self.preview(Data(contentsOf: url), db)
+                    return (found, db.missingCategories(in: found.rows), db.importAccounts(in: found.rows))
+                }.value
+                var options = ImportOptions()
+                options.ledgerID = db.settings.defaultLedgerID
+                options.accounts = accounts
+                let base = db.settings.baseCurrency
+                let foreign = Set(found.rows.map(\.transaction.currency) + accounts.map(\.currency)).subtracting([base]).sorted()
+                if !foreign.isEmpty, let first = found.rows.map(\.transaction.date).min() {
+                    do {
+                        options.rates = try await Rates.history(base: base, currencies: foreign, since: first)
+                        // Totals need today's rates as well.
+                        if !Set(foreign).isSubset(of: db.settings.rates.keys) {
+                            let latest = try await Rates.fetch(base: base)
+                            store.change { $0.settings.rates.merge(latest) { old, _ in old } }
+                        }
+                    } catch { warning = String(localized: "Exchange rates could not be loaded, so records in another currency may be off. Check your connection and choose the file again.") }
+                }
+                self.missing = missing
+                self.options = options
+                preview = found
+            } catch { message = error.localizedDescription }
+            reading = false
+        }
+    }
+
+    private nonisolated static func preview(_ data: Data, _ db: Database) throws -> ImportPreview {
+        if XLSX.isWorkbook(data) { return try db.previewImport(sheets: XLSX.read(data)) }
+        // Alipay saves its bills in an older Chinese encoding.
+        let gb18030 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
+        guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: gb18030) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
+        return try db.previewImport(text)
+    }
+}
+
+/// Lets the user agree to each new category, or point it at one they have.
+struct MissingCategoriesView: View {
+    var missing: [MissingCategory]
+    @Binding var choices: [String: UUID]
+
+    var body: some View {
+        List {
+            section("Expense", .expense)
+            section("Income", .income)
+        }
+        .navigationTitle("New categories")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder private func section(_ title: LocalizedStringKey, _ kind: CategoryKind) -> some View {
+        let items = missing.filter { $0.kind == kind }
+        if !items.isEmpty {
+            Section {
+                ForEach(items) { item in
+                    CategoryPicker(title: "\(item.parentName.isEmpty ? item.name : "\(item.parentName) › \(item.name)")", kind: kind,
+                                   selection: Binding(get: { choices[item.id] }, set: { choices[item.id] = $0 }), none: "Create new")
+                }
+            } header: { Text(title) } footer: {
+                Text("iRich creates these when you import. To use a category you already have instead, tap one and choose it.")
+            }
+        }
+    }
+}
+
+struct ImportAccountsView: View {
+    @Binding var accounts: [ImportAccount]
+
+    var body: some View {
+        Form {
+            Section {} footer: { Text("iRich guessed the type and currency of each new account from the file. Check them before you import.") }
+            ForEach($accounts) { $account in
+                Section(account.name) {
+                    if account.isNew {
+                        Picker("Type", selection: $account.type) { ForEach(AccountType.allCases, id: \.self) { Text($0.title).tag($0) } }
+                    }
+                    if account.canChangeCurrency { CurrencyPicker(selection: $account.currency) } else { LabeledContent("Currency", value: account.currency) }
+                }
+            }
+        }
+        .navigationTitle("Accounts")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Sets each account to the balance it really has, by correcting what it started with.
+struct MatchBalancesView: View {
+    @Environment(Store.self) private var store
+    @State private var entered: [UUID: String] = [:]
+    @State private var saved = false
+
+    var body: some View {
+        let db = store.db, balances = db.balances()
+        Form {
+            Section {
+                if saved { Label("Balances matched.", systemImage: "checkmark.circle") }
+            } footer: {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("iCost's file doesn't say what each account held before its first record, so totals can differ. Enter today's balance from iCost and iRich will match it.")
+                    Text("Write what you owe on a card or loan with a minus, such as -250.")
+                }
+            }
+            Section {
+                ForEach(db.accounts.filter { !$0.archived }.sorted { $0.order < $1.order }) { account in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(account.name)
+                            Text("Now \((balances[account.id] ?? 0).money(account.currency))").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        TextField("Balance in iCost", text: Binding(get: { entered[account.id] ?? "" }, set: { entered[account.id] = $0; saved = false }))
+                            .keyboardType(.numbersAndPunctuation)
+                            .multilineTextAlignment(.trailing)
+                            .frame(maxWidth: 140)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Match account balances")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            Button("Save") {
+                let values = entered.compactMapValues(amount)
+                store.change { db in for (id, value) in values { db.matchBalance(id, to: value) } }
+                entered = entered.filter { values[$0.key] == nil }
+                saved = true
+            }
+            .disabled(!entered.values.contains { amount($0) != nil })
+        }
+    }
+
+    /// Reads "-1,234.50". Returns nil for anything that isn't a whole number or amount.
+    private func amount(_ text: String) -> Decimal? {
+        let mark = Locale.current.decimalSeparator ?? "."
+        let plain = text.replacingOccurrences(of: "−", with: "-").filter { !$0.isWhitespace && (String($0) == mark || !",.'’".contains($0)) }
+            .replacingOccurrences(of: mark, with: ".")
+        guard plain.wholeMatch(of: #/-?(\d+\.?\d*|\.\d+)/#) != nil else { return nil }
+        return Decimal(string: plain)
+    }
+}
+
+/// The lines an import leaves out, so nothing goes missing without the user knowing.
+struct SkippedLinesView: View {
+    var lines: [ImportPreview.Skipped]
+
+    var body: some View {
+        List(lines) { line in
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Line \(line.line): \(line.reason)")
+                Text(line.text).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Lines skipped")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}

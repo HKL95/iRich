@@ -347,8 +347,12 @@ struct RecordList<Header: View>: View {
     private func delete(_ t: Transaction) { store.change(undo: String(localized: "Record deleted")) { $0.delete([t.id]) } }
 
     private func row(_ t: Transaction, showsDate: Bool = false) -> some View {
-        Button { opened = t } label: { TransactionRow(t: t, showsDate: showsDate) }
-            .buttonStyle(.plain)
+        Group {
+            // While selecting, a button would take the tap that should choose the row.
+            if mode == .active { TransactionRow(t: t, showsDate: showsDate).contentShape(.rect) } else {
+                Button { opened = t } label: { TransactionRow(t: t, showsDate: showsDate) }.buttonStyle(.plain)
+            }
+        }
             .tag(t.id)
             .swipeActions(edge: .trailing) {
                 Button("Delete", systemImage: "trash", role: .destructive) { delete(t) }
