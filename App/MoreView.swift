@@ -195,9 +195,10 @@ struct MoreView: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                if text.trimmingCharacters(in: .whitespaces).isEmpty { sections } else { results }
+                if text.trimmingCharacters(in: .whitespaces).isEmpty { PanelRow(); sections } else { results }
             }
             .listLook()
+            .panelBar()
             .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a page or setting")
             .navigationTitle("More")
             .navigationBarTitleDisplayMode(.inline)
@@ -582,6 +583,7 @@ struct CurrenciesView: View {
     @Environment(Store.self) private var store
     @State private var base = ""
     @State private var adding = "USD"
+    @AppStorage("ratesTurned") private var isTurned = false
     @State private var message: String?
 
     var body: some View {
@@ -602,12 +604,19 @@ struct CurrenciesView: View {
                 }
             }
             Section {
+                Picker("Direction", selection: $isTurned) {
+                    Text("Into \(settings.baseCurrency)").tag(false); Text("From \(settings.baseCurrency)").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("rates-direction")
                 ForEach(settings.rates.keys.filter { $0 != settings.baseCurrency }.sorted(), id: \.self) { code in
-                    AmountField(title: "\(code)", value: Binding(get: { store.db.settings.rates[code] ?? 0 }, set: { v in if v > 0 { store.change { $0.settings.rates[code] = v } } }))
+                    AmountField(title: "\(code)", value: rate(code)).id("\(code) \(isTurned)")
                 }
                 CurrencyPicker(title: "Add a currency", selection: $adding)
                 Button("Add \(adding)") { store.change { $0.settings.rates[adding] = $0.settings.rates[adding] ?? 1 } }
-            } header: { Text("Value of 1 unit in \(settings.baseCurrency)") } footer: {
+            } header: {
+                if isTurned { Text("What 1 \(settings.baseCurrency) buys") } else { Text("Value of 1 unit in \(settings.baseCurrency)") }
+            } footer: {
                 if live.isOn { Text("Automatic updates replace a rate you type. Turn them off to keep your own.") }
             }
         }
@@ -627,6 +636,16 @@ struct CurrenciesView: View {
                 db.settings.baseCurrency = new
             }
         }
+    }
+
+    /// A saved rate is the value of 1 unit in the main currency. Turned round, it is what 1 of the main currency buys.
+    private func rate(_ code: String) -> Binding<Decimal> {
+        Binding(get: {
+            let saved = store.db.settings.rates[code] ?? 0
+            return isTurned && saved > 0 ? (1 / saved).rounded(6) : saved
+        }, set: { typed in
+            if typed > 0 { store.change { $0.settings.rates[code] = isTurned ? (1 / typed).rounded(10) : typed } }
+        })
     }
 
     private func update() {

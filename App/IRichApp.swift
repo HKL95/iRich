@@ -72,12 +72,8 @@ struct MainView: View {
 
     var body: some View {
         @Bindable var store = store
-        VStack(spacing: 0) {
-            // Not a safe area inset: the pages' own bars don't move down for one.
-            LivePanel().background { if Layout.shared.backdrop != .standard { WallpaperBackground(alignment: .top) } }
-            tabs
-        }
-        .background { Color(.systemGroupedBackground).ignoresSafeArea() }
+        tabs
+        .panelSettings()
         .overlay(alignment: .bottom) { UndoBar().padding(.bottom, 72) }
         .sheet(item: $entry) { EntryView(request: $0) }
         .sheet(isPresented: $smart) { SmartView() }

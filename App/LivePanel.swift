@@ -67,12 +67,13 @@ final class TopPanel {
         var seconds = 5
         var motion = Motion.up
         var look = Look.plain
+        var stays = false
 
         init() {}
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             func read<T: Decodable>(_ key: CodingKeys, _ standard: T) -> T { (try? c.decodeIfPresent(T.self, forKey: key)) ?? standard }
-            isOn = read(.isOn, isOn); items = read(.items, items); seconds = read(.seconds, seconds); motion = read(.motion, motion); look = read(.look, look)
+            isOn = read(.isOn, isOn); items = read(.items, items); seconds = read(.seconds, seconds); motion = read(.motion, motion); look = read(.look, look); stays = read(.stays, stays)
         }
     }
 
@@ -85,6 +86,11 @@ final class TopPanel {
     var seconds: Int { get { saved.seconds } set { saved.seconds = newValue } }
     var motion: Motion { get { saved.motion } set { saved.motion = newValue } }
     var look: Look { get { saved.look } set { saved.look = newValue } }
+    /// Off, the panel scrolls away with the page it is on.
+    var stays: Bool { get { saved.stays } set { saved.stays = newValue } }
+    /// The slide on show, the same on every page. Not saved.
+    var place = 0
+    var isCustomising = false
     func reset() { saved = Saved() }
 
     func binding(_ item: Card) -> Binding<Card> {
@@ -94,7 +100,6 @@ final class TopPanel {
 
 private extension Card {
     var panelKind: PanelKind? { PanelKind(rawValue: kind) }
-    var panelCurrencies: [String] { list("currencies", Card.usualCurrencies) }
 }
 
 // MARK: What is on the panel now
@@ -122,7 +127,7 @@ private func panelSlides(_ db: Database) -> [PanelSlide] {
         case .bill:
             let next = db.upcoming(until: Date().addingTimeInterval(45 * 86400)).first { $0.kind != .income }
             return next.map { [PanelSlide(item: item, kind: kind, value: $0.id, bill: $0)] } ?? []
-        case .rates: return item.panelCurrencies.filter { $0 != base && live.rate($0, base, .day) != nil }.map { PanelSlide(item: item, kind: kind, value: $0) }
+        case .rates: return item.pairs(base).filter { live.rate($0.from, $0.to, .day) != nil }.map { PanelSlide(item: item, kind: kind, value: $0.id) }
         case .stocks: return item.symbols.filter { live.quote($0, .day) != nil }.map { PanelSlide(item: item, kind: kind, value: $0) }
         case .weather: return live.weather(item.town) == nil ? [] : [PanelSlide(item: item, kind: kind)]
         case .news: return (live.news(item.topic) ?? []).prefix(item.number("count", 3)).map { PanelSlide(item: item, kind: kind, value: $0.link.absoluteString, news: $0) }
@@ -133,20 +138,40 @@ private func panelSlides(_ db: Database) -> [PanelSlide] {
 
 // MARK: The panel
 
-struct LivePanel: View {
-    @State private var place = 0
-    @State private var customising = false
-
+/// The panel as the first row of a page's List, where it scrolls with everything else.
+struct PanelRow: View {
     var body: some View {
         let panel = TopPanel.shared
-        // Stays in the view tree when hidden, so closing its settings doesn't cut the sheet off.
-        ZStack {
-            if panel.isOn { PanelStrip(place: $place, customise: { customising = true }) }
+        if panel.isOn, !panel.stays {
+            Section { PanelStrip(customise: { panel.isCustomising = true }).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
         }
-        .sheet(isPresented: $customising) {
+    }
+}
+
+extension View {
+    /// Holds the panel under the page's title, when the user wants it to stay. It floats as glass, and the page scrolls on behind it.
+    func panelBar() -> some View { modifier(PanelBar()) }
+
+    /// The panel's settings, opened from the panel itself. Goes above the pages, so they don't close them when the panel moves.
+    func panelSettings() -> some View { modifier(PanelSettings()) }
+}
+
+private struct PanelBar: ViewModifier {
+    func body(content: Content) -> some View {
+        let panel = TopPanel.shared
+        content.safeAreaBar(edge: .top) {
+            if panel.isOn, panel.stays { PanelStrip(isFloating: true, customise: { panel.isCustomising = true }).padding(.horizontal, 16).padding(.bottom, 4) }
+        }
+    }
+}
+
+private struct PanelSettings: ViewModifier {
+    func body(content: Content) -> some View {
+        @Bindable var panel = TopPanel.shared
+        content.sheet(isPresented: $panel.isCustomising) {
             NavigationStack {
                 PanelView().navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { customising = false } } }
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { panel.isCustomising = false } } }
             }
         }
     }
@@ -154,14 +179,14 @@ struct LivePanel: View {
 
 private struct PanelStrip: View {
     @Environment(Store.self) private var store
-    @Binding var place: Int
+    var isFloating = false
     /// nil in the settings, where the panel is only an example.
     var customise: (() -> Void)?
     @State private var isForward = true
     @State private var isHeld = false
 
     var body: some View {
-        let panel = TopPanel.shared, slides = panelSlides(store.db), now = ((place % slides.count) + slides.count) % slides.count, slide = slides[now]
+        let panel = TopPanel.shared, place = panel.place, slides = panelSlides(store.db), now = ((place % slides.count) + slides.count) % slides.count, slide = slides[now]
         ZStack {
             SlideFace(slide: slide)
                 .frame(maxWidth: .infinity)
@@ -172,7 +197,7 @@ private struct PanelStrip: View {
         .foregroundStyle(panel.look == .solid ? Color.white : Color.primary)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .padding(.horizontal, 12)
-        .frame(minHeight: 28)
+        .frame(maxWidth: .infinity, minHeight: isFloating ? 34 : 28)
         .background {
             switch panel.look {
             case .plain: Color.clear
@@ -181,6 +206,7 @@ private struct PanelStrip: View {
             }
         }
         .clipShape(Capsule())
+        .modifier(Glass(isOn: isFloating && panel.look != .solid))
         .contentShape(Rectangle())
         .onTapGesture { turn(1) }
         .gesture(DragGesture(minimumDistance: 16).onEnded { drag in
@@ -205,7 +231,7 @@ private struct PanelStrip: View {
     private func turn(_ step: Int) {
         isHeld = false
         isForward = step > 0
-        withAnimation(Layout.shared.motion == nil ? nil : .smooth(duration: 0.45)) { place += step }
+        withAnimation(Layout.shared.motion == nil ? nil : .smooth(duration: 0.45)) { TopPanel.shared.place += step }
     }
 
     private func change(_ motion: TopPanel.Motion) -> AnyTransition {
@@ -224,7 +250,7 @@ private struct PanelStrip: View {
         while !Task.isCancelled {
             for item in items {
                 switch item.panelKind {
-                case .rates: await live.loadRates(item.panelCurrencies.filter { $0 != base }, base, .day)
+                case .rates: await live.load(item.pairs(base), .day)
                 case .stocks: await live.loadQuotes(item.symbols, .day)
                 case .weather: await live.loadWeather(item.town)
                 case .news: await live.loadNews(item.topic)
@@ -280,8 +306,8 @@ private struct SlideFace: View {
             case .bill:
                 if let bill = slide.bill { icon; Text(verbatim: bill.name); MoneyText(bill.amount, bill.currency).fontWeight(.semibold); DaysText(date: bill.date).opacity(0.65) }
             case .rates:
-                if let quote = live.rate(slide.value, base, .day) {
-                    Text(verbatim: "1 \(slide.value) ="); Text(verbatim: "\(quote.priceText) \(base)").fontWeight(.semibold).monospacedDigit()
+                if let pair = RatePair(slide.value, base: base), let quote = live.rate(pair.from, pair.to, .day) {
+                    Text(verbatim: "1 \(pair.from) ="); Text(verbatim: "\(quote.priceText) \(pair.to)").fontWeight(.semibold).monospacedDigit()
                     if let share = quote.share { ShareText(share: share, isPlain: isSolid) }
                 }
             case .stocks:
@@ -315,6 +341,14 @@ private struct SlideFace: View {
     private func spent(_ interval: DateInterval) -> Decimal { store.db.totals(ledgerID: store.db.settings.defaultLedgerID, in: interval).expense }
 }
 
+/// What is behind a floating panel shows through, as it does behind the system's own bars.
+private struct Glass: ViewModifier {
+    var isOn: Bool
+    func body(content: Content) -> some View {
+        if isOn { content.glassEffect(.regular.interactive(), in: .capsule) } else { content }
+    }
+}
+
 /// The panel's options. It holds the slide still while they are open, because a turn redraws the menu and can swallow the choice.
 private struct PanelMenu: ViewModifier {
     @Environment(Store.self) private var store
@@ -343,19 +377,14 @@ private struct PanelMenu: ViewModifier {
 
 // MARK: Settings page
 
-/// Keeps its own place, so its turns don't draw the whole settings page again.
-private struct PanelExample: View {
-    @State private var place = 0
-    var body: some View { PanelStrip(place: $place) }
-}
-
 struct PanelView: View {
+    @Environment(Store.self) private var store
     var body: some View {
         @Bindable var panel = TopPanel.shared
         List {
             Section {
                 Toggle("Show the panel", isOn: $panel.isOn.animation(Layout.shared.motion)).accessibilityIdentifier("panel-on")
-                PanelExample().listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+                PanelStrip().listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
             } footer: { Text("Tap the panel for the next one, or swipe it either way. Touch and hold it for its options.") }
             Section {
                 ForEach(panel.items) { item in
@@ -371,6 +400,8 @@ struct PanelView: View {
                     Text("Only when tapped").tag(0)
                 }
                 Picker("Movement", selection: $panel.motion) { ForEach(TopPanel.Motion.allCases, id: \.self) { Text($0.title).tag($0) } }
+                Picker("While scrolling", selection: $panel.stays.animation(Layout.shared.motion)) { Text("Moves with the page").tag(false); Text("Stays at the top").tag(true) }
+                    .accessibilityIdentifier("panel-stays")
                 Picker("Look", selection: $panel.look) { ForEach(TopPanel.Look.allCases, id: \.self) { Text($0.title).tag($0) } }
             }
             Section { Button("Back to the standard panel", role: .destructive) { Layout.shared.animate { panel.reset() } } } footer: {
@@ -404,7 +435,7 @@ struct PanelView: View {
     private func detail(_ item: Card, _ kind: PanelKind) -> String? {
         switch kind {
         case .cities: item.list("zones", Card.usualZones).compactMap { TimeZone(identifier: $0)?.city }.joined(separator: ", ")
-        case .rates: item.panelCurrencies.joined(separator: ", ")
+        case .rates: item.pairs(store.db.settings.baseCurrency).map { "\($0.from) → \($0.to)" }.joined(separator: ", ")
         case .stocks: item.symbols.joined(separator: ", ")
         case .weather: item.town.name
         case .news: item.topic.isEmpty ? String(localized: "Top stories") : item.topic
@@ -449,9 +480,7 @@ private struct PanelItemView: View {
             case .cities:
                 ChosenRows(title: "Cities", items: $item.list("zones", Card.usualZones), name: { TimeZone(identifier: $0)?.city ?? $0 }) { ZonePicker(chosen: $item.list("zones", Card.usualZones)) }
             case .rates:
-                ChosenRows(title: "Currencies", items: $item.list("currencies", Card.usualCurrencies), name: { "\($0)  \(Locale.current.localizedString(forCurrencyCode: $0) ?? "")" }) {
-                    CodePicker(chosen: $item.list("currencies", Card.usualCurrencies))
-                }
+                PairRows(items: $item.list("currencies", Card.usualCurrencies))
             case .stocks:
                 ChosenRows(title: "Following", items: $item.list("symbols", Card.usualSymbols), name: { LiveCenter.shared.fullName($0) }) { SymbolPicker(chosen: $item.list("symbols", Card.usualSymbols)) }
             case .weather: Section { NavigationLink { TownPicker(town: $item.town) } label: { LabeledContent("Town", value: item.town.name) } }

@@ -23,12 +23,16 @@ extension CardKind {
         .named { card, _ in LiveCenter.shared.quote(card.symbol, card.choice("range", .month))?.name }
 
     static let compare = CardKind("live.compare", "Currencies compared", "Which currencies rose and fell against yours", icon: "chart.line.flattrend.xyaxis", group: .everyday, sizes: [.small, .tall, .medium, .large, .huge], isInteractive: true, options: ["range": Quote.Range.quarter.rawValue]) { CompareContent(card: $0) }
-        .choices { $card in QuoteRangePicker(range: $card.choice("range", Quote.Range.quarter)) }
+        .choices { $card in
+            QuoteRangePicker(range: $card.choice("range", Quote.Range.quarter))
+            Toggle("Other way round", isOn: $card.flag("turned"))
+        }
         .form { $card in
+            CompareAgainst(card: $card)
             ChosenRows(title: "Currencies", items: $card.list("currencies", Card.comparedCurrencies), name: { "\($0)  \(Locale.current.localizedString(forCurrencyCode: $0) ?? "")" }) {
                 CodePicker(chosen: $card.list("currencies", Card.comparedCurrencies))
             }
-            Section {} footer: { Text("The chart shows the first six. Each line starts at zero, so a line that rises means that currency now costs more in yours.") }
+            Section {} footer: { Text("The chart shows the first six. Each line starts at zero. A line that rises means that currency now costs more, or with Other way round, that the one you compare with buys more of it.") }
         }
 }
 
@@ -63,6 +67,27 @@ private struct RatePairForm: View {
             CurrencyPicker(title: "Shown in", selection: Binding(get: { pair.to }, set: { card.options["to"] = $0 }))
             Button("Swap", systemImage: "arrow.up.arrow.down") { card.options["from"] = pair.to; card.options["to"] = pair.from }
         } footer: { Text("Rates come from Yahoo Finance and are renewed every minute while the card is on the screen.") }
+    }
+}
+
+private struct CompareAgainst: View {
+    @Environment(Store.self) private var store
+    @Binding var card: Card
+
+    var body: some View {
+        Section { CurrencyPicker(title: "Compared with", selection: Binding(get: { card.against(store.db.settings.baseCurrency) }, set: { card.options["to"] = $0 })) }
+    }
+}
+
+extension Card {
+    /// What a comparison is counted in. The main currency until another is chosen.
+    func against(_ base: String) -> String { options["to"] ?? base }
+
+    /// The other way round from the chart's saved pair.
+    mutating func swapPair(_ base: String) {
+        let pair = pair(base)
+        options["from"] = pair.to
+        options["to"] = pair.from
     }
 }
 
@@ -225,11 +250,21 @@ private struct PriceFacts: View {
 private struct RateChartContent: View {
     @Environment(Store.self) private var store
     @Environment(\.isCardPreview) private var isPreview
+    @Environment(\.cardBoard) private var board
     var card: Card
 
     var body: some View {
         let live = LiveCenter.source(isPreview), pair = isPreview ? (from: "USD", to: "SGD") : card.pair(store.db.settings.baseCurrency), range = card.choice("range", Quote.Range.month)
-        ChartFace(card: card, quote: live.rate(pair.from, pair.to, range), unit: "\(pair.to) / 1 \(pair.from)", key: live.pairKey(pair.from, pair.to, range))
+        VStack(alignment: .leading, spacing: 8) {
+            ChartFace(card: card, quote: live.rate(pair.from, pair.to, range), unit: "\(pair.to) / 1 \(pair.from)", key: live.pairKey(pair.from, pair.to, range))
+            if !card.isSmall, !isPreview, let board {
+                Button { board.change(card) { $0.swapPair(store.db.settings.baseCurrency) } } label: {
+                    Label("Show 1 \(pair.to) in \(pair.from)", systemImage: "arrow.left.arrow.right").font(.footnote.weight(.medium))
+                }
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("swap-rate")
+            }
+        }
             .keepsLoading([pair.from, pair.to, range.rawValue], every: 60, unless: isPreview) { await live.loadRates([pair.from], pair.to, range) }
     }
 }
@@ -249,11 +284,12 @@ private struct RateChartPage: View {
     @Environment(Store.self) private var store
     var card: Card
     @State private var range: Quote.Range
+    @State private var isTurned = false
 
     init(card: Card) { self.card = card; _range = State(initialValue: card.choice("range", .month)) }
 
     var body: some View {
-        let live = LiveCenter.shared, pair = card.pair(store.db.settings.baseCurrency), quote = live.rate(pair.from, pair.to, range)
+        let saved = card.pair(store.db.settings.baseCurrency), live = LiveCenter.shared, pair = isTurned ? (from: saved.to, to: saved.from) : saved, quote = live.rate(pair.from, pair.to, range)
         List {
             Section {
                 RangeBar(range: $range)
@@ -272,6 +308,7 @@ private struct RateChartPage: View {
         .refreshable { await live.loadRates([pair.from], pair.to, range, isAsked: true) }
         .keepsLoading([pair.from, pair.to, range.rawValue], every: 60) { await live.loadRates([pair.from], pair.to, range) }
         .navigationTitle(Text(verbatim: "\(pair.from) / \(pair.to)")).navigationBarTitleDisplayMode(.inline)
+        .toolbar { Button("Other way round", systemImage: "arrow.left.arrow.right") { isTurned.toggle() }.accessibilityIdentifier("swap-page") }
     }
 }
 
@@ -327,13 +364,16 @@ private struct CompareContent: View {
     }
 
     var body: some View {
-        let live = LiveCenter.source(isPreview), base = isPreview ? "SGD" : store.db.settings.baseCurrency, range = card.choice("range", Quote.Range.quarter)
+        let live = LiveCenter.source(isPreview), base = isPreview ? "SGD" : card.against(store.db.settings.baseCurrency), range = card.choice("range", Quote.Range.quarter), isTurned = card.flag("turned") && !isPreview
         let codes = Array((isPreview ? Card.comparedCurrencies : card.list("currencies", Card.comparedCurrencies)).filter { $0 != base }.prefix(card.isSmall && !card.isTall ? 3 : 6))
         let lines = codes.enumerated().compactMap { i, code -> Line? in
-            guard let points = live.rate(code, base, range)?.points, let first = points.first?.price, first > 0, points.count > 1 else { return nil }
+            guard let points = live.rate(isTurned ? base : code, isTurned ? code : base, range)?.points, let first = points.first?.price, first > 0, points.count > 1 else { return nil }
             return Line(id: code, color: Color.series[i], points: points.map { Quote.Point(date: $0.date, price: $0.price / first - 1) })
         }
         VStack(alignment: .leading, spacing: 10) {
+            if !card.isSmall {
+                Group { if isTurned { Text("What 1 \(base) buys") } else { Text("What 1 costs in \(base)") } }.font(.caption).foregroundStyle(.secondary)
+            }
             if codes.isEmpty { Text("Choose what to follow in this card's options.").font(.footnote).foregroundStyle(.secondary) }
             if !lines.isEmpty {
                 if !card.isSmall, let picked { Text(verbatim: range.full(picked)).font(.subheadline).foregroundStyle(.secondary) }
@@ -352,10 +392,10 @@ private struct CompareContent: View {
             }
             if !card.isSmall {
                 if !isPreview { CardRange(card: card, usual: .quarter) }
-                LiveStatus(keys: codes.map { live.pairKey($0, base, range) })
+                LiveStatus(keys: codes.map { live.pairKey(isTurned ? base : $0, isTurned ? $0 : base, range) })
             }
         }
-        .keepsLoading(codes + [base, range.rawValue], every: 60, unless: isPreview) { await live.loadRates(codes, base, range) }
+        .keepsLoading(codes + [base, range.rawValue, isTurned ? "turned" : ""], every: 60, unless: isPreview) { await live.load(codes.map { RatePair(isTurned ? base : $0, isTurned ? $0 : base) }, range) }
     }
 
     @ViewBuilder private func chart(_ lines: [Line], _ range: Quote.Range) -> some View {
