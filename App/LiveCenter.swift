@@ -56,8 +56,11 @@ final class LiveCenter {
     /// Prices come with four decimals, so of the two directions the one above 1 is read. Turned round is true when that isn't the one asked for.
     private func pair(_ code: String, _ base: String) -> (symbol: String, isTurned: Bool) {
         let straight = "\(code)\(base)=X"
-        let known = Quote.Range.allCases.lazy.compactMap { self.quote(straight, $0) }.first
-        return known.map { $0.price < 1 } ?? false ? ("\(base)\(code)=X", true) : (straight, false)
+        let reverse = "\(base)\(code)=X"
+        if let known = Quote.Range.allCases.lazy.compactMap({ self.quote(straight, $0) }).first { return known.price < 1 ? (reverse, true) : (straight, false) }
+        // Turned round before it was ever read: the exact direction may be here already.
+        let other = Quote.Range.allCases.lazy.compactMap { self.quote(reverse, $0) }.first
+        return other.map { $0.price >= 1 } ?? false ? (reverse, true) : (straight, false)
     }
 
     func pairKey(_ code: String, _ base: String, _ range: Quote.Range) -> String { Self.quoteKey(pair(code, base).symbol, range) }

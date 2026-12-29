@@ -111,7 +111,7 @@ final class LiveCardsTests: XCTestCase {
         shoot("live-rate-turned")
         app.navigationBars.buttons.firstMatch.tap()
         find("swap-rate").tap()
-        XCTAssertTrue(app.buttons["title-live.rate"].waitForExistence(timeout: 5))
+        XCTAssertTrue(find("swap-rate").label.contains("1 USD in SGD"))
         sleep(1)
         shoot("live-rate-swapped")
         find("menu-live.stock")
