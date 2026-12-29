@@ -109,6 +109,17 @@ final class AssetsTests: XCTestCase {
         XCTAssertEqual(Database(baseCurrency: "SGD").assetHistory(by: .heading, months: 3).parts, [])
     }
 
+    func testAppIcons() {
+        let answer = Data("""
+        {"resultCount":3,"results":[{"trackName":"Coin sorter","sellerName":"Someone","artworkUrl512":"https://a/1.jpg"},
+        {"trackName":"OCBC Business","sellerName":"Someone","artworkUrl512":"https://a/2.jpg"},{"trackName":"OCBC Singapore","sellerName":"OCBC Bank","artworkUrl512":"https://a/3.jpg"}]}
+        """.utf8)
+        XCTAssertEqual(SiteIcon.appIcon(in: answer, for: Brand.find("ocbc")!)?.absoluteString, "https://a/3.jpg")
+        XCTAssertNil(SiteIcon.appIcon(in: answer, for: Brand.find("uob")!))
+        XCTAssertNil(SiteIcon.appIcon(in: Data("no".utf8), for: Brand.find("uob")!))
+        XCTAssertEqual(SiteIcon.appSearch(Brand.find("maybank")!)?.query()?.contains("country=my"), true)
+    }
+
     func testSiteIcons() {
         let html = """
         <head><link rel="icon" href="/favicon.ico"><LINK REL='apple-touch-icon' sizes="180x180" href='/touch.png?a=1&amp;b=2'>

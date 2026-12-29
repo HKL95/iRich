@@ -70,13 +70,6 @@ jobs:
         run: brew install xcodegen && xcodegen
       - name: Take screenshots and use the app
         run: bash Scripts/screenshots.sh
-      - name: TEMPORARY show pictures of sample data in the log
-        if: always()
-        run: |
-          for f in shots/assets-*.png shots/accounts-*.png; do
-            sips -Z 1000 -s format jpeg -s formatOptions 45 "$f" --out /tmp/p.jpg >/dev/null
-            echo "PICTURE $(basename "$f") $(base64 -i /tmp/p.jpg | tr -d '\n')"
-          done
       - name: Collect the screenshots
         if: always()
         run: zip -qj screenshots.zip shots/*.png

@@ -20,7 +20,7 @@ struct BrandTile: View {
     }
 }
 
-/// Reads a bank's logo from its own website, only when the user asks. Nothing about the user or the account is sent.
+/// Reads a bank's logo from its own website, or else its icon in the App Store, only when the user asks. Only the bank's name is sent.
 enum BankLogos {
     static func fetch(_ brand: Brand) async -> Data? {
         guard !brand.site.isEmpty, let page = URL(string: "https://\(brand.site)/") else { return nil }
@@ -39,6 +39,8 @@ enum BankLogos {
                   let image = UIImage(data: data), image.size.width * image.scale >= 48 else { continue }
             return data
         }
+        if let search = SiteIcon.appSearch(brand), let (answer, _) = try? await session.data(from: search), let link = SiteIcon.appIcon(in: answer, for: brand),
+           let (data, response) = try? await session.data(from: link), (response as? HTTPURLResponse)?.statusCode == 200, UIImage(data: data) != nil { return data }
         return nil
     }
 
@@ -74,7 +76,7 @@ struct SortAccountsView: View {
                 }
                 .disabled(brands.isEmpty || loading)
                 if !missing.isEmpty { Text("No logo found for \(missing.joined(separator: ", ")). They keep their coloured tile.").font(.footnote).foregroundStyle(.secondary) }
-            } footer: { Text("Sorting only touches grey accounts from an import that you haven't changed. Logos come from each bank's website, so iRich connects to those sites when you tap.") }
+            } footer: { Text("Sorting only touches grey accounts from an import that you haven't changed. Logos come from each bank's website or its app in the App Store, so iRich connects there when you tap.") }
             Section {
                 ForEach(accounts) { account in
                     HStack(spacing: 12) {

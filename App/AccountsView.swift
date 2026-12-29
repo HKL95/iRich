@@ -37,6 +37,7 @@ struct AccountsView: View {
                             if layout.tiles { tiles(list, balances) } else {
                                 ForEach(list) { account in
                                     NavigationLink(value: AccountsPage.account(account.id)) { AccountRow(account: account, balance: balances[account.id] ?? 0) }
+                                        .accessibilityIdentifier("account-\(account.name)")
                                         .swipeActions(edge: .trailing) { actions(account) }
                                 }
                                 .onMove { from, to in move(list, from, to) }
@@ -108,7 +109,6 @@ struct AccountsView: View {
                         .background { if widget.kind == .worth { HeroFill() } else { Color(.secondarySystemGroupedBackground) } }
                         .clipShape(RoundedRectangle(cornerRadius: 26))
                 }
-                if row.count == 1 { Color.clear.frame(maxWidth: .infinity).accessibilityHidden(true) }
             }
             .fixedSize(horizontal: false, vertical: true)
             .listRowInsets(EdgeInsets())

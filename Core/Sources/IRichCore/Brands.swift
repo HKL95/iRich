@@ -228,6 +228,25 @@ public enum SiteIcon {
         return found.enumerated().sorted { ($1.element.size, $0.offset) < ($0.element.size, $1.offset) }.map(\.element.url)
     }
 
+    /// The App Store search that finds a bank's own app, for banks whose site offers no picture large enough.
+    public static func appSearch(_ brand: Brand) -> URL? {
+        let endings = [".sg": "sg", ".my": "my", ".id": "id", ".jp": "jp", ".cn": "cn", ".hk": "hk", ".th": "th", ".uk": "gb", ".au": "au"]
+        let known = ["ocbc": "sg", "sc": "sg", "singtel": "sg", "starhub": "sg", "youtrip": "sg", "cimb": "my", "bankislam": "my", "boost": "my", "publicbank": "my", "rhb": "my", "kasikorn": "th", "bangkokbank": "th", "jago": "id"]
+        let store = known[brand.id] ?? endings.first { brand.site.hasSuffix($0.key) }?.value ?? "us"
+        var url = URLComponents(string: "https://itunes.apple.com/search")
+        url?.queryItems = [URLQueryItem(name: "term", value: brand.name), URLQueryItem(name: "entity", value: "software"), URLQueryItem(name: "country", value: store), URLQueryItem(name: "limit", value: "10")]
+        return url?.url
+    }
+
+    /// The icon of the first app in the answer that carries the bank's name, or was made by it.
+    public static func appIcon(in answer: Data, for brand: Brand) -> URL? {
+        struct Answer: Decodable { struct App: Decodable { var trackName: String?; var sellerName: String?; var artworkUrl512: String? }; var results: [App] }
+        let apps = (try? JSONDecoder().decode(Answer.self, from: answer))?.results ?? []
+        func named(_ text: String?) -> Bool { text.flatMap(Brand.match)?.id == brand.id }
+        let app = apps.first { named($0.trackName) && named($0.sellerName) } ?? apps.first { named($0.trackName) } ?? apps.first { named($0.sellerName) }
+        return app?.artworkUrl512.flatMap(URL.init).flatMap { $0.scheme == "https" ? $0 : nil }
+    }
+
     private static func attribute(_ name: String, _ tag: String) -> String {
         guard let regex = try? Regex("\\s\(name)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))").ignoresCase(), let match = tag.firstMatch(of: regex) else { return "" }
         return (1...3).lazy.compactMap { match.output[$0].substring }.first.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""

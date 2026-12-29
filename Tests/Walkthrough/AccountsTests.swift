@@ -61,7 +61,7 @@ final class AccountsTests: XCTestCase {
         XCTAssertTrue(app.buttons["widget-worth"].waitForExistence(timeout: 10))
         resetWidgets()
         app.buttons["Arrange accounts"].firstMatch.tap()
-        for kind in ["history", "balance"] { find(app.buttons["add-\(kind)"].firstMatch).tap() }
+        for kind in ["cards", "history", "balance"] { find(app.buttons["add-\(kind)"].firstMatch).tap() }
         app.buttons["Done"].firstMatch.tap()
         shoot("assets-top-dark")
         for (kind, title) in [("parts", "What you own"), ("changes", "What moved"), ("cards", "Cards to pay"), ("history", "Growth by group"), ("balance", "Assets and debts")] {
@@ -83,8 +83,9 @@ final class AccountsTests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText("OCBC credit card")
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Credit card'")).firstMatch.waitForExistence(timeout: 5), "The type follows the name")
         shoot("assets-new")
+        // The section with a card's limit only shows for that type.
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Credit card' OR value CONTAINS 'Credit card' OR label == 'Credit limit'")).firstMatch.waitForExistence(timeout: 5), "The type follows the name")
         app.buttons["Save"].firstMatch.tap()
         app.buttons["Arrange accounts"].firstMatch.tap()
         app.buttons["Tiles"].firstMatch.tap()

@@ -99,7 +99,7 @@ final class DepthTests: XCTestCase {
     func testStatementsAndCardPayment() {
         open("accounts")
         shoot("deep-account-groups")
-        find(app.staticTexts["Rewards Card"].firstMatch).tap()
+        find(app.buttons["account-Rewards Card"].firstMatch).tap()
         XCTAssertTrue(app.buttons["Statements"].waitForExistence(timeout: 5))
         shoot("deep-card")
         app.buttons["Pay this card"].tap()

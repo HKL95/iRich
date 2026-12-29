@@ -218,7 +218,7 @@ final class WalkthroughTests: XCTestCase {
         sleep(1)
         shoot("accounts-worth")
         app.navigationBars.buttons.firstMatch.tap()
-        let card = app.staticTexts["Rewards Card"].firstMatch
+        let card = app.buttons["account-Rewards Card"].firstMatch
         for _ in 0..<5 where !card.exists || card.frame.maxY > app.frame.height - 110 { app.swipeUp(velocity: .slow) }
         card.tap()
         sleep(1)

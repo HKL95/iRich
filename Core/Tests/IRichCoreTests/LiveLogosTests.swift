@@ -29,6 +29,10 @@ final class LiveLogosTests: XCTestCase {
             if isPNG { let side = Int(head[18]) << 8 | Int(head[19]); if side >= 48 { return "LOGO ok \(brand.id) \(side) \(link.absoluteString.prefix(90))" } }
             else if head.starts(with: [0xFF, 0xD8]) || head.starts(with: [0, 0, 1, 0]) { return "LOGO maybe \(brand.id) \(link.absoluteString.prefix(90))" }
         }
+        if let search = SiteIcon.appSearch(brand), let (answer, _) = try? await session.data(from: search) {
+            if let link = SiteIcon.appIcon(in: answer, for: brand) { return "LOGO app \(brand.id) \(link.absoluteString.suffix(70))" }
+            return "LOGO noapp \(brand.id) \(status) \(answer.count)"
+        }
         return "LOGO none \(brand.id) page \(status)"
     }
 }

@@ -66,7 +66,7 @@ struct AccountWidget: Codable, Identifiable, Hashable {
         months = kind == .changes ? 1 : 12
     }
 
-    static let standard = [AccountWidget(.worth), AccountWidget(.parts), AccountWidget(.changes, isSmall: true), AccountWidget(.cards, isSmall: true)]
+    static let standard = [AccountWidget(.worth), AccountWidget(.parts, isSmall: true), AccountWidget(.changes, isSmall: true)]
 }
 
 func rangeTitle(_ months: Int) -> LocalizedStringKey {
@@ -313,7 +313,7 @@ private struct WorthWidget: View {
             if let before {
                 HStack(spacing: 5) {
                     ChangeText(amount: now.total - before, currency: base)
-                    if !isSmall { Text("since last month").opacity(0.8) }
+                    if !isSmall { Text("so far this month").opacity(0.8) }
                 }
                 .font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
             }
@@ -345,6 +345,11 @@ struct PartsBar: View {
     }
 }
 
+private extension AssetPart {
+    /// "0%" would say there is nothing.
+    var shareText: String { share > 0 && share < 0.005 ? "<1%" : share.formatted(.percent.precision(.fractionLength(0))) }
+}
+
 private struct PartName: View {
     var part: AssetPart
     var color: Color
@@ -353,7 +358,7 @@ private struct PartName: View {
             RoundedRectangle(cornerRadius: 3).fill(color).frame(width: 10, height: 10)
             Text(verbatim: part.name).lineLimit(1)
             Spacer(minLength: 4)
-            Text(part.share.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit().foregroundStyle(.secondary)
+            Text(part.shareText).monospacedDigit().foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
     }
@@ -472,6 +477,8 @@ private struct BalanceChart: View {
     var picked: Date?
 
     var body: some View {
+        // A little debt shouldn't leave half the chart empty.
+        let most = history.map(\.worth.assets.double).max() ?? 0, least = history.map(\.worth.debts.double).max() ?? 0, room = max(most, least, 1) * 0.06
         Chart(history) { month in
             BarMark(x: .value("Month", month.date, unit: .month), y: .value("Assets", month.worth.assets.double), width: .ratio(0.6))
                 .foregroundStyle(Color.income).cornerRadius(3).opacity(picked == nil || picked == month.date ? 1 : 0.4)
@@ -479,6 +486,7 @@ private struct BalanceChart: View {
                 .foregroundStyle(Color.expense).cornerRadius(3).opacity(picked == nil || picked == month.date ? 1 : 0.4)
             RuleMark(y: .value("Zero", 0)).foregroundStyle(Color.secondary.opacity(0.4)).lineStyle(StrokeStyle(lineWidth: 1))
         }
+        .chartYScale(domain: (least > 0 ? -least - room : 0)...(most + room))
         .moneyAxis()
         .chartLegend(.hidden)
     }
@@ -903,7 +911,7 @@ struct AccountsLayoutSheet: View {
                         }
                     }
                     .onMove { layout.widgets.move(fromOffsets: $0, toOffset: $1) }
-                } header: { Text("On the page") } footer: { Text("Touch and hold a row, then drag it to change the order. The menu on each widget changes its size and what it shows.") }
+                } header: { Text("On the page") } footer: { Text("Touch and hold a row, then drag it to change the order. Two half width widgets next to each other share a row. The menu on each widget changes its size and what it shows.") }
                 Section("Add a widget") {
                     ForEach(AccountWidget.Kind.allCases) { kind in
                         Button { Layout.shared.animate { layout.widgets.append(AccountWidget(kind)) }; added += 1 } label: {
@@ -911,7 +919,7 @@ struct AccountsLayoutSheet: View {
                                 IconBadge(icon: kind.icon, color: "blue", size: 32)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(kind.title).foregroundStyle(Color.primary)
-                                    Text(kind.summary).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                                    Text(kind.summary).font(.caption).foregroundStyle(Color.secondary).multilineTextAlignment(.leading)
                                 }
                                 Spacer(minLength: 4)
                                 Image(systemName: "plus.circle.fill").font(.title3)

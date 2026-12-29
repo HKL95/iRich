@@ -140,7 +140,7 @@ struct IconGrid: View {
         }
         if let brand = selection.iconBrand, !brand.site.isEmpty {
             Button { load(brand) } label: { HStack { Label("Use the bank's own logo", systemImage: "photo.badge.arrow.down"); if loading { Spacer(); ProgressView() } } }.disabled(loading)
-            if failed { Text("No logo found on \(brand.site). You can use a photo instead.").font(.footnote).foregroundStyle(.secondary) }
+            if failed { Text("No logo found for \(brand.name). You can use a photo instead.").font(.footnote).foregroundStyle(.secondary) }
         }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))], spacing: 10) {
             ForEach(brands) { brand in
