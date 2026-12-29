@@ -173,7 +173,7 @@ struct RecurringEditor: View {
             Form {
                 Section { TextField("Name", text: $r.name); TransactionField(t: $r.template) }
                 Section {
-                    Stepper(repeats, value: $r.every, in: 1...99)
+                    Stepper(r.repeats, value: $r.every, in: 1...99)
                     Picker("How often", selection: $r.unit) { ForEach(PeriodUnit.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0) } }.pickerStyle(.segmented)
                     DatePicker("First time", selection: $r.startDate)
                     Picker("Ends", selection: $ends) { Text("Never").tag(0); Text("On a date").tag(1); Text("After a number of times").tag(2) }
@@ -188,15 +188,6 @@ struct RecurringEditor: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(r.template.amount <= 0) }
             }
-        }
-    }
-
-    private var repeats: LocalizedStringKey {
-        switch r.unit {
-        case .day: r.every == 1 ? "Every day" : "Every \(r.every) days"
-        case .week: r.every == 1 ? "Every week" : "Every \(r.every) weeks"
-        case .month: r.every == 1 ? "Every month" : "Every \(r.every) months"
-        case .year: r.every == 1 ? "Every year" : "Every \(r.every) years"
         }
     }
 
@@ -630,5 +621,17 @@ struct ClaimsView: View {
     private func months(_ list: [Transaction]) -> [(start: Date, items: [Transaction])] {
         let c = Calendar.current
         return Dictionary(grouping: list) { c.dateInterval(of: .month, for: $0.date)!.start }.sorted { $0.key > $1.key }.map { ($0.key, $0.value) }
+    }
+}
+
+extension Recurring {
+    /// How often it repeats, such as "Every 2 weeks".
+    var repeats: LocalizedStringKey {
+        switch unit {
+        case .day: every == 1 ? "Every day" : "Every \(every) days"
+        case .week: every == 1 ? "Every week" : "Every \(every) weeks"
+        case .month: every == 1 ? "Every month" : "Every \(every) months"
+        case .year: every == 1 ? "Every year" : "Every \(every) years"
+        }
     }
 }

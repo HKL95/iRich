@@ -91,7 +91,7 @@ struct RecurringDetail: View {
             RecordList(transactions: made) {
                 Section {
                     TransactionRow(t: rule.template)
-                    LabeledContent("Repeats", value: String(localized: "Every \(rule.every) × \(tr(rule.unit.rawValue.capitalized))"))
+                    LabeledContent("Repeats") { Text(rule.repeats) }
                     if isOpen, !rule.paused { LabeledContent("Next", value: rule.date(at: rule.nextIndex, p).formatted(date: .long, time: .shortened)) }
                     LabeledContent("Recorded so far") { made.count == 1 ? Text("1 time") : Text("\(made.count) times") }
                     if !made.isEmpty { LabeledContent("Total") { MoneyText(made.reduce(0) { $0 + $1.net }, rule.template.currency) } }
