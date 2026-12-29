@@ -84,6 +84,36 @@ final class WalkthroughTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No records this month"].waitForNonExistence(timeout: 5))
     }
 
+    func testGroupedCategoryIcons() {
+        open("home")
+        app.buttons["Add record"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Coffee & snacks"].waitForExistence(timeout: 5), "Subcategories are in view without opening a category")
+        shoot("icons-groups")
+        app.buttons["Coffee & snacks"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Coffee & snacks"].firstMatch.isSelected)
+        app.buttons["Home"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Utilities"].waitForExistence(timeout: 5))
+        sleep(1)
+        shoot("icons-jumped")
+        for key in ["9", "9"] { app.buttons[key].firstMatch.tap() }
+        app.buttons["Utilities"].firstMatch.tap()
+        app.buttons["Save"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["-$99.00"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Utilities"].firstMatch.exists)
+        app.terminate()
+        app.launchArguments = ["-demo", "-AppleLanguages", "(en)", "-screen", "more"]
+        app.launch()
+        row("Categories").tap()
+        app.buttons["Add category"].firstMatch.tap()
+        let name = app.textFields["Name"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Haircut")
+        app.swipeUp(velocity: .slow)
+        shoot("icons-editor")
+        XCTAssertTrue(app.staticTexts["Food and drink"].waitForExistence(timeout: 5))
+    }
+
     func testFoldADayAndPickABar() {
         open("home")
         let record = app.staticTexts["-$32.60"].firstMatch

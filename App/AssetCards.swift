@@ -325,7 +325,7 @@ struct PartsBar: View {
     }
 }
 
-private extension AssetPart {
+extension AssetPart {
     /// "0%" would say there is nothing.
     var shareText: String { share > 0 && share < 0.005 ? "<1%" : share.formatted(.percent.precision(.fractionLength(0))) }
 }
@@ -344,17 +344,26 @@ private struct PartName: View {
     }
 }
 
-private struct PartsRing: View {
+struct PartsRing: View {
     var parts: [AssetPart]
     var colors: PartColors
     var picked: String?
+    /// How much of the middle is empty. Nothing makes it a pie.
+    var hole = 0.68
+    var showsShares = false
 
     var body: some View {
         Chart(parts) { part in
-            SectorMark(angle: .value("Amount", part.amount.double), innerRadius: .ratio(0.68), angularInset: 1.5)
+            SectorMark(angle: .value("Amount", part.amount.double), innerRadius: .ratio(hole), angularInset: 1.5)
                 .cornerRadius(3)
                 .foregroundStyle(colors.color(part))
                 .opacity(picked == nil || picked == part.id ? 1 : 0.35)
+                .annotation(position: .overlay) {
+                    // A thin slice has no room for text.
+                    if showsShares, part.share >= 0.07 {
+                        Text(part.shareText).font(.caption2.bold()).padding(.horizontal, 5).padding(.vertical, 2).background(.regularMaterial, in: Capsule())
+                    }
+                }
                 .accessibilityLabel(part.name)
                 .accessibilityValue(part.share.formatted(.percent.precision(.fractionLength(0))))
         }
@@ -363,7 +372,7 @@ private struct PartsRing: View {
 }
 
 /// The parts of a whole as blocks, each as big as its share.
-private struct PartsBlocks: View {
+struct PartsBlocks: View {
     var parts: [AssetPart]
     var colors: PartColors
     var currency: String
@@ -395,7 +404,7 @@ private struct PartsBlocks: View {
 }
 
 /// The parts of a whole as one bar each, longest first.
-private struct PartsRows: View {
+struct PartsRows: View {
     var parts: [AssetPart]
     var colors: PartColors
     var currency: String

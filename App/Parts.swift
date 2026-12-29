@@ -36,6 +36,7 @@ struct IconBadge: View {
     private var badge: some View {
         let style = Layout.shared.icons, tint = Color.named(color)
         return IconImage(icon: icon)
+            .symbolVariant(.fill)
             .font(.system(size: size * (style == .plain || icon.isEmojiIcon ? 0.58 : 0.45), weight: .semibold))
             .foregroundStyle(style == .solid ? Color.white : tint)
             .frame(width: size, height: size)
@@ -113,9 +114,9 @@ struct CategoryPicker: View {
         Picker(title, selection: $selection) {
             Text(none).tag(UUID?.none)
             ForEach(store.db.topCategories(kind)) { parent in
-                IconLabel(parent.name, parent.icon).tag(Optional(parent.id))
-                ForEach(store.db.children(of: parent.id)) { child in
-                    Text("    \(child.name)").tag(Optional(child.id))
+                Section {
+                    IconLabel(parent.name, parent.icon).fontWeight(.semibold).tag(Optional(parent.id))
+                    ForEach(store.db.children(of: parent.id)) { child in IconLabel(child.name, child.icon).tag(Optional(child.id)) }
                 }
             }
             // Keep an archived choice visible, or the picker would show nothing.

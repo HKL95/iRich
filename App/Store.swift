@@ -127,6 +127,20 @@ final class Store {
         }
     }
 
+    /// Takes new exchange rates. They are not a change by the user: they don't count as an edit for sync or make a backup due.
+    func takeRates(_ new: [String: Decimal], isAsked: Bool) {
+        // An offered Undo would no longer fit. The next minute brings new rates.
+        if isAsked { undo = nil }
+        guard undo == nil else { return }
+        let moved = db.movedRates(new), now = Date()
+        guard !moved.isEmpty || (db.settings.ratesUpdated.map { abs(now.timeIntervalSince($0)) > 600 } ?? true) || isAsked else { return }
+        var kept = db
+        if !moved.isEmpty, kept.keepPaidAmounts(now: now) { change { $0 = kept } }
+        db.settings.rates.merge(moved) { $1 }
+        db.settings.ratesUpdated = now
+        saveSoon(isEdit: false)
+    }
+
     // MARK: Sync
 
     func startSync() {
@@ -181,9 +195,9 @@ final class Store {
         } catch { syncProblem = error.localizedDescription }
     }
 
-    private func saveSoon() {
+    private func saveSoon(isEdit: Bool = true) {
         revision += 1
-        BackupFolder.isDue = true
+        if isEdit { BackupFolder.isDue = true }
         saveTask?.cancel()
         saveTask = Task {
             try? await Task.sleep(for: .milliseconds(400))
@@ -230,6 +244,7 @@ final class Store {
         if copy.postDue() > 0 { change { $0.postDue() } }
         guard !isDemo else { return }
         sortAccountsOnce()
+        matchIconsOnce()
         // The rest can wait until the app has finished opening, and mostly runs away from the main thread.
         refreshTask?.cancel()
         refreshTask = Task {
@@ -244,6 +259,7 @@ final class Store {
             }
             await sync()
         }
+        Task { await LiveRates.shared.update(self) }
     }
 
     /// Earlier imports left most accounts grey and in Other. Puts them right the first time this version opens, and tells the user on the Accounts page.
@@ -255,6 +271,14 @@ final class Store {
         guard count > 0 else { return }
         change { $0.sortAccounts() }
         defaults.set(count, forKey: "sortedCount")
+    }
+
+    /// Subcategories used to share their parent's icon. Gives those nobody chose an icon for one that fits their name, the first time this version opens.
+    private func matchIconsOnce() {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: "matchedIconsOnce") else { return }
+        defaults.set(true, forKey: "matchedIconsOnce")
+        if !db.categoriesToMatch.isEmpty { change { $0.matchCategoryIcons() } }
     }
 
     func replace(with new: Database) {

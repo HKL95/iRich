@@ -10,9 +10,9 @@ public enum LiveError: Error { case unreadable }
 /// One share, fund, coin, index or currency pair, with its prices over a day or longer.
 public struct Quote: Codable, Hashable, Identifiable, Sendable {
     public enum Range: String, Codable, CaseIterable, Sendable {
-        case day = "1d", week = "5d", month = "1mo", year = "1y"
+        case day = "1d", week = "5d", month = "1mo", quarter = "3mo", year = "1y", years = "5y"
         /// How far apart the points of the line are.
-        var step: String { self == .day ? "5m" : self == .week ? "30m" : "1d" }
+        var step: String { self == .day ? "5m" : self == .week ? "30m" : self == .years ? "1wk" : "1d" }
     }
     public struct Point: Codable, Hashable, Sendable {
         public var date: Date

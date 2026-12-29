@@ -76,32 +76,64 @@ struct IconGrid: View {
     @State private var apps: [BankLogos.App]?
     @State private var photo: PhotosPickerItem?
 
-    /// Each symbol with words that find it. Symbols this version of iOS doesn't have are left out.
-    private static let icons: [(name: String, words: String)] = [
-        ("fork.knife", "food meal eat restaurant"), ("cup.and.saucer", "coffee tea cafe"), ("mug", "coffee tea"), ("takeoutbag.and.cup.and.straw", "fast food takeaway"),
+    /// Each symbol with words that find it, by theme. Symbols this version of iOS doesn't have are left out.
+    private static let themes: [(title: LocalizedStringKey, icons: [(name: String, words: String)])] = [
+        ("Food and drink", [
+        ("fork.knife", "food meal eat restaurant"), ("cup.and.saucer", "coffee tea cafe"), ("sun.horizon", "breakfast morning"), ("mug", "coffee tea"), ("takeoutbag.and.cup.and.straw", "fast food takeaway"),
         ("wineglass", "drink bar alcohol"), ("birthday.cake", "cake dessert party"), ("carrot", "vegetable groceries"), ("fish", "seafood"), ("cart", "groceries supermarket"),
-        ("basket", "groceries market"), ("tram", "train metro mrt transport"), ("bus", "transport"), ("car", "drive taxi"), ("bicycle", "bike cycle"), ("scooter", "bike"),
-        ("fuelpump", "petrol gas fuel"), ("parkingsign", "parking"), ("ev.charger", "electric charge"), ("road.lanes", "toll highway"), ("airplane", "flight travel"),
+        ("basket", "groceries market"), 
+        ]),
+        ("Transport", [
+            ("tram", "train metro mrt transport"), ("bus", "transport"), ("car", "drive taxi"), ("bicycle", "bike cycle"), ("scooter", "bike"),
+        ("fuelpump", "petrol gas fuel"), ("parkingsign", "parking"), ("ev.charger", "electric charge"), ("road.lanes", "toll highway"), 
+        ]),
+        ("Travel", [
+            ("airplane", "flight travel"),
         ("ferry", "boat ship"), ("bed.double", "hotel sleep"), ("suitcase", "travel luggage trip"), ("map", "travel"), ("tent", "camping"), ("beach.umbrella", "holiday beach"),
-        ("bag", "shopping"), ("handbag", "shopping bag"), ("tshirt", "clothes"), ("shoe", "shoes"), ("eyeglasses", "glasses optical"), ("comb", "hair beauty"), ("scissors", "hair cut"),
+        
+        ]),
+        ("Shopping", [
+            ("bag", "shopping"), ("handbag", "shopping bag"), ("tshirt", "clothes"), ("shoe", "shoes"), ("eyeglasses", "glasses optical"), ("comb", "hair beauty"), ("scissors", "hair cut"),
         ("desktopcomputer", "computer electronics"), ("laptopcomputer", "computer electronics"), ("iphone", "phone mobile"), ("headphones", "audio music"), ("tv", "television streaming"),
-        ("printer", "office"), ("house", "home rent"), ("building.2", "apartment condo property"), ("key", "rent keys"), ("sofa", "furniture"), ("lamp.table", "furniture light"),
+        ("printer", "office"), 
+        ]),
+        ("Home and bills", [
+            ("house", "home rent"), ("building.2", "apartment condo property"), ("key", "rent keys"), ("sofa", "furniture"), ("lamp.table", "furniture light"),
         ("washer", "laundry"), ("refrigerator", "kitchen appliance"), ("bolt", "electricity power"), ("drop", "water"), ("flame", "gas heating"), ("wifi", "internet"),
         ("simcard", "mobile plan phone"), ("phone", "call"), ("trash", "waste"), ("hammer", "repair tools"), ("wrench.and.screwdriver", "repair service"), ("paintbrush", "art renovation"),
-        ("cross.case", "medical doctor health"), ("pills", "medicine pharmacy"), ("stethoscope", "doctor clinic"), ("syringe", "vaccine"), ("mouth", "dentist teeth"),
+        
+        ]),
+        ("Health and sport", [
+            ("cross.case", "medical doctor health"), ("pills", "medicine pharmacy"), ("stethoscope", "doctor clinic"), ("syringe", "vaccine"), ("mouth", "dentist teeth"),
         ("dumbbell", "gym fitness"), ("figure.run", "sport running"), ("figure.pool.swim", "swimming sport"), ("sportscourt", "sport"), ("heart", "health love"),
-        ("gamecontroller", "games"), ("film", "movies cinema"), ("music.note", "music concert"), ("ticket", "event show"), ("theatermasks", "theatre show"), ("camera", "photo"),
+        
+        ]),
+        ("Fun", [
+            ("gamecontroller", "games"), ("film", "movies cinema"), ("music.note", "music concert"), ("ticket", "event show"), ("theatermasks", "theatre show"), ("camera", "photo"),
         ("party.popper", "party celebration"), ("play.rectangle", "streaming video subscription"), ("arrow.triangle.2.circlepath", "subscription repeat"), ("icloud", "cloud subscription"),
-        ("book", "reading education"), ("books.vertical", "library education"), ("book.closed", "ledger"), ("graduationcap", "school education"), ("pencil", "stationery school"),
-        ("backpack", "school"), ("newspaper", "news"), ("briefcase", "work salary job"), ("building", "office work"), ("envelope", "mail post"), ("shippingbox", "delivery parcel"),
-        ("doc.text", "document bill tax"), ("percent", "interest fee discount"), ("banknote", "cash money"), ("creditcard", "card"), ("wallet.bifold", "wallet"), ("building.columns", "bank tax"),
+        
+        ]),
+        ("Learning and work", [
+            ("book", "reading education"), ("books.vertical", "library education"), ("book.closed", "ledger"), ("graduationcap", "school education"), ("pencil", "stationery school"),
+        ("backpack", "school"), ("newspaper", "news"), ("briefcase", "work salary job"), ("building", "office work"), ("envelope", "mail post"), ("shippingbox", "delivery parcel"), ("arrow.down.app", "app software download"),
+        
+        ]),
+        ("Money", [
+            ("doc.text", "document bill tax"), ("percent", "interest fee discount"), ("banknote", "cash money"), ("creditcard", "card"), ("arrow.uturn.backward", "refund cashback"), ("wallet.bifold", "wallet"), ("building.columns", "bank tax"),
         ("chart.line.uptrend.xyaxis", "investment stocks"), ("chart.pie", "fund investment"), ("bitcoinsign.circle", "crypto"), ("dollarsign.circle", "money"), ("tray.full", "savings"),
-        ("lock.shield", "insurance security"), ("umbrella", "insurance"), ("giftcard", "voucher"), ("gift", "present"), ("sparkles", "bonus"), ("star", "favourite"), ("trophy", "prize award"),
+        ("lock.shield", "insurance security"), ("umbrella", "insurance"), 
+        ]),
+        ("People and life", [
+            ("giftcard", "voucher"), ("gift", "present"), ("sparkles", "bonus"), ("star", "favourite"), ("trophy", "prize award"),
         ("figure.2.and.child.holdinghands", "family children"), ("stroller", "baby"), ("figure.child", "kids child"), ("person", "me"), ("person.2", "friends"), ("person.3", "team group"),
-        ("hands.clap", "charity donation"), ("pawprint", "pet dog cat"), ("leaf", "plant garden"), ("tree", "nature garden"), ("sun.max", "summer weather"), ("moon", "night"),
+        ("hands.clap", "charity donation"), ("pawprint", "pet dog cat"), ("leaf", "plant garden"), ("tree", "nature garden"), 
+        ]),
+        ("Everything else", [
+            ("sun.max", "summer weather"), ("moon", "night"),
         ("globe", "world overseas"), ("flag", "goal country"), ("location", "place"), ("clock", "time"), ("calendar", "date"), ("tag", "label"), ("cube", "thing"), ("puzzlepiece", "hobby toy"),
         ("square.grid.2x2", "other"), ("ellipsis.circle", "other more"),
-    ].filter { UIImage(systemName: $0.0) != nil }.map { (name: $0.0, words: $0.1) }
+        ]),
+    ].map { theme in (title: theme.0, icons: theme.1.filter { UIImage(systemName: $0.0) != nil }.map { (name: $0.0, words: $0.1) }) }
 
     /// The bank in the account's name, or those the search finds.
     private var brands: [Brand] {
@@ -116,9 +148,12 @@ struct IconGrid: View {
         Task { apps = await BankLogos.search(words); searching = false }
     }
 
-    private var shown: [String] {
+    /// The themes, with only the icons the search finds.
+    private var shown: [(title: LocalizedStringKey, icons: [String])] {
         let word = text.trimmingCharacters(in: .whitespaces).lowercased()
-        return Self.icons.filter { word.isEmpty || $0.name.contains(word) || $0.words.contains(word) }.map(\.name)
+        return Self.themes.map { theme in
+            (title: theme.title, icons: theme.icons.filter { word.isEmpty || $0.name.contains(word) || $0.words.contains(word) }.map(\.name))
+        }.filter { !$0.icons.isEmpty }
     }
 
     var body: some View {
@@ -165,24 +200,27 @@ struct IconGrid: View {
                 }
             }
         }
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))], spacing: 10) {
-            ForEach(brands) { brand in
-                Button { selection = brand.icon } label: {
-                    BrandTile(brand: brand, size: 42)
-                        .overlay { if selection == brand.icon { RoundedRectangle(cornerRadius: 14).stroke(Color.primary, lineWidth: 2).padding(-3) } }
+        VStack(alignment: .leading, spacing: 14) {
+            if !brands.isEmpty {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))], spacing: 10) {
+                    ForEach(brands) { brand in
+                        Button { selection = brand.icon } label: {
+                            BrandTile(brand: brand, size: 42)
+                                .overlay { if selection == brand.icon { RoundedRectangle(cornerRadius: 14).stroke(Color.primary, lineWidth: 2).padding(-3) } }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(brand.name)
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(brand.name)
             }
-            ForEach(shown, id: \.self) { icon in
-                Button { selection = icon } label: {
-                    Image(systemName: icon)
-                        .frame(width: 42, height: 42)
-                        .foregroundStyle(selection == icon ? Color.white : Color.primary)
-                        .background(selection == icon ? Color.named(color) : Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
+            let shown = self.shown
+            ForEach(shown.indices, id: \.self) { i in
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(shown[i].title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))], spacing: 10) {
+                        ForEach(shown[i].icons, id: \.self) { symbol($0) }
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(icon.replacingOccurrences(of: ".", with: " "))
             }
         }
         .padding(.vertical, 6)
@@ -191,5 +229,17 @@ struct IconGrid: View {
             try? await Task.sleep(for: .milliseconds(600))
             if !Task.isCancelled { await Logos.shared.want([Brand.match(name), selection.iconBrand].compactMap { $0 }) }
         }
+    }
+
+    private func symbol(_ icon: String) -> some View {
+        Button { selection = icon } label: {
+            Image(systemName: icon)
+                .symbolVariant(.fill)
+                .frame(width: 42, height: 42)
+                .foregroundStyle(selection == icon ? Color.white : Color.named(color))
+                .background(selection == icon ? Color.named(color) : Color.named(color).opacity(0.13), in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(icon.replacingOccurrences(of: ".", with: " "))
     }
 }

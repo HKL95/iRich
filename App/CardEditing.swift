@@ -24,7 +24,8 @@ enum CardLook {
         "assets.cards": ("creditcard", "red"), "assets.debts": ("person.2", "teal"), "assets.account": ("building.columns", "blue"),
         "live.clock": ("clock", "indigo"), "live.stocks": ("chart.line.uptrend.xyaxis.circle", "green"), "live.news": ("newspaper", "red"),
         "live.weather": ("cloud.sun", "teal"), "live.rates": ("dollarsign.arrow.circlepath", "green"), "live.storage": ("internaldrive", "gray"),
-        "live.countdown": ("hourglass", "orange"),
+        "live.countdown": ("hourglass", "orange"), "live.rate": ("chart.line.uptrend.xyaxis", "teal"), "live.stock": ("chart.xyaxis.line", "green"),
+        "live.compare": ("globe", "blue"),
     ]
 
     @MainActor static func of(_ kind: CardKind) -> (icon: String, color: String) {
