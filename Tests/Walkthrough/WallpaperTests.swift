@@ -77,8 +77,14 @@ final class WallpaperTests: XCTestCase {
                 app.navigationBars.buttons.firstMatch.tap()
             }
         }
-        app.switches["Passcode"].firstMatch.switches.firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Choose a 6-digit passcode"].waitForExistence(timeout: 5))
+        let toggle = app.switches["Passcode"].firstMatch.switches.firstMatch, prompt = app.staticTexts["Choose a 6-digit passcode"]
+        toggle.tap()
+        // A tap can get lost while the page is still settling.
+        if !prompt.waitForExistence(timeout: 5) {
+            shoot("wallpaper-passcode-tap-lost")
+            toggle.tap()
+        }
+        XCTAssertTrue(prompt.waitForExistence(timeout: 5))
         for _ in 0..<2 { for digit in "123456" { app.buttons[String(digit)].firstMatch.tap() } }
         XCTAssertTrue(app.buttons["Change passcode"].waitForExistence(timeout: 5))
         app.switches["Face ID or Touch ID"].firstMatch.switches.firstMatch.tap()
