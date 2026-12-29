@@ -207,7 +207,7 @@ struct AccountPeriodsView: View {
                                         Text("In"); MoneyText(period.moneyIn, account.currency)
                                         Text("· Out"); MoneyText(period.moneyOut, account.currency)
                                         Spacer()
-                                        Text("\(period.count) records")
+                                        Text(recordCount(period.count))
                                     }
                                     .font(.caption).foregroundStyle(.secondary)
                                 }

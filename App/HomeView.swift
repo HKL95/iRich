@@ -312,7 +312,7 @@ struct RecordList<Header: View>: View {
                     Spacer()
                     Button("Delete", role: .destructive) {
                         let ids = selection
-                        store.change(undo: String(localized: "Deleted \(ids.count) records")) { $0.delete(ids) }
+                        store.change(undo: ids.count == 1 ? String(localized: "Record deleted") : String(localized: "Deleted \(ids.count) records")) { $0.delete(ids) }
                         selection = []
                         mode = .inactive
                     }
@@ -445,7 +445,7 @@ struct SearchView: View {
                 } else {
                     let ids = Set(results.map(\.id))
                     let totals = store.db.totals(store.db.entries(ledgerID: nil).filter { ids.contains($0.transactionID) })
-                    LabeledContent("\(results.count) records") {
+                    LabeledContent(recordCount(results.count)) {
                         HStack { MoneyText(totals.income, store.db.settings.baseCurrency, sign: true); MoneyText(-totals.expense, store.db.settings.baseCurrency) }
                     }
                 }
@@ -610,7 +610,7 @@ struct BatchSheet: View {
                     choice("Exclude from income/expense", $change.excludeFromStats)
                 } footer: { Text("Refunds, claim payments and claims already paid back stay as they are.") }
             }
-            .navigationTitle("Change \(ids.count) records")
+            .navigationTitle(ids.count == 1 ? "Change 1 record" : "Change \(ids.count) records")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -629,7 +629,7 @@ struct BatchSheet: View {
         final.payee = payee.isEmpty ? nil : payee
         let newTag = tag.trimmingCharacters(in: CharacterSet(charactersIn: "# "))
         final.addTag = newTag.isEmpty ? nil : newTag
-        if final != BatchChange() { store.change(undo: String(localized: "Changed \(ids.count) records")) { $0.apply(final, to: ids) } }
+        if final != BatchChange() { store.change(undo: ids.count == 1 ? String(localized: "Changed 1 record") : String(localized: "Changed \(ids.count) records")) { $0.apply(final, to: ids) } }
         dismiss()
         done()
     }

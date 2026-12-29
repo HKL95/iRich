@@ -85,7 +85,7 @@ final class DepthTests: XCTestCase {
         find(app.staticTexts["-$32.60"].firstMatch).tap()
         XCTAssertTrue(app.buttons["Change 1"].waitForExistence(timeout: 5), seen)
         app.buttons["Change 1"].tap()
-        XCTAssertTrue(app.navigationBars["Change 1 records"].waitForExistence(timeout: 5), seen)
+        XCTAssertTrue(app.navigationBars["Change 1 record"].waitForExistence(timeout: 5), seen)
         shoot("deep-batch")
         app.buttons["Cancel"].firstMatch.tap()
         app.buttons["Delete"].firstMatch.tap()
