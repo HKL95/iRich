@@ -17,7 +17,7 @@ struct BudgetsView: View {
                 if !rows.isEmpty {
                     Section(unit == .week ? "Weekly" : unit == .month ? "Monthly" : "Yearly") {
                         ForEach(rows) { budget in
-                            Button { editing = budget } label: { BudgetRow(budget: budget) }.buttonStyle(.plain)
+                            NavigationLink { BudgetDetail(id: budget.id) } label: { BudgetRow(budget: budget) }
                         }
                         .onDelete { offsets in
                             let ids = offsets.map { rows[$0].id }
@@ -48,6 +48,9 @@ struct BudgetRow: View {
                 MoneyText(status.spent, base)
             }
             BudgetBar(status: status, currency: base)
+            if let daily = status.perDay() {
+                HStack(spacing: 4) { MoneyText(daily, base); Text("a day until \(status.interval.end.addingTimeInterval(-1).formatted(.dateTime.day().month()))") }.font(.caption).foregroundStyle(.secondary)
+            }
             if status.carried != 0 {
                 HStack(spacing: 4) { Text("Carried over"); MoneyText(status.carried, base, sign: true) }.font(.caption).foregroundStyle(.secondary)
             }
@@ -103,15 +106,15 @@ struct RecurringView: View {
         let db = store.db, p = db.periods
         List {
             if db.recurring.isEmpty { EmptyNote(title: "Nothing repeats yet", icon: "repeat", text: "Add rent, salary, subscriptions or regular transfers, and iRich records them on time.") }
+            Section { NavigationLink { UpcomingView() } label: { Label("Coming up", systemImage: "calendar.badge.clock") } }
             ForEach(db.recurring) { r in
-                Button { editing = r } label: {
+                NavigationLink { RecurringDetail(id: r.id) } label: {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack { Text(r.name); Spacer(); MoneyText(r.template.net, r.template.currency) }
                         Text(status(r, db, p)).font(.caption).foregroundStyle(.secondary)
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
             }
             .onMove { from, to in store.change { $0.recurring.move(fromOffsets: from, toOffset: to) } }
             .onDelete { offsets in store.change { $0.recurring.remove(atOffsets: offsets) } }
@@ -141,12 +144,14 @@ struct RecurringView: View {
 struct TransactionField: View {
     @Environment(Store.self) private var store
     @Binding var t: Transaction
+    /// Templates can leave the amount for later.
+    var allowsZero = false
     @State private var editing: EntryRequest?
     var body: some View {
         Button { editing = EntryRequest(transaction: t, isNew: t.amount == 0) } label: {
-            if t.amount == 0 { Text("Set the amount and category") } else { TransactionRow(t: t).foregroundStyle(Color.primary) }
+            if t.amount == 0, !allowsZero || t.categoryID == nil && t.kind != .transfer { Text("Set the amount and category") } else { TransactionRow(t: t).foregroundStyle(Color.primary) }
         }
-        .sheet(item: $editing) { request in EntryView(request: request) { t = $0 } }
+        .sheet(item: $editing) { request in EntryView(request: request, allowsZero: allowsZero) { t = $0 } }
     }
 }
 
@@ -260,16 +265,17 @@ struct InstallmentEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("What did you buy?", text: $plan.name)
-                    AmountField(title: "Price", value: $plan.principal)
+                    Picker("Type", selection: Binding(get: { plan.isCardBill == true }, set: { plan.isCardBill = $0 ? true : nil })) { Text("Something I bought").tag(false); Text("A card bill").tag(true) }.pickerStyle(.segmented)
+                    TextField(plan.isCardBill == true ? "Name" : "What did you buy?", text: $plan.name)
+                    AmountField(title: plan.isCardBill == true ? "Amount to spread" : "Price", value: $plan.principal)
                     AmountField(title: "Total interest", value: $plan.totalInterest)
                     CurrencyPicker(selection: $plan.currency)
                     Stepper("Monthly bills: \(plan.periods)", value: $plan.periods, in: 1...120)
                     DatePicker("First bill", selection: $plan.firstDate, displayedComponents: .date)
-                }
+                } footer: { if plan.isCardBill == true { Text("The purchases on the bill are already recorded, so only the interest counts as new spending.") } }
                 Section {
                     AccountPicker(title: "Account", selection: $plan.accountID)
-                    CategoryPicker(kind: .expense, selection: $plan.categoryID)
+                    CategoryPicker(title: plan.isCardBill == true ? "Interest category" : "Category", kind: .expense, selection: $plan.categoryID)
                     LedgerPicker(selection: $plan.ledgerID)
                 }
                 Section {
@@ -298,7 +304,7 @@ struct InstallmentEditor: View {
                         store.change { $0.saveInstallment(plan) }
                         dismiss()
                     }
-                    .disabled(plan.principal <= 0)
+                    .disabled(plan.principal <= 0 || plan.isCardBill == true && plan.accountID == nil)
                 }
             }
         }
@@ -317,7 +323,11 @@ struct TemplatesView: View {
             if list.isEmpty { EmptyNote(title: "No templates yet", icon: "bolt", text: "Save something you buy often, then record it with two taps from the Records screen.") }
             ForEach(list) { template in
                 Button { editing = template } label: {
-                    VStack(alignment: .leading) { Text(template.name).font(.headline); TransactionRow(t: template.transaction) }
+                    VStack(alignment: .leading) {
+                        HStack { Text(template.name).font(.headline); Spacer(); if template.transaction.amount == 0 { Text("Any amount").font(.caption).foregroundStyle(.secondary) } }
+                        TransactionRow(t: template.transaction)
+                        if !store.db.canPost(template.transaction) { Label("Its account or ledger was deleted", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.red) }
+                    }
                 }
                 .buttonStyle(.plain)
             }
@@ -352,7 +362,13 @@ struct TemplateEditor: View {
     var body: some View {
         NavigationStack {
             // Binding has its own `transaction` property, so ours has to be spelled out.
-            Form { TextField("Name", text: $template.name); TransactionField(t: $template[dynamicMember: \.transaction]) }
+            Form {
+                Section { TextField("Name", text: $template.name); TransactionField(t: $template[dynamicMember: \.transaction], allowsZero: true) }
+                    footer: { Text("Leave the amount empty for something whose price changes. iRich then asks for it each time.") }
+                if template.transaction.amount > 0 {
+                    Toggle("Let me check it before it is saved", isOn: Binding(get: { template.asksFirst == true }, set: { template.asksFirst = $0 ? true : nil }))
+                }
+            }
                 .navigationTitle("Template")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -364,7 +380,7 @@ struct TemplateEditor: View {
                             }
                             dismiss()
                         }
-                        .disabled(template.name.isEmpty || template.transaction.amount <= 0)
+                        .disabled(template.name.isEmpty)
                     }
                 }
         }
@@ -380,21 +396,16 @@ struct SavingsView: View {
     var body: some View {
         List {
             if store.db.savings.isEmpty { EmptyNote(title: "No savings goals yet", icon: "star", text: "Save a fixed amount, take the 52-week or 365-day challenge, or work towards a target.") }
-            ForEach(store.db.savings) { goal in
-                NavigationLink { SavingDetail(id: goal.id) } label: {
-                    HStack(spacing: 12) {
-                        IconBadge(icon: goal.icon, color: goal.color)
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack { Text(goal.name); Spacer(); Text(goal.fraction.formatted(.percent.precision(.fractionLength(0)))).foregroundStyle(.secondary) }
-                            ProgressView(value: goal.fraction).tint(.named(goal.color))
-                            HStack(spacing: 4) { MoneyText(goal.saved, goal.currency); Text(verbatim: "/"); MoneyText(goal.target, goal.currency) }
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
+            let open = store.db.savings.filter { $0.archived != true }, archived = store.db.savings.filter { $0.archived == true }
+            if open.count > 1 { LabeledContent("Saved in all") { MoneyText(open.reduce(0) { $0 + store.db.toBase($1.saved, $1.currency) }, store.db.settings.baseCurrency) } }
+            ForEach(open) { row($0) }
+                .onDelete { offsets in let ids = offsets.map { open[$0].id }; store.change(undo: String(localized: "Goal deleted")) { $0.savings.removeAll { ids.contains($0.id) } } }
+                .onMove { from, to in
+                    var moved = open
+                    moved.move(fromOffsets: from, toOffset: to)
+                    store.change { $0.savings = moved + archived }
                 }
-            }
-            .onDelete { offsets in store.change { $0.savings.remove(atOffsets: offsets) } }
-            .onMove { from, to in store.change { $0.savings.move(fromOffsets: from, toOffset: to) } }
+            if !archived.isEmpty { Section("Archived") { ForEach(archived) { row($0) } } }
         }
         .navigationTitle("Savings")
         .toolbar {
@@ -403,6 +414,21 @@ struct SavingsView: View {
             }
         }
         .sheet(item: $editing) { SavingEditor(goal: $0) }
+    }
+
+    private func row(_ goal: SavingGoal) -> some View {
+        NavigationLink { SavingDetail(id: goal.id) } label: {
+            HStack(spacing: 12) {
+                IconBadge(icon: goal.icon, color: goal.color)
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack { Text(goal.name); Spacer(); Text(goal.fraction.formatted(.percent.precision(.fractionLength(0)))).foregroundStyle(.secondary) }
+                    ProgressView(value: goal.fraction).tint(.named(goal.color))
+                    HStack(spacing: 4) { MoneyText(goal.saved, goal.currency); Text(verbatim: "/"); MoneyText(goal.target, goal.currency) }
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        }
     }
 }
 
@@ -431,6 +457,7 @@ struct SavingEditor: View {
                     LabeledContent("Total", value: goal.target.money(goal.currency))
                 }
                 Section { AccountPicker(title: "Kept in", selection: $goal.accountID) } footer: { Text("Choose an account to record a transfer into it with each deposit.") }
+                Section { Toggle("Archived", isOn: Binding(get: { goal.archived == true }, set: { goal.archived = $0 ? true : nil })) }
                 Section("Look") { ColorRow(selection: $goal.color); IconGrid(selection: $goal.icon, color: goal.color) }
             }
             .navigationTitle("Savings goal")
@@ -457,6 +484,9 @@ struct SavingDetail: View {
     var id: UUID
     @State private var from: UUID?
     @State private var free: Decimal = 0
+    @State private var takesOut = false
+    @State private var note = ""
+    @State private var date = Date()
     @State private var editing: SavingGoal?
 
     var body: some View {
@@ -470,11 +500,20 @@ struct SavingDetail: View {
                         HStack(spacing: 4) { Text("Target"); MoneyText(goal.target, goal.currency) }.font(.caption).foregroundStyle(.secondary)
                     }
                     if let end = goal.endDate, goal.mode == .flexible { LabeledContent("Finish by", value: end.formatted(date: .abbreviated, time: .omitted)) }
-                    if goal.accountID != nil { AccountPicker(title: "Move money from", selection: $from, none: "Don't record a transfer") }
+                    if goal.accountID != nil { AccountPicker(title: takesOut ? "Move money to" : "Move money from", selection: $from, none: "Don't record a transfer") }
                 }
-                Section("Add any amount") {
+                Section(takesOut ? "Take money out" : "Add any amount") {
+                    Picker("Type", selection: $takesOut) { Text("Put in").tag(false); Text("Take out").tag(true) }.pickerStyle(.segmented)
                     AmountField(title: "Amount", value: $free)
-                    Button("Add deposit") { store.change { $0.deposit(free, to: id, step: nil, from: from) }; free = 0 }.disabled(free <= 0)
+                    DatePicker("Date", selection: $date, displayedComponents: .date)
+                    TextField("Note", text: $note)
+                    Button(takesOut ? "Take out" : "Add deposit") {
+                        store.change { db in
+                            if takesOut { db.withdraw(free, from: id, to: from, date: date, note: note) } else { db.deposit(free, to: id, step: nil, from: from, date: date, note: note) }
+                        }
+                        free = 0; note = ""; date = Date()
+                    }
+                    .disabled(free <= 0 || takesOut && free > goal.saved)
                 }
                 if !planned.isEmpty {
                     Section("Plan") {
@@ -493,8 +532,8 @@ struct SavingDetail: View {
                 }
                 let extra = goal.deposits.filter { $0.step == nil }.sorted { $0.date > $1.date }
                 if !extra.isEmpty {
-                    Section("Other deposits") {
-                        ForEach(extra) { d in LabeledContent(d.date.formatted(date: .abbreviated, time: .omitted)) { MoneyText(d.amount, goal.currency) } }
+                    Section("Other deposits and withdrawals") {
+                        ForEach(extra) { d in LabeledContent { MoneyText(d.amount, goal.currency, sign: true) } label: { Text(d.date.formatted(date: .abbreviated, time: .omitted)); if let note = d.note { Text(note) } } }
                             .onDelete { offsets in let ids = offsets.map { extra[$0].id }; store.change { db in ids.forEach { db.removeDeposit($0, from: id) } } }
                     }
                 }
@@ -518,21 +557,67 @@ struct SavingDetail: View {
 struct ClaimsView: View {
     @Environment(Store.self) private var store
     @State private var claiming: Transaction?
+    @State private var text = ""
+    @State private var chosen = Set<UUID>()
+    @State private var choosing = false
+    @State private var many = false
 
     var body: some View {
-        let db = store.db, pending = db.pendingClaims
-        let settled = db.transactions.filter { $0.claim == .settled }.sorted { $0.date > $1.date }
+        let db = store.db, base = db.settings.baseCurrency
+        let pending = db.pendingClaims.filter(matches)
+        let settled = db.transactions.filter { $0.claim == .settled && matches($0) }.sorted { $0.date > $1.date }
+        let picked = pending.filter { chosen.contains($0.id) }
         List {
             if pending.isEmpty && settled.isEmpty { EmptyNote(title: "Nothing to claim", icon: "person.badge.clock", text: "Turn on To be reimbursed when you add an expense someone will pay back.") }
             if !pending.isEmpty {
                 Section {
-                    LabeledContent("Waiting for") { MoneyText(pending.reduce(0) { $0 + db.toBase($1.net - db.refunded($1.id), $1.currency) }, db.settings.baseCurrency) }
-                    ForEach(pending) { t in Button { claiming = t } label: { TransactionRow(t: t, showsDate: true) }.buttonStyle(.plain) }
+                    LabeledContent("Waiting for") { MoneyText(pending.reduce(0) { $0 + owed($1, db) }, base) }
+                    if choosing {
+                        Button(picked.count == pending.count ? "Select none" : "Select all") { chosen = picked.count == pending.count ? [] : Set(pending.map(\.id)) }
+                    }
+                    ForEach(pending) { t in
+                        Button { if choosing { if chosen.remove(t.id) == nil { chosen.insert(t.id) } } else { claiming = t } } label: {
+                            HStack {
+                                if choosing { Image(systemName: chosen.contains(t.id) ? "checkmark.circle.fill" : "circle").foregroundStyle(chosen.contains(t.id) ? Layout.shared.accentColor : .secondary) }
+                                TransactionRow(t: t, showsDate: true)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
                 } header: { Text("Waiting") } footer: { Text("Tap an expense when the money arrives. These don't count as spending.") }
             }
-            if !settled.isEmpty { Section("Reimbursed") { ForEach(settled) { TransactionRow(t: $0, showsDate: true) } } }
+            ForEach(months(settled), id: \.start) { month in
+                Section {
+                    ForEach(month.items) { TransactionRow(t: $0, showsDate: true) }
+                } header: {
+                    HStack { Text("Reimbursed"); Text(month.start.formatted(.dateTime.month(.wide).year())); Spacer(); MoneyText(month.items.reduce(0) { $0 + db.toBase($1.net, $1.currency) }, base) }
+                }
+            }
         }
+        .listLook()
+        .searchable(text: $text, prompt: "Note, payee, tag or category")
         .navigationTitle("Reimbursements")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { Button(choosing ? "Done" : "Select") { choosing.toggle(); chosen = [] }.disabled(pending.isEmpty) }
+            if choosing {
+                ToolbarItem(placement: .bottomBar) {
+                    Button("Reimburse \(picked.count)") { many = true }
+                        .disabled(picked.isEmpty || Set(picked.map(\.currency)).count > 1)
+                }
+            }
+        }
         .sheet(item: $claiming) { ClaimSheet(expense: $0) }
+        .sheet(isPresented: $many) { ClaimManySheet(claims: picked) { choosing = false; chosen = [] } }
+    }
+
+    private func owed(_ t: Transaction, _ db: Database) -> Decimal { db.toBase(t.net - db.refunded(t.id), t.currency) }
+
+    private func matches(_ t: Transaction) -> Bool {
+        text.isEmpty || ([t.note, t.payee, store.db.categoryPath(t.categoryID)] + t.tags).contains { $0.localizedCaseInsensitiveContains(text) }
+    }
+
+    private func months(_ list: [Transaction]) -> [(start: Date, items: [Transaction])] {
+        let c = Calendar.current
+        return Dictionary(grouping: list) { c.dateInterval(of: .month, for: $0.date)!.start }.sorted { $0.key > $1.key }.map { ($0.key, $0.value) }
     }
 }

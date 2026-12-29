@@ -1,17 +1,58 @@
+import AppIntents
 import IRichCore
 import SwiftUI
 import WidgetKit
 
-struct Entry: TimelineEntry {
-    var date: Date
-    var data: WidgetSnapshot?
+/// The ledgers a widget can show, read from what the app saved for the widgets.
+struct Book: AppEntity {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Ledger"
+    static let defaultQuery = BookQuery()
+    var id: UUID
+    var name: String
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
 }
 
-struct Provider: TimelineProvider {
-    private func load() -> WidgetSnapshot? {
+struct BookQuery: EntityQuery {
+    private func all() -> [Book] { (WidgetSnapshot.saved()?.books ?? []).map { Book(id: $0.id, name: $0.name) } }
+    func entities(for ids: [UUID]) async throws -> [Book] { all().filter { ids.contains($0.id) } }
+    func suggestedEntities() async throws -> [Book] { all() }
+}
+
+struct MonthOptions: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "Income and expense"
+    @Parameter(title: "Ledger") var book: Book?
+    @Parameter(title: "Hide income", default: false) var hidesIncome: Bool
+}
+
+struct MonthProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> Entry { Entry(date: Date(), data: nil) }
+    func snapshot(for options: MonthOptions, in context: Context) async -> Entry { entry(options, Date()) }
+    func timeline(for options: MonthOptions, in context: Context) async -> Timeline<Entry> {
+        let now = entry(options, Date())
+        guard let end = now.data?.dayEnd, end > now.date else { return Timeline(entries: [now], policy: .atEnd) }
+        return Timeline(entries: [now, entry(options, end)], policy: .atEnd)
+    }
+
+    private func entry(_ options: MonthOptions, _ date: Date) -> Entry {
+        Entry(date: date, data: WidgetSnapshot.saved()?.showing(options.book?.id), hidesIncome: options.hidesIncome)
+    }
+}
+
+extension WidgetSnapshot {
+    static func saved() -> WidgetSnapshot? {
         guard let url = AppGroup.snapshotURL, let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONDecoder().decode(WidgetSnapshot.self, from: data)
     }
+}
+
+struct Entry: TimelineEntry {
+    var date: Date
+    var data: WidgetSnapshot?
+    var hidesIncome = false
+}
+
+struct Provider: TimelineProvider {
+    private func load() -> WidgetSnapshot? { .saved() }
 
     func placeholder(in context: Context) -> Entry { Entry(date: Date(), data: nil) }
     func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) { completion(Entry(date: Date(), data: load())) }
@@ -58,7 +99,7 @@ struct MonthWidgetView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 8) { Figure(title: "Spent this month", value: entry.money(entry.monthExpense), large: true); Figure(title: "Today", value: entry.money(entry.today)) }
                 Spacer()
-                VStack(alignment: .leading, spacing: 8) { Figure(title: "Income", value: entry.money(entry.monthIncome), large: true); if entry.budgetLeft != nil { Figure(title: "Budget left", value: entry.money(entry.budgetLeft)) } }
+                VStack(alignment: .leading, spacing: 8) { if !entry.hidesIncome { Figure(title: "Income", value: entry.money(entry.monthIncome), large: true) }; if entry.budgetLeft != nil { Figure(title: "Budget left", value: entry.money(entry.budgetLeft)) } }
             }
         default:
             VStack(alignment: .leading, spacing: 8) {
@@ -73,7 +114,7 @@ struct MonthWidgetView: View {
 
 struct MonthWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "month", provider: Provider()) { MonthWidgetView(entry: $0).containerBackground(.background, for: .widget).widgetURL(URL(string: "irich://stats")) }
+        AppIntentConfiguration(kind: "month", intent: MonthOptions.self, provider: MonthProvider()) { MonthWidgetView(entry: $0).containerBackground(.background, for: .widget).widgetURL(URL(string: "irich://stats")) }
             .configurationDisplayName("Income and expense")
             .description("This month and today at a glance.")
             .supportedFamilies([.systemSmall, .systemMedium, .accessoryInline, .accessoryRectangular])
@@ -147,7 +188,42 @@ struct PayableWidget: Widget {
     }
 }
 
+struct SavingsWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    var entry: Entry
+    var body: some View {
+        let goals = entry.data?.goals ?? []
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Savings").font(.caption).foregroundStyle(.secondary)
+            if goals.isEmpty { Text("No savings goals yet").font(.headline) }
+            ForEach(goals.prefix(3), id: \.self) { goal in
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack {
+                        Text(goal.name).lineLimit(1)
+                        Spacer()
+                        if family != .systemSmall { Text(goal.saved.money(goal.currency)).monospacedDigit() }
+                    }
+                    .font(.caption.weight(.semibold))
+                    ProgressView(value: min(max((goal.saved / goal.target).double, 0), 1)).tint(.named(goal.color))
+                }
+                .privacySensitive()
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+struct SavingsWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "savings", provider: Provider()) { SavingsWidgetView(entry: $0).containerBackground(.background, for: .widget).widgetURL(URL(string: "irich://")) }
+            .configurationDisplayName("Savings")
+            .description("How far along your savings goals are.")
+            .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
 @main
 struct IRichWidgets: WidgetBundle {
-    var body: some Widget { MonthWidget(); QuickWidget(); PayableWidget() }
+    var body: some Widget { MonthWidget(); QuickWidget(); PayableWidget(); SavingsWidget() }
 }

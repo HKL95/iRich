@@ -84,6 +84,7 @@ struct MainView: View {
             }
         }
         .sensoryFeedback(.selection, trigger: tab)
+        .overlay(alignment: .bottom) { UndoBar().padding(.bottom, 132) }
         .sheet(item: $entry) { EntryView(request: $0).navigationTransition(.zoom(sourceID: "add", in: zoom)) }
         .sheet(isPresented: $smart) { SmartView() }
         .sheet(isPresented: $computer) {

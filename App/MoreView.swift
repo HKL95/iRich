@@ -14,14 +14,18 @@ struct MoreView: View {
                     link("Recurring", "repeat") { RecurringView() }
                     link("Installments", "square.stack.3d.up") { InstallmentsView() }
                     link("Savings", "star") { SavingsView() }
+                    link("Lent and borrowed", "person.2") { DebtsView() }
                     link("Reimbursements", "person.badge.clock") { ClaimsView() }
                 }
                 Section("Organise") {
                     link("Categories", "square.grid.2x2") { CategoriesView() }
+                    link("Tags", "tag") { TagsView() }
+                    link("Payees", "storefront") { PayeesView() }
                     link("Ledgers", "books.vertical") { LedgersView() }
                     link("Templates", "bolt") { TemplatesView() }
                     link("Currencies", "dollarsign.arrow.circlepath") { CurrenciesView() }
                 }
+                Section { link("Map", "map") { RecordsMap() } }
                 Section("Data") {
                     link("Import", "square.and.arrow.down") { ImportView() }
                     link("Export", "square.and.arrow.up") { ExportView() }
@@ -108,9 +112,21 @@ struct SubcategoriesView: View {
         if let parent = store.db.category(parentID) {
             let children = store.db.children(of: parentID)
             List {
-                Section { Button("Edit \(parent.name)") { editing = parent } }
+                Section {
+                    Button("Edit \(parent.name)") { editing = parent }
+                    NavigationLink("Show records") {
+                        SliceRecords(slice: Slice(id: parent.id.uuidString, categoryID: parent.id, name: parent.name, amount: 0, count: 0, share: 0),
+                                     entries: store.db.entries(ledgerID: nil), income: parent.kind == .income, key: .category)
+                    }
+                    if !children.isEmpty {
+                        Menu("Give subcategories the same look") {
+                            Button("Same colour") { store.change(undo: String(localized: "Colours changed")) { $0.passDownLook(of: parentID, icon: false) } }
+                            Button("Same colour and icon") { store.change(undo: String(localized: "Icons changed")) { $0.passDownLook(of: parentID, icon: true) } }
+                        }
+                    }
+                }
                 Section("Subcategories") {
-                    ForEach(children) { c in Button { editing = c } label: { Label(c.name, systemImage: c.icon) }.foregroundStyle(.primary) }
+                    ForEach(children) { c in Button { editing = c } label: { IconLabel(c.name, c.icon) }.foregroundStyle(.primary) }
                         .onMove { from, to in store.reorder(children, from, to) }
                     Button("Add subcategory", systemImage: "plus") {
                         editing = Category(kind: parent.kind, name: "", icon: parent.icon, color: parent.color, parentID: parentID, order: children.count)
@@ -147,6 +163,7 @@ struct CategoryEditor: View {
                     }
                     if exists { Toggle("Archived", isOn: $category.archived) }
                 }
+                LedgerChoices(selection: $category.ledgerIDs)
                 Section("Look") { ColorRow(selection: $category.color); IconGrid(selection: $category.icon, color: category.color) }
                 if exists {
                     Section {
@@ -178,7 +195,7 @@ struct CategoryEditor: View {
                 Section { CategoryPicker(title: "Move records to", kind: category.kind, selection: $target, none: "No category") }
                     footer: { Text("\(category.name) and any budget for it will be deleted.") }
                 Button("Move and delete", role: .destructive) {
-                    store.change { $0.mergeCategory(category.id, into: target) }
+                    store.change(undo: String(localized: "Deleted \(category.name)")) { $0.mergeCategory(category.id, into: target) }
                     merging = false
                     dismiss()
                 }
@@ -257,7 +274,7 @@ struct LedgerEditor: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(ledger.name.isEmpty) }
             }
             .confirmationDialog("Delete \(ledger.name) and every record in it?", isPresented: $confirming, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) { store.change { $0.deleteLedger(ledger.id) }; dismiss() }
+                Button("Delete", role: .destructive) { store.change(undo: String(localized: "Deleted \(ledger.name)")) { $0.deleteLedger(ledger.id) }; dismiss() }
             }
         }
     }
@@ -482,11 +499,13 @@ struct ExportView: View {
     @Environment(Store.self) private var store
     @State private var ledger: UUID?
     @State private var all = true
+    @State private var filter = SearchFilter()
+    @State private var filtering = false
     @State private var interval = DateInterval(start: Calendar.current.startOfDay(for: Date().addingTimeInterval(-30 * 86400)), end: Calendar.current.startOfDay(for: Date().addingTimeInterval(86400)))
     @State private var file: ShareFile?
 
     private var records: [Transaction] {
-        store.db.transactions.filter { t in
+        (filter == SearchFilter() ? store.db.transactions : store.db.search(filter)).filter { t in
             (ledger == nil || t.ledgerID == ledger) && (all || (t.date >= interval.start && t.date < interval.end))
         }
     }
@@ -500,6 +519,7 @@ struct ExportView: View {
                 }
                 Toggle("All dates", isOn: $all)
                 if !all { DateRangeRows(interval: $interval) }
+                Button(filter == SearchFilter() ? "More filters" : "More filters (on)", systemImage: "line.3.horizontal.decrease.circle") { filtering = true }
                 LabeledContent("Records", value: "\(records.count)")
             }
             Section {
@@ -514,6 +534,7 @@ struct ExportView: View {
             .disabled(records.isEmpty)
         }
         .navigationTitle("Export")
+        .sheet(isPresented: $filtering) { FilterSheet(filter: $filter) }
         .sheet(item: $file) { ShareSheet(url: $0.url) }
     }
 }
@@ -598,6 +619,11 @@ struct PreferencesView: View {
     @Environment(Store.self) private var store
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("quickOpen") private var quickOpen = false
+    @AppStorage(Locator.key) private var findsPlace = false
+    @AppStorage("rowTime") private var showsTime = false
+    @AppStorage("rowPlace") private var showsPlace = false
+    @AppStorage("rowNoteFirst") private var noteFirst = false
+    @AppStorage("keepFilters") private var keepsFilters = false
 
     var body: some View {
         Form {
@@ -607,7 +633,16 @@ struct PreferencesView: View {
                 Picker("Month starts on day", selection: setting(\.monthStartDay)) { ForEach(1..<29, id: \.self) { Text("\($0)").tag($0) } }
                 Picker("Week starts on", selection: setting(\.weekStart)) { Text("Sunday").tag(1); Text("Monday").tag(2); Text("Saturday").tag(7) }
             } footer: { Text("Set the month to start on payday to budget from one salary to the next.") }
-            AccountPicker(title: "Account for new records", selection: setting(\.defaultAccountID))
+            Section {
+                AccountPicker(title: "Account for new records", selection: setting(\.defaultAccountID))
+                Toggle("Fill in the place by itself", isOn: $findsPlace)
+            } footer: { Text("iRich looks up where you are when you start a new record. Apple Maps turns the position into a name.") }
+            Section("In the list of records") {
+                Toggle("Show the time", isOn: $showsTime)
+                Toggle("Show the place", isOn: $showsPlace)
+                Toggle("Show the note before the category", isOn: $noteFirst)
+            }
+            Section { Toggle("Keep search filters", isOn: $keepsFilters) } footer: { Text("Search opens with the filters you used last time.") }
         }
         .navigationTitle("Preferences")
     }

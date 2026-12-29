@@ -6,16 +6,21 @@ struct AccountsView: View {
     @Environment(Store.self) private var store
     @State private var adding = false
     @State private var showHidden = false
+    @State private var text = ""
+    @State private var editing: Account?
+    /// Headings the user folded away, one per line.
+    @AppStorage("foldedGroups") private var folded = ""
 
     var body: some View {
         NavigationStack {
             let db = store.db, base = db.settings.baseCurrency
             let balances = db.balances(), worth = db.netWorth()
-            let visible = db.accounts.filter { !$0.archived && (showHidden || !$0.hidden) }.sorted { $0.order < $1.order }
-            let groups = Dictionary(grouping: visible) { $0.group.isEmpty ? $0.type.title : $0.group }
-            let order = visible.map { $0.group.isEmpty ? $0.type.title : $0.group }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+            let searching = !text.isEmpty
+            let visible = db.accounts.filter { !$0.archived && (showHidden || searching || !$0.hidden) && (!searching || $0.name.localizedCaseInsensitiveContains(text) || $0.heading.localizedCaseInsensitiveContains(text) || $0.note.localizedCaseInsensitiveContains(text)) }.sorted { $0.order < $1.order }
+            let groups = Dictionary(grouping: visible, by: \.heading), closed = Set(folded.split(separator: "\n").map(String.init))
+            let order = visible.map(\.heading).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
             List {
-                Section {
+                if !searching { Section {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Net worth").font(.subheadline).foregroundStyle(.secondary)
                         MoneyText(worth.total, base).font(.system(.largeTitle, design: .rounded).weight(.semibold))
@@ -26,13 +31,33 @@ struct AccountsView: View {
                     }
                     .padding(.vertical, 6)
                     NavigationLink { NetWorthView() } label: { Label("Net worth over time", systemImage: "chart.xyaxis.line") }
-                }
+                    NavigationLink { DebtsView() } label: { Label("Lent and borrowed", systemImage: "person.2") }
+                } }
                 ForEach(order, id: \.self) { name in
-                    Section(name) {
-                        ForEach(groups[name] ?? []) { account in
+                    let isClosed = closed.contains(name) && !searching
+                    Section {
+                        ForEach(isClosed ? [] : groups[name] ?? []) { account in
                             NavigationLink(value: account.id) { AccountRow(account: account, balance: balances[account.id] ?? 0) }
+                                .swipeActions(edge: .trailing) {
+                                    Button("Edit", systemImage: "pencil") { editing = account }.tint(.blue)
+                                    Button(account.hidden ? "Show" : "Hide", systemImage: account.hidden ? "eye" : "eye.slash") { set(account) { $0.hidden.toggle() } }.tint(.gray)
+                                    Button("Archive", systemImage: "archivebox") { set(account) { $0.archived = true } }.tint(.orange)
+                                }
                         }
                         .onMove { from, to in move(groups[name] ?? [], from, to) }
+                    } header: {
+                        Button { fold(name, closed) } label: {
+                            HStack {
+                                Text(name)
+                                Image(systemName: "chevron.down").font(.caption2.bold()).rotationEffect(.degrees(isClosed ? -90 : 0))
+                                Spacer()
+                                MoneyText((groups[name] ?? []).reduce(0) { $0 + ($1.type == .allowance ? 0 : db.toBase(balances[$1.id] ?? 0, $1.currency)) }, base)
+                            }
+                            .font(.footnote)
+                        }
+                        .foregroundStyle(.secondary)
+                        .textCase(nil)
+                        .accessibilityHint(isClosed ? "Opens the group" : "Folds the group")
                     }
                 }
                 if db.accounts.contains(where: { $0.hidden && !$0.archived }) { Toggle("Show hidden accounts", isOn: $showHidden) }
@@ -44,6 +69,7 @@ struct AccountsView: View {
                 }
             }
             .listLook()
+            .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search accounts")
             .animation(Layout.shared.motion, value: visible.map(\.id))
             .navigationTitle("Accounts")
             .navigationBarTitleDisplayMode(.inline)
@@ -53,7 +79,16 @@ struct AccountsView: View {
                 ToolbarItem(placement: .primaryAction) { Button("Add account", systemImage: "plus") { adding = true } }
             }
             .sheet(isPresented: $adding) { AccountEditor(account: nil) }
+            .sheet(item: $editing) { AccountEditor(account: $0) }
         }
+    }
+
+    private func set(_ account: Account, _ change: (inout Account) -> Void) {
+        store.change { db in if let i = db.accounts.firstIndex(where: { $0.id == account.id }) { change(&db.accounts[i]) } }
+    }
+
+    private func fold(_ name: String, _ closed: Set<String>) {
+        Layout.shared.animate { folded = closed.symmetricDifference([name]).sorted().joined(separator: "\n") }
     }
 
     private func move(_ group: [Account], _ from: IndexSet, _ to: Int) {
@@ -82,7 +117,9 @@ struct AccountRow: View {
             IconBadge(icon: account.icon, color: account.color, size: Layout.shared.density.badge)
             VStack(alignment: .leading, spacing: 2) {
                 Text(account.name)
-                if let credit = store.db.creditStatus(account.id), credit.statementDue > 0 {
+                if let shared = store.db.allowance(account.id) {
+                    Text("Starts again on \(shared.resets.formatted(.dateTime.day().month()))").font(.caption).foregroundStyle(.secondary)
+                } else if let credit = store.db.creditStatus(account.id), credit.statementDue > 0 {
                     HStack(spacing: 3) {
                         MoneyText(credit.statementDue, account.currency)
                         Text("due \(credit.dueDate.formatted(.dateTime.day().month()))")
@@ -91,7 +128,10 @@ struct AccountRow: View {
                 } else if !account.note.isEmpty { Text(account.note).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             }
             Spacer()
-            MoneyText(balance, account.currency)
+            // A shared card has no balance of its own, only what is left to spend.
+            if let left = store.db.allowance(account.id)?.left {
+                VStack(alignment: .trailing, spacing: 2) { MoneyText(left, account.currency); Text("left to spend").font(.caption2).foregroundStyle(.secondary) }
+            } else { MoneyText(balance, account.currency) }
         }
     }
 }
@@ -145,23 +185,51 @@ struct AccountDetail: View {
     @State private var reconciling = false
     @State private var actual: Decimal = 0
     @State private var count = false
+    @State private var entry: EntryRequest?
+    @State private var plan: InstallmentPlan?
+    @State private var repaying = false
+    @State private var forgiving = false
 
     var body: some View {
         if let account = store.db.account(id) {
             let list = store.db.transactions.filter { $0.accountID == id || $0.toAccountID == id }.sorted { $0.date > $1.date }
             RecordList(transactions: list) {
                 Section {
-                    VStack(alignment: .leading, spacing: 4) {
+                    if let shared = store.db.allowance(id) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Left to spend").font(.subheadline).foregroundStyle(.secondary)
+                            if let left = shared.left { MoneyText(left, account.currency).font(.system(.largeTitle, design: .rounded).weight(.semibold)) }
+                            if let limit = account.creditLimit, limit > 0 { ProgressView(value: min(max((shared.spent / limit).double, 0), 1)) }
+                        }
+                        LabeledContent("Spent since it started again") { MoneyText(shared.spent, account.currency) }
+                        LabeledContent("Starts again on", value: shared.resets.formatted(date: .abbreviated, time: .omitted))
+                    } else { VStack(alignment: .leading, spacing: 4) {
                         Text(account.balanceTitle).font(.subheadline).foregroundStyle(.secondary)
                         MoneyText(store.db.balance(id), account.currency).font(.system(.largeTitle, design: .rounded).weight(.semibold))
-                    }
+                    } }
                     if let credit = store.db.creditStatus(id) {
                         LabeledContent("Statement still to pay") { MoneyText(credit.statementDue, account.currency) }
                         LabeledContent("Due date", value: credit.dueDate.formatted(date: .abbreviated, time: .omitted))
                         if let available = credit.available { LabeledContent("Credit available") { MoneyText(available, account.currency) } }
+                        if let limit = account.creditLimit, limit > 0 {
+                            ProgressView(value: min((credit.outstanding / limit).double, 1)) { Text("\((credit.outstanding / limit).double.formatted(.percent.precision(.fractionLength(0)))) of your limit used").font(.caption) }
+                        }
                     }
                     if account.loan != nil { NavigationLink("Repayment plan") { LoanPlanView(id: id) } }
-                    Button("Match the real balance") { actual = store.db.balance(id); reconciling = true }
+                    if account.type != .allowance { Button("Match the real balance") { actual = store.db.balance(id); reconciling = true } }
+                }
+                Section {
+                    NavigationLink { AccountPeriodsView(id: id) } label: { Label(account.statementDay == nil ? "By month" : "Statements", systemImage: "list.bullet.rectangle.portrait") }
+                    if account.type == .creditCard {
+                        Button("Pay this card", systemImage: "arrow.down.to.line") { pay(account) }
+                        Button("Pay it off in instalments", systemImage: "square.stack.3d.up") { startPlan(account) }
+                    }
+                    if account.type == .receivable || account.type == .payable, store.db.balance(id) != 0 {
+                        if let day = account.settleBy { LabeledContent("Pay back by", value: day.formatted(date: .abbreviated, time: .omitted)) }
+                        Button("Record a repayment", systemImage: "arrow.left.arrow.right") { repaying = true }
+                        Button("Write off the rest", systemImage: "xmark.circle", role: .destructive) { forgiving = true }
+                    }
+                    Button("Add a record here", systemImage: "plus") { add(account) }
                 }
                 if list.isEmpty { Section { EmptyNote(title: "No records yet", icon: "tray", text: "Records that use this account appear here.") } }
             }
@@ -170,7 +238,44 @@ struct AccountDetail: View {
             .toolbar { Button("Edit") { editing = true } }
             .sheet(isPresented: $editing) { AccountEditor(account: account) }
             .sheet(isPresented: $reconciling) { reconcile(account) }
+            .sheet(item: $entry) { EntryView(request: $0) }
+            .sheet(item: $plan) { InstallmentEditor(plan: $0) }
+            .sheet(isPresented: $repaying) { RepaySheet(debt: account) }
+            .confirmationDialog(account.type == .payable ? "Write off what you still owe? It counts as income." : "Write off what is still owed to you? It counts as an expense.", isPresented: $forgiving, titleVisibility: .visible) {
+                Button("Write off", role: .destructive) { store.change(undo: String(localized: "Debt written off")) { $0.forgive(id) } }
+            }
         } else { Color.clear.onAppear { dismiss() } }
+    }
+
+    /// Opens a transfer to the card, filled in with what is due.
+    private func pay(_ card: Account) {
+        let db = store.db, credit = db.creditStatus(id)
+        let due = credit.map { $0.statementDue > 0 ? $0.statementDue : $0.outstanding } ?? max(0, -db.balance(id))
+        let source = db.account(db.settings.defaultAccountID).flatMap { $0.id == id || $0.archived ? nil : $0 }
+            ?? db.openAccounts().first { $0.type == .bank && $0.id != id }
+        var t = Transaction(ledgerID: db.settings.defaultLedgerID, kind: .transfer, amount: due, currency: card.currency, date: Date())
+        t.accountID = source?.id
+        t.toAccountID = id
+        t.note = String(localized: "Card payment")
+        // A transfer is written in the sender's currency.
+        if let source, source.currency != card.currency { t.amount = db.convert(due, from: card.currency, to: source.currency); t.currency = source.currency; t.toAmount = due }
+        entry = EntryRequest(transaction: t, isNew: true)
+    }
+
+    private func startPlan(_ card: Account) {
+        let db = store.db, credit = db.creditStatus(id)
+        var new = InstallmentPlan(name: card.name, ledgerID: db.settings.defaultLedgerID, currency: card.currency,
+                                  principal: credit?.statementDue ?? max(0, -db.balance(id)), periods: 12, firstDate: Calendar.current.startOfDay(for: Date()))
+        new.accountID = id
+        new.isCardBill = true
+        new.categoryID = db.category(Database.starterID("Interest & fees", .expense))?.id
+        plan = new
+    }
+
+    private func add(_ account: Account) {
+        var t = Transaction(ledgerID: account.ledgerIDs?.first ?? store.db.settings.defaultLedgerID, kind: .expense, amount: 0, currency: account.currency, date: Date())
+        t.accountID = id
+        entry = EntryRequest(transaction: t, isNew: true)
     }
 
     private func reconcile(_ account: Account) -> some View {
@@ -220,11 +325,23 @@ struct AccountEditor: View {
                     Picker("Type", selection: $a.type) { ForEach(AccountType.allCases, id: \.self) { Label($0.title, systemImage: $0.icon).tag($0) } }
                         .disabled(!isNew && a.loan != nil)
                     if !a.currency.isEmpty { CurrencyPicker(selection: $a.currency).disabled(!isNew && store.db.isUsed(account: a.id)) }
-                    if a.type != .loan {
+                    if a.type != .loan, a.type != .allowance {
                         AmountField(title: "Starting balance", value: $a.openingBalance, allowsNegative: true)
                     }
-                } footer: { if a.type != .loan { Text("For money you owe, such as on a credit card, enter a minus sign.") } }
+                } footer: { if a.type == .allowance { Text("For a card someone shares with you and pays for. You see what is left of its allowance, and it stays out of your net worth.") } else if a.type != .loan { Text("For money you owe, such as on a credit card, enter a minus sign.") } }
                 if a.type == .creditCard { creditSection }
+                if a.type == .allowance {
+                    Section("Allowance") {
+                        OptionalAmountField(title: "Each month", value: $a.creditLimit)
+                        DayPicker(title: "Starts again on day", selection: $a.statementDay)
+                    }
+                }
+                if a.type == .receivable || a.type == .payable {
+                    Section {
+                        Toggle("Pay back by a date", isOn: Binding(get: { a.settleBy != nil }, set: { a.settleBy = $0 ? Calendar.current.startOfDay(for: Date().addingTimeInterval(30 * 86400)) : nil }))
+                        if a.settleBy != nil { DatePicker("Pay back by", selection: Binding(get: { a.settleBy ?? Date() }, set: { a.settleBy = Calendar.current.startOfDay(for: $0) }), displayedComponents: .date) }
+                    }
+                }
                 if a.type == .loan, let terms = Binding($loan) { LoanFields(loan: terms, isNew: isNew) }
                 Section {
                     TextField("Group, such as Family or Overseas", text: $a.group)
@@ -236,6 +353,7 @@ struct AccountEditor: View {
                         get: { store.db.settings.defaultAccountID == a.id },
                         set: { on in store.change { $0.settings.defaultAccountID = on ? a.id : nil } })).disabled(isNew)
                 }
+                LedgerChoices(selection: $a.ledgerIDs)
                 Section("Look") { ColorRow(selection: $a.color); IconGrid(selection: $a.icon, color: a.color) }
                 if !isNew { Button("Delete account", role: .destructive) { confirming = true } }
             }
@@ -252,7 +370,7 @@ struct AccountEditor: View {
                                                        method: .equalPayment, ledgerID: store.db.settings.defaultLedgerID) : nil
             }
             .confirmationDialog("Delete this account? Its records stay, but without an account. Archive it instead to keep the balance.", isPresented: $confirming, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) { store.change { $0.deleteAccount(a.id) }; dismiss() }
+                Button("Delete", role: .destructive) { store.change(undo: String(localized: "Deleted \(a.name)")) { $0.deleteAccount(a.id) }; dismiss() }
             }
         }
     }
@@ -275,7 +393,9 @@ struct AccountEditor: View {
     private func save() {
         a.name = a.name.trimmingCharacters(in: .whitespaces)
         a.group = a.group.trimmingCharacters(in: .whitespaces)
-        if a.type != .creditCard { a.creditLimit = nil; a.statementDay = nil; a.dueDay = nil }
+        if a.type != .creditCard { a.dueDay = nil; if a.type != .allowance { a.creditLimit = nil; a.statementDay = nil } }
+        if a.type != .receivable, a.type != .payable { a.settleBy = nil }
+        if a.type == .allowance { a.openingBalance = 0 }
         a.loan = a.type == .loan ? loan : nil
         store.change { db in
             if isNew { a.order = (db.accounts.map(\.order).max() ?? 0) + 1 }

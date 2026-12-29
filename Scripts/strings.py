@@ -22,6 +22,7 @@ PHRASES = {
     "Open ${screen} in ${applicationName}": "在${applicationName}打开${screen}",
 }
 PERMISSIONS = {
+    "NSLocationWhenInUseUsageDescription": ("Fill in where a record was made.", "填写记账的地点。"),
     "NSFaceIDUsageDescription": ("Unlock iRich with Face ID.", "使用面容 ID 解锁 iRich。"),
     "NSMicrophoneUsageDescription": ("Record a transaction by speaking.", "通过说话记账。"),
     "NSSpeechRecognitionUsageDescription": ("Turn what you say into a transaction.", "把你说的话变成一笔记录。"),

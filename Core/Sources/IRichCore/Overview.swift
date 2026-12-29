@@ -57,13 +57,14 @@ public extension Database {
         let list = transactions.filter { $0.accountID == id || $0.toAccountID == id }.sorted { $0.date < $1.date }
         guard let first = list.first?.date else { return [] }
         let p = periods, c = p.calendar
-        // A statement closes at the end of its day, so the next one starts the day after.
+        // A statement closes at the end of its day, so the next one starts the day after. An allowance starts again on its day.
+        let shift = account.type == .allowance ? 0 : 1
         func start(of date: Date) -> Date {
             guard let day = account.statementDay else { return p.interval(.month, containing: date).start }
-            let close = p.add(.day, 1, to: p.day(day, inMonthOf: date))
+            let close = p.add(.day, shift, to: p.day(day, inMonthOf: date))
             if date >= close { return close }
             let before = p.add(.month, -1, to: c.dateInterval(of: .month, for: date)!.start)
-            return p.add(.day, 1, to: p.day(day, inMonthOf: before))
+            return p.add(.day, shift, to: p.day(day, inMonthOf: before))
         }
         var result: [AccountPeriod] = [], from = start(of: first), balance = account.openingBalance, i = 0
         let last = max(now, list.last!.date)

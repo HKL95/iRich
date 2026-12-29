@@ -300,7 +300,7 @@ struct MapSection: View {
                         .multilineTextAlignment(.leading)
                         .padding(7)
                     } else if width >= 24, height >= 24, let category {
-                        Image(systemName: category.icon).font(.caption2).foregroundStyle(color).frame(width: width, height: height)
+                        IconImage(icon: category.icon).font(.caption2).foregroundStyle(color).frame(width: width, height: height)
                     }
                 }
                 .frame(width: width, height: height)

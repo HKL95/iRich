@@ -51,6 +51,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         NSLocalNetworkUsageDescription: Let a computer on your Wi-Fi view and edit your records.
         NSFaceIDUsageDescription: Unlock iRich with Face ID.
+        NSLocationWhenInUseUsageDescription: Fill in where a record was made.
         NSMicrophoneUsageDescription: Record a transaction by speaking.
         NSSpeechRecognitionUsageDescription: Turn what you say into a transaction.
   iRichWidgets:

@@ -79,11 +79,11 @@ struct HomeView: View {
     private var ledgerMenu: some View {
         Menu {
             Picker("Ledger", selection: Binding(get: { ledgerID }, set: { id in store.change { $0.settings.defaultLedgerID = id } })) {
-                ForEach(store.db.ledgers.filter { !$0.archived }) { Label($0.name, systemImage: $0.icon).tag($0.id) }
+                ForEach(store.db.ledgers.filter { !$0.archived }) { IconLabel($0.name, $0.icon).tag($0.id) }
             }
             Divider()
             Button("Customise this page", systemImage: "rectangle.3.group") { customizing = true }
-        } label: { Label("Switch ledger", systemImage: store.db.ledger(ledgerID)?.icon ?? "book.closed") }
+        } label: { Label { Text("Switch ledger") } icon: { IconImage(icon: store.db.ledger(ledgerID)?.icon ?? "book.closed").frame(maxWidth: 24, maxHeight: 24) } }
     }
 
     private var addBar: some View {
@@ -108,7 +108,8 @@ extension Store {
         var t = template.transaction
         t.id = UUID()
         t.date = Date()
-        change { $0.save(t) }
+        // Without an amount, or when the user wants to look first, the filled-in record opens instead.
+        if t.amount == 0 || template.asksFirst == true || !db.canPost(t) { pendingLink = .draft(t) } else { change(undo: String(localized: "Recorded \(template.name)")) { $0.save(t) } }
     }
 }
 
@@ -118,7 +119,7 @@ struct TemplateMenu: View {
         if !store.db.templates.isEmpty {
             Menu {
                 ForEach(store.db.templates.sorted { $0.order < $1.order }) { template in
-                    Button { store.use(template) } label: { Text("\(template.name)  \(template.transaction.net.money(template.transaction.currency))") }
+                    Button { store.use(template) } label: { Text(verbatim: template.transaction.amount == 0 ? template.name : "\(template.name)  \(template.transaction.net.money(template.transaction.currency))") }
                 }
             } label: {
                 Image(systemName: "bolt.fill").font(.title3).frame(width: 48, height: 48).glassEffect(.regular.interactive(), in: .circle)
@@ -264,6 +265,8 @@ struct MonthCalendar: View {
 struct RecordList<Header: View>: View {
     @Environment(Store.self) private var store
     var transactions: [Transaction]
+    /// Off when the list is sorted by something other than its date.
+    var byDay = true
     @ViewBuilder var header: Header
     @State private var selection = Set<UUID>()
     @State private var mode = EditMode.inactive
@@ -271,24 +274,31 @@ struct RecordList<Header: View>: View {
     @State private var refunding: Transaction?
     @State private var claiming: Transaction?
     @State private var batch = false
+    @State private var editing: EntryRequest?
 
-    init(transactions: [Transaction], @ViewBuilder header: () -> Header) {
+    init(transactions: [Transaction], byDay: Bool = true, @ViewBuilder header: () -> Header) {
         self.transactions = transactions
+        self.byDay = byDay
         self.header = header()
     }
 
     var body: some View {
         List(selection: $selection) {
             header
-            ForEach(store.db.dayGroups(transactions)) { group in
-                Section {
-                    ForEach(group.items) { row($0) }
-                } header: { DayHeader(day: group.id, totals: group.totals) }
+            if byDay {
+                ForEach(store.db.dayGroups(transactions)) { group in
+                    Section {
+                        ForEach(group.items) { row($0) }
+                    } header: { DayHeader(day: group.id, totals: group.totals) }
+                }
+            } else {
+                Section { ForEach(transactions) { row($0, showsDate: true) } }
             }
         }
         .listLook()
         .animation(Layout.shared.motion, value: transactions.count)
         .environment(\.editMode, $mode)
+        .safeAreaInset(edge: .top) { if mode == .active { selectionBar } }
         .toolbar {
             if mode == .active {
                 ToolbarItemGroup(placement: .bottomBar) {
@@ -298,7 +308,7 @@ struct RecordList<Header: View>: View {
                     Spacer()
                     Button("Delete", role: .destructive) {
                         let ids = selection
-                        store.change { $0.delete(ids) }
+                        store.change(undo: String(localized: "Deleted \(ids.count) records")) { $0.delete(ids) }
                         selection = []
                         mode = .inactive
                     }
@@ -309,24 +319,79 @@ struct RecordList<Header: View>: View {
         .sheet(item: $opened) { TransactionDetail(id: $0.id) }
         .sheet(item: $refunding) { RefundSheet(expense: $0) }
         .sheet(item: $claiming) { ClaimSheet(expense: $0) }
+        .sheet(item: $editing) { EntryView(request: $0) }
         .sheet(isPresented: $batch) {
             BatchSheet(ids: selection) { selection = []; mode = .inactive }
         }
     }
 
-    private func row(_ t: Transaction) -> some View {
-        Button { opened = t } label: { TransactionRow(t: t) }
+    /// How many are chosen and what they add up to.
+    private var selectionBar: some View {
+        let totals = store.db.totals(store.db.entries(ledgerID: nil).filter { selection.contains($0.transactionID) }), base = store.db.settings.baseCurrency
+        return HStack(spacing: 10) {
+            Text("\(selection.count) selected").font(.subheadline.weight(.medium))
+            if totals.expense != 0 { MoneyText(-totals.expense, base).font(.subheadline) }
+            if totals.income != 0 { MoneyText(totals.income, base, sign: true).font(.subheadline).foregroundStyle(Color.income) }
+            Spacer()
+            Button(selection.count == transactions.count ? "Select none" : "Select all") {
+                selection = selection.count == transactions.count ? [] : Set(transactions.map(\.id))
+            }
+            .font(.subheadline)
+        }
+        .lineLimit(1).minimumScaleFactor(0.7)
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .glassEffect(.regular, in: .capsule)
+        .padding(.horizontal)
+    }
+
+    private func delete(_ t: Transaction) { store.change(undo: String(localized: "Record deleted")) { $0.delete([t.id]) } }
+
+    private func row(_ t: Transaction, showsDate: Bool = false) -> some View {
+        Button { opened = t } label: { TransactionRow(t: t, showsDate: showsDate) }
             .buttonStyle(.plain)
             .tag(t.id)
             .swipeActions(edge: .trailing) {
-                Button("Delete", systemImage: "trash", role: .destructive) { store.change { $0.delete([t.id]) } }
+                Button("Delete", systemImage: "trash", role: .destructive) { delete(t) }
                 if t.claim == .pending {
                     Button("Reimburse", systemImage: "person.badge.clock") { claiming = t }.tint(.income)
                 } else if t.kind == .expense {
                     Button("Refund", systemImage: "arrow.uturn.backward") { refunding = t }.tint(.gray)
                 }
             }
-            .contextMenu { Button("Select several", systemImage: "checkmark.circle") { selection = [t.id]; mode = .active } }
+            .swipeActions(edge: .leading) {
+                if t.isEditable { Button("Edit", systemImage: "pencil") { editing = EntryRequest(transaction: t, isNew: false) }.tint(.blue) }
+            }
+            .contextMenu {
+                if t.isEditable { Button("Edit", systemImage: "pencil") { editing = EntryRequest(transaction: t, isNew: false) } }
+                if t.canBeRepeated {
+                    Button("Record it again today", systemImage: "plus.square.on.square") { editing = EntryRequest(transaction: t.repeated(on: Date()), isNew: true) }
+                    Button("Copy with the same date", systemImage: "doc.on.doc") { editing = EntryRequest(transaction: t.repeated(on: t.date), isNew: true) }
+                }
+                if t.claim == .pending {
+                    Button("Reimburse", systemImage: "person.badge.clock") { claiming = t }
+                } else if t.kind == .expense {
+                    Button("Refund", systemImage: "arrow.uturn.backward") { refunding = t }
+                }
+                Button("Select several", systemImage: "checkmark.circle") { selection = [t.id]; mode = .active }
+                Divider()
+                Button("Delete", systemImage: "trash", role: .destructive) { delete(t) }
+            }
+    }
+}
+
+extension Transaction {
+    /// Repayments and paid-back claims depend on each other, so they are deleted rather than edited.
+    var isEditable: Bool { claim != .settled && claimOf == nil }
+    var canBeRepeated: Bool { refundOf == nil && claimOf == nil }
+
+    /// A fresh copy, without the links to whatever made the first one.
+    func repeated(on date: Date) -> Transaction {
+        var copy = self
+        copy.id = UUID()
+        copy.date = date
+        copy.source = nil; copy.sourceID = nil; copy.sourceIndex = nil; copy.splitID = nil
+        copy.accountAmount = nil; copy.claim = .none; copy.photos = []
+        return copy
     }
 }
 
@@ -352,6 +417,8 @@ struct SearchView: View {
     @Environment(Store.self) private var store
     @State var filter = SearchFilter()
     @State private var showFilters = false
+    @AppStorage("keepFilters") private var keepsFilters = false
+    @AppStorage("lastFilters") private var lastFilters = Data()
 
     private var isFiltered: Bool {
         var plain = filter
@@ -361,7 +428,7 @@ struct SearchView: View {
 
     var body: some View {
         let results = filter == SearchFilter() ? [] : store.db.search(filter)
-        RecordList(transactions: results) {
+        RecordList(transactions: results, byDay: filter.order.isByDate) {
             Section {
                 if filter == SearchFilter() {
                     EmptyNote(title: "Search your records", icon: "magnifyingglass", text: "Look for a note, payee, tag, category, account or amount, or use the filters.")
@@ -381,6 +448,15 @@ struct SearchView: View {
             Button("Filters", systemImage: isFiltered ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle") { showFilters = true }
         }
         .sheet(isPresented: $showFilters) { FilterSheet(filter: $filter) }
+        .onAppear {
+            if keepsFilters, filter == SearchFilter(), let last = try? JSONDecoder().decode(SearchFilter.self, from: lastFilters) { filter = last }
+        }
+        .onChange(of: filter) { _, new in
+            guard keepsFilters else { return }
+            var plain = new
+            plain.text = ""
+            lastFilters = (try? JSONEncoder().encode(plain)) ?? Data()
+        }
     }
 }
 
@@ -405,14 +481,40 @@ struct FilterSheet: View {
                     if filter.kind != .transfer {
                         CategoryPicker(kind: filter.kind == .income ? .income : .expense, selection: $filter.categoryID, none: "Any")
                     }
-                    Picker("Tag", selection: $filter.tag) {
-                        Text("Any").tag(String?.none)
-                        ForEach(store.db.allTags, id: \.self) { Text("#\($0)").tag(Optional($0)) }
+                    if filter.kind != .transfer { Toggle("Without a category", isOn: $filter.noCategory) }
+                    Toggle("Without an account", isOn: $filter.noAccount)
+                }
+                Section {
+                    NavigationLink { TagChooser(selection: $filter.tags) } label: {
+                        LabeledContent("Tags", value: filter.tags.isEmpty ? String(localized: "Any") : filter.tags.sorted().map { "#\($0)" }.joined(separator: " "))
                     }
+                    if filter.tags.count > 1 {
+                        Picker("Match", selection: $filter.needsEveryTag) { Text("Any of these tags").tag(false); Text("All of these tags").tag(true) }
+                    }
+                    Picker("Payee", selection: $filter.payee) {
+                        Text("Any").tag(String?.none)
+                        ForEach(store.db.allPayees, id: \.self) { Text($0).tag(Optional($0)) }
+                    }
+                    .pickerStyle(.navigationLink)
+                    Picker("Reimbursement", selection: $filter.claim) {
+                        Text("Any").tag(ClaimState?.none)
+                        Text("To claim").tag(Optional(ClaimState.pending)); Text("Reimbursed").tag(Optional(ClaimState.settled)); Text("Not claimed").tag(Optional(ClaimState.none))
+                    }
+                    Picker("Currency", selection: $filter.currency) {
+                        Text("Any").tag(String?.none)
+                        ForEach(Set(store.db.transactions.map(\.currency)).sorted(), id: \.self) { Text($0).tag(Optional($0)) }
+                    }
+                    Toggle("With photos", isOn: $filter.hasPhotos)
+                    Toggle("With a discount", isOn: $filter.hasDiscount)
+                    Toggle("Left out of totals or budgets", isOn: $filter.isExcluded)
                 }
                 Section {
                     OptionalAmountField(title: "At least", value: $filter.minAmount)
                     OptionalAmountField(title: "At most", value: $filter.maxAmount)
+                }
+                Picker("Sort by", selection: $filter.order) {
+                    Text("Newest first").tag(RecordOrder.newest); Text("Oldest first").tag(RecordOrder.oldest)
+                    Text("Largest first").tag(RecordOrder.largest); Text("Smallest first").tag(RecordOrder.smallest)
                 }
                 Section {
                     Toggle("Limit dates", isOn: Binding(get: { filter.interval != nil }, set: { on in
@@ -451,28 +553,52 @@ struct BatchSheet: View {
     @Environment(\.dismiss) private var dismiss
     var ids: Set<UUID>
     var done: () -> Void
-    @State private var ledger: UUID?
-    @State private var account: UUID?
-    @State private var category: UUID?
+    @State private var change = BatchChange()
+    @State private var note = ""
+    @State private var payee = ""
     @State private var tag = ""
 
-    private var kinds: Set<TransactionKind> { Set(store.db.transactions.filter { ids.contains($0.id) }.map(\.kind)) }
+    private var chosen: [Transaction] { store.db.transactions.filter { ids.contains($0.id) } }
 
     var body: some View {
+        let kinds = Set(chosen.map(\.kind)), tags = Set(chosen.flatMap(\.tags)).sorted()
         NavigationStack {
             Form {
                 Section {
-                    Picker("Ledger", selection: $ledger) {
+                    Picker("Ledger", selection: $change.ledgerID) {
                         Text("Keep").tag(UUID?.none)
                         ForEach(store.db.ledgers.filter { !$0.archived }) { Text($0.name).tag(Optional($0.id)) }
                     }
-                    if !kinds.contains(.transfer) { AccountPicker(title: "Account", selection: $account, none: "Keep") }
-                    if kinds == [.expense] { CategoryPicker(kind: .expense, selection: $category, none: "Keep") }
-                    if kinds == [.income] { CategoryPicker(kind: .income, selection: $category, none: "Keep") }
-                    TextField("Add a tag", text: $tag)
+                    if kinds != [.transfer] { AccountPicker(title: "Account", selection: $change.accountID, none: "Keep") }
+                    if kinds == [.expense] { CategoryPicker(kind: .expense, selection: $change.categoryID, none: "Keep") }
+                    if kinds == [.income] { CategoryPicker(kind: .income, selection: $change.categoryID, none: "Keep") }
+                    Picker("Currency", selection: $change.currency) {
+                        Text("Keep").tag(String?.none)
+                        ForEach(([store.db.settings.baseCurrency] + store.db.settings.rates.keys.sorted()).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }, id: \.self) { Text($0).tag(Optional($0)) }
+                    }
+                    Toggle("Move to another day", isOn: Binding(get: { change.day != nil }, set: { change.day = $0 ? Calendar.current.startOfDay(for: chosen.first?.date ?? Date()) : nil }))
+                    if change.day != nil { DatePicker("Day", selection: Binding(get: { change.day ?? Date() }, set: { change.day = $0 }), displayedComponents: .date) }
                 } footer: {
-                    Text("Account can be changed when no transfers are selected. Category can be changed when every record is the same type.")
+                    Text("Account changes skip transfers. Category can be changed when every record is the same type. A new currency keeps the number and only changes what it is counted in.")
                 }
+                Section {
+                    TextField("Note", text: $note)
+                    if !note.isEmpty { Picker("Note", selection: $change.addsToNote) { Text("Replace").tag(false); Text("Add to the end").tag(true) }.pickerStyle(.segmented) }
+                    TextField("Payee", text: $payee)
+                    TextField("Add a tag", text: $tag)
+                    Suggestions(options: store.db.offeredTags, text: tag) { tag = $0 }
+                    if !tags.isEmpty {
+                        Picker("Remove a tag", selection: $change.removeTag) {
+                            Text("None").tag(String?.none)
+                            ForEach(tags, id: \.self) { Text("#\($0)").tag(Optional($0)) }
+                        }
+                    }
+                }
+                Section {
+                    if kinds.contains(.expense) { choice("To be reimbursed", $change.toClaim) }
+                    choice("Leave out of budgets", $change.excludeFromBudget)
+                    choice("Leave out of income and expense", $change.excludeFromStats)
+                } footer: { Text("Refunds, reimbursements and expenses already paid back stay as they are.") }
             }
             .navigationTitle("Change \(ids.count) records")
             .navigationBarTitleDisplayMode(.inline)
@@ -483,16 +609,17 @@ struct BatchSheet: View {
         }
     }
 
+    private func choice(_ title: LocalizedStringKey, _ value: Binding<Bool?>) -> some View {
+        Picker(title, selection: value) { Text("Keep").tag(Bool?.none); Text("Yes").tag(Optional(true)); Text("No").tag(Optional(false)) }
+    }
+
     private func save() {
+        var final = change
+        final.note = note.isEmpty ? nil : note
+        final.payee = payee.isEmpty ? nil : payee
         let newTag = tag.trimmingCharacters(in: CharacterSet(charactersIn: "# "))
-        store.change { db in
-            db.batch(ids) { t in
-                if let ledger { t.ledgerID = ledger }
-                if let account, t.accountID != account { t.accountID = account; t.accountAmount = nil }
-                if let category { t.categoryID = category }
-                if !newTag.isEmpty, !t.tags.contains(newTag) { t.tags.append(newTag) }
-            }
-        }
+        final.addTag = newTag.isEmpty ? nil : newTag
+        if final != BatchChange() { store.change(undo: String(localized: "Changed \(ids.count) records")) { $0.apply(final, to: ids) } }
         dismiss()
         done()
     }

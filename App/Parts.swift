@@ -31,10 +31,11 @@ struct IconBadge: View {
 
     var body: some View {
         let style = Layout.shared.icons, tint = Color.named(color)
-        Image(systemName: icon)
-            .font(.system(size: size * (style == .plain ? 0.58 : 0.45), weight: .semibold))
+        IconImage(icon: icon)
+            .font(.system(size: size * (style == .plain || icon.isEmojiIcon ? 0.58 : 0.45), weight: .semibold))
             .foregroundStyle(style == .solid ? Color.white : tint)
             .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * (style == .round ? 0.5 : 0.3)))
             .background(style == .plain ? .clear : style == .solid ? tint : tint.opacity(0.15),
                         in: RoundedRectangle(cornerRadius: size * (style == .round ? 0.5 : 0.3)))
             .accessibilityHidden(true)
@@ -91,7 +92,7 @@ struct AccountPicker: View {
         Picker(title, selection: $selection) {
             Text(none).tag(UUID?.none)
             ForEach(store.db.accounts.filter { !$0.archived || $0.id == selection }.sorted { $0.order < $1.order }) { a in
-                Label(a.name, systemImage: a.icon).tag(Optional(a.id))
+                IconLabel(a.name, a.icon).tag(Optional(a.id))
             }
         }
     }
@@ -108,7 +109,7 @@ struct CategoryPicker: View {
         Picker(title, selection: $selection) {
             Text(none).tag(UUID?.none)
             ForEach(store.db.topCategories(kind)) { parent in
-                Label(parent.name, systemImage: parent.icon).tag(Optional(parent.id))
+                IconLabel(parent.name, parent.icon).tag(Optional(parent.id))
                 ForEach(store.db.children(of: parent.id)) { child in
                     Text("    \(child.name)").tag(Optional(child.id))
                 }
@@ -127,7 +128,7 @@ struct LedgerPicker: View {
     @Binding var selection: UUID
     var body: some View {
         Picker("Ledger", selection: $selection) {
-            ForEach(store.db.ledgers.filter { !$0.archived || $0.id == selection }) { Label($0.name, systemImage: $0.icon).tag($0.id) }
+            ForEach(store.db.ledgers.filter { !$0.archived || $0.id == selection }) { IconLabel($0.name, $0.icon).tag($0.id) }
         }
     }
 }
@@ -177,44 +178,20 @@ struct ColorRow: View {
     }
 }
 
-struct IconGrid: View {
-    @Binding var selection: String
-    var color: String
-
-    static let icons = [
-        "fork.knife", "cup.and.saucer", "cart", "birthday.cake", "wineglass", "carrot", "tram", "bus", "car", "bicycle", "fuelpump", "airplane",
-        "ferry", "bed.double", "bag", "tshirt", "shoe", "desktopcomputer", "iphone", "headphones", "house", "bolt", "drop", "wifi", "washer", "sofa",
-        "hammer", "wrench.and.screwdriver", "cross.case", "pills", "dumbbell", "figure.run", "heart", "gamecontroller", "film", "music.note", "ticket",
-        "camera", "book", "graduationcap", "pencil", "briefcase", "doc.text", "percent", "banknote", "creditcard", "building.columns", "chart.line.uptrend.xyaxis",
-        "tray.full", "giftcard", "gift", "sparkles", "star", "pawprint", "leaf", "figure.2.and.child.holdinghands", "person.2", "phone", "globe", "umbrella",
-        "scissors", "paintbrush", "tag", "book.closed", "bitcoinsign.circle", "dollarsign.circle", "square.grid.2x2", "ellipsis.circle",
-    ]
-
-    var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))], spacing: 10) {
-            ForEach(Self.icons, id: \.self) { icon in
-                Button { selection = icon } label: {
-                    Image(systemName: icon)
-                        .frame(width: 42, height: 42)
-                        .foregroundStyle(selection == icon ? Color.white : Color.primary)
-                        .background(selection == icon ? Color.named(color) : Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(icon.replacingOccurrences(of: ".", with: " "))
-            }
-        }
-        .padding(.vertical, 6)
-    }
-}
-
 struct TransactionRow: View {
     @Environment(Store.self) private var store
     var t: Transaction
     var showsDate = false
+    @AppStorage("rowTime") private var showsTime = false
+    @AppStorage("rowPlace") private var showsPlace = false
+    @AppStorage("rowNoteFirst") private var noteFirst = false
+
+    private var usesNote: Bool { noteFirst && !t.note.isEmpty && t.refundOf == nil && t.claimOf == nil }
 
     private var category: Category? { store.db.category(t.categoryID) }
 
     private var title: String {
+        if usesNote { return t.note }
         if t.kind == .transfer {
             return "\(store.db.account(t.accountID)?.name ?? String(localized: "No account")) → \(store.db.account(t.toAccountID)?.name ?? String(localized: "No account"))"
         }
@@ -226,9 +203,12 @@ struct TransactionRow: View {
     private var subtitle: String {
         var parts: [String] = []
         if showsDate { parts.append(t.date.formatted(date: .abbreviated, time: .omitted)) }
+        if showsTime { parts.append(t.date.formatted(date: .omitted, time: .shortened)) }
+        if usesNote, t.kind != .transfer, let category { parts.append(category.name) }
         if t.kind != .transfer, let account = store.db.account(t.accountID) { parts.append(account.name) }
         if !t.payee.isEmpty { parts.append(t.payee) }
-        if !t.note.isEmpty { parts.append(t.note) }
+        if !t.note.isEmpty, !usesNote { parts.append(t.note) }
+        if showsPlace, !t.place.isEmpty { parts.append(t.place) }
         parts += t.tags.map { "#\($0)" }
         return parts.joined(separator: " · ")
     }
@@ -253,6 +233,7 @@ struct TransactionRow: View {
                     .foregroundStyle(t.kind == .income ? Color.income : Color.primary)
                 if t.claim == .pending { Text("To claim").font(.caption2).foregroundStyle(.secondary) }
                 if t.claim == .settled { Text("Reimbursed").font(.caption2).foregroundStyle(.secondary) }
+                if t.splitID != nil { Text("Split payment").font(.caption2).foregroundStyle(.secondary) }
                 if !t.photos.isEmpty { Image(systemName: "paperclip").font(.caption2).foregroundStyle(.secondary) }
             }
         }

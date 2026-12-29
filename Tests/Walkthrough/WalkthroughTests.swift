@@ -30,7 +30,8 @@ final class WalkthroughTests: XCTestCase {
     func testEveryPageUnderMore() {
         continueAfterFailure = true
         open("more")
-        for name in ["Edit on a computer", "Budgets", "Recurring", "Installments", "Savings", "Reimbursements", "Categories", "Ledgers", "Templates", "Currencies", "Import",
+        for name in ["Edit on a computer", "Budgets", "Recurring", "Installments", "Savings", "Lent and borrowed", "Reimbursements", "Categories", "Tags", "Payees", "Ledgers",
+                     "Templates", "Currencies", "Map", "Import",
                      "Export", "Backups", "Sync and family", "Layout and look", "Passcode", "Reminders", "Preferences", "Shortcuts and links", "About"] {
             row(name).tap()
             XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 5), "\(name) did not open")

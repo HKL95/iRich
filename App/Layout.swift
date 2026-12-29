@@ -271,7 +271,7 @@ struct QuickAddCard: View {
                         Button { store.use(template) } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(template.name).font(.subheadline.weight(.medium))
-                                MoneyText(template.transaction.net, template.transaction.currency).font(.caption).foregroundStyle(.secondary)
+                                if template.transaction.amount > 0 { MoneyText(template.transaction.net, template.transaction.currency).font(.caption).foregroundStyle(.secondary) } else { Text("Any amount").font(.caption).foregroundStyle(.secondary) }
                             }
                             .padding(.horizontal, 12).padding(.vertical, 8)
                             .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
