@@ -228,6 +228,47 @@ final class WalkthroughTests: XCTestCase {
         shoot("flow-smart")
     }
 
+    func testSettingsAreChosenByPicture() {
+        open("more")
+        row("Layout and look").tap()
+        XCTAssertTrue(app.navigationBars["Layout and look"].waitForExistence(timeout: 5))
+        let solid = app.buttons["Solid"].firstMatch
+        XCTAssertTrue(solid.waitForExistence(timeout: 5))
+        solid.tap()
+        XCTAssertTrue(solid.isSelected)
+        shoot("settings-look")
+        let tabs = app.descendants(matching: .any)["tab-stats"].firstMatch
+        for _ in 0..<8 where !tabs.exists || tabs.frame.maxY > app.frame.height - 110 { app.swipeUp(velocity: .slow) }
+        tabs.tap()
+        XCTAssertTrue(tabs.isSelected)
+        shoot("settings-look-bottom")
+        let reset = app.buttons["Back to the standard layout"].firstMatch
+        for _ in 0..<6 where !reset.exists || reset.frame.maxY > app.frame.height - 110 { app.swipeUp(velocity: .slow) }
+        reset.tap()
+        app.buttons["Reset"].firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+
+        row("Preferences").tap()
+        XCTAssertTrue(app.navigationBars["Preferences"].waitForExistence(timeout: 5))
+        shoot("settings-preferences")
+        let place = app.buttons["Show the place"].firstMatch
+        for _ in 0..<6 where !place.exists || place.frame.maxY > app.frame.height - 110 { app.swipeUp(velocity: .slow) }
+        place.tap()
+        XCTAssertTrue(place.isSelected)
+        place.tap()
+        let day = app.buttons["month-day-25"].firstMatch
+        for _ in 0..<6 where !day.exists || day.frame.maxY > app.frame.height - 110 { app.swipeUp(velocity: .slow) }
+        day.tap()
+        XCTAssertTrue(day.isSelected)
+        shoot("settings-preferences-month")
+        app.buttons["month-day-1"].firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+
+        row("Reminders").tap()
+        XCTAssertTrue(app.navigationBars["Reminders"].waitForExistence(timeout: 5))
+        shoot("settings-reminders")
+    }
+
     func testCustomiseTheRecordsPage() {
         open("home")
         app.buttons["Switch ledger"].firstMatch.tap()

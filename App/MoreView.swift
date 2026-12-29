@@ -225,11 +225,7 @@ struct MoreView: View {
         }
         Section { grid("Organise", MorePage.organising) }.listRowBackground(Color.cardRow)
         Section { grid("Your data", MorePage.data) }.listRowBackground(Color.cardRow)
-        Section {
-            Toggle(isOn: $hidden) { label("Hide amounts", "eye.slash", "gray") }
-            ForEach(MorePage.app) { row($0) }
-        }
-        .listRowBackground(Color.cardRow)
+        Section { grid("Settings", MorePage.app, hidesAmounts: true) }.listRowBackground(Color.cardRow)
     }
 
     /// A planning page with how it stands now.
@@ -253,7 +249,7 @@ struct MoreView: View {
         .accessibilityValue(status ?? "")
     }
 
-    private func grid(_ title: LocalizedStringKey, _ pages: [MorePage]) -> some View {
+    private func grid(_ title: LocalizedStringKey, _ pages: [MorePage], hidesAmounts: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             CardTitle(title)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6, alignment: .top), count: 4), spacing: 14) {
@@ -268,9 +264,24 @@ struct MoreView: View {
                     .buttonStyle(PressStyle())
                     .accessibilityLabel(page.title)
                 }
+                if hidesAmounts { hideTile }
             }
         }
         .padding(.vertical, 6)
+    }
+
+    /// Hides or shows every amount, with one tap.
+    private var hideTile: some View {
+        Button { hidden.toggle() } label: {
+            VStack(spacing: 6) {
+                IconBadge(icon: hidden ? "eye.slash" : "eye", color: hidden ? "blue" : "gray", size: 44, style: hidden ? .solid : nil)
+                Text("Hide amounts").font(.caption).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.85)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel("Hide amounts")
+        .accessibilityAddTraits(hidden ? [.isToggle, .isSelected] : .isToggle)
     }
 
     private func row(_ page: MorePage) -> some View {
@@ -292,13 +303,12 @@ private struct FavouritePages: View {
             List {
                 if !layout.pins.isEmpty {
                     Section {
-                        ForEach(layout.pins) { page in row(page, "minus.circle.fill", .red) { layout.pins.removeAll { $0 == page } } }
-                            .onMove { layout.pins.move(fromOffsets: $0, toOffset: $1) }
-                    } footer: { Text("Touch and hold a row, then drag it to change the order.") }
+                        grid(layout.pins, isPinned: true)
+                    } header: { Text("Favourites") } footer: { Text("Tap one to remove it. Drag it to move it.") }
+                    .listRowBackground(Color.cardRow)
                 }
-                Section("Add to favourites") {
-                    ForEach(MorePage.allCases.filter { !layout.pins.contains($0) }) { page in row(page, "plus.circle.fill", .green) { layout.pins.append(page) } }
-                }
+                Section("Add to favourites") { grid(MorePage.allCases.filter { !layout.pins.contains($0) }, isPinned: false) }
+                    .listRowBackground(Color.cardRow)
             }
             .listLook()
             .navigationTitle("Favourites")
@@ -307,15 +317,41 @@ private struct FavouritePages: View {
         }
     }
 
-    private func row(_ page: MorePage, _ symbol: String, _ tint: Color, _ act: @escaping () -> Void) -> some View {
-        Button { Layout.shared.animate(act) } label: {
-            HStack(spacing: 12) {
-                IconBadge(icon: page.icon, color: page.color, size: 30)
-                Text(page.title).foregroundStyle(Color.primary)
-                Spacer()
-                Image(systemName: symbol).foregroundStyle(tint)
+    private func grid(_ pages: [MorePage], isPinned: Bool) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6, alignment: .top), count: 4), spacing: 16) {
+            ForEach(pages) { page in
+                let tile = Button {
+                    Layout.shared.animate { if isPinned { Layout.shared.pins.removeAll { $0 == page } } else { Layout.shared.pins.append(page) } }
+                } label: {
+                    VStack(spacing: 6) {
+                        IconBadge(icon: page.icon, color: page.color, size: 44)
+                            .overlay(alignment: .topTrailing) {
+                                Image(systemName: isPinned ? "minus.circle.fill" : "plus.circle.fill").symbolRenderingMode(.palette)
+                                    .foregroundStyle(.white, isPinned ? Color.red : Color.green).offset(x: 7, y: -7)
+                            }
+                        Text(page.title).font(.caption).foregroundStyle(Color.primary).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.85)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel(page.title)
+                if isPinned {
+                    tile.draggable(page.rawValue).dropDestination(for: String.self) { items, _ in
+                        guard let moved = items.first.flatMap(MorePage.init) else { return false }
+                        move(moved, to: page)
+                        return true
+                    }
+                } else { tile }
             }
         }
+        .padding(.vertical, 8)
+    }
+
+    private func move(_ page: MorePage, to place: MorePage) {
+        var pins = Layout.shared.pins
+        guard page != place, let from = pins.firstIndex(of: page), let to = pins.firstIndex(of: place) else { return }
+        pins.move(fromOffsets: [from], toOffset: to > from ? to + 1 : to)
+        Layout.shared.animate { Layout.shared.pins = pins }
     }
 }
 
@@ -688,128 +724,6 @@ struct ExportView: View {
 }
 
 // MARK: Security, reminders and preferences
-
-struct SecurityView: View {
-    @AppStorage("lockDelay") private var delay = 0
-    @AppStorage("useBiometrics") private var biometrics = true
-    @State private var isOn = Passcode.isSet
-    @State private var setting = false
-    @State private var code = ""
-    @State private var first: String?
-    @State private var message: LocalizedStringKey = "Choose a 6-digit passcode"
-
-    var body: some View {
-        List {
-            Section {
-                Toggle("Passcode", isOn: Binding(get: { isOn }, set: { on in
-                    if on { start() } else { _ = Passcode.set(nil); isOn = false }
-                }))
-                if isOn {
-                    Button("Change passcode") { start() }
-                    Toggle("Face ID or Touch ID", isOn: $biometrics)
-                    Picker("Ask for passcode", selection: $delay) {
-                        Text("Right away").tag(0); Text("After 1 minute").tag(60); Text("After 5 minutes").tag(300); Text("After 15 minutes").tag(900)
-                    }
-                }
-            } footer: { Text("If you forget the passcode, the only way back in is to reinstall iRich and restore a backup.") }
-        }
-        .navigationTitle("Passcode")
-        .sheet(isPresented: $setting) {
-            VStack(spacing: 28) { Text(message).font(.headline); PinPad(code: $code) { next() } }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-    private func start() { code = ""; first = nil; message = "Choose a 6-digit passcode"; setting = true }
-
-    private func next() {
-        defer { code = "" }
-        guard let chosen = first else { first = code; message = "Enter it again"; return }
-        guard chosen == code else { first = nil; message = "Those didn't match. Choose a passcode"; return }
-        if Passcode.set(code) { isOn = true; setting = false } else { first = nil; message = "The passcode could not be saved" }
-    }
-}
-
-struct RemindersView: View {
-    @Environment(Store.self) private var store
-    @AppStorage(Reminders.dailyKey) private var daily = false
-    @AppStorage(Reminders.timeKey) private var minutes = 21 * 60
-    @AppStorage(Reminders.cardKey) private var card = false
-    @State private var denied = false
-
-    var body: some View {
-        List {
-            Section {
-                Toggle("Remind me every day to add records", isOn: $daily)
-                if daily {
-                    DatePicker("Time", selection: Binding(
-                        get: { Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: Date())! },
-                        set: { let c = Calendar.current.dateComponents([.hour, .minute], from: $0); minutes = c.hour! * 60 + c.minute! }), displayedComponents: .hourAndMinute)
-                }
-                Toggle("Remind me 2 days before a card is due", isOn: $card)
-            } footer: { if denied { Text("Notifications are off for iRich. Turn them on in the iPhone's Settings app.") } }
-        }
-        .navigationTitle("Reminders")
-        .onChange(of: daily) { _, on in apply(on) }
-        .onChange(of: card) { _, on in apply(on) }
-        .onChange(of: minutes) { _, _ in Reminders.schedule(store.db) }
-    }
-
-    private func apply(_ on: Bool) {
-        Task {
-            if on { denied = !(await Reminders.allow()) }
-            Reminders.schedule(store.db)
-        }
-    }
-}
-
-struct PreferencesView: View {
-    @Environment(Store.self) private var store
-    @AppStorage("appearance") private var appearance = "system"
-    @AppStorage("quickOpen") private var quickOpen = false
-    @AppStorage(Locator.key) private var findsPlace = false
-    @AppStorage("rowTime") private var showsTime = true
-    @AppStorage("rowPlace") private var showsPlace = false
-    @AppStorage("rowNoteFirst") private var noteFirst = false
-    @AppStorage("keepFilters") private var keepsFilters = false
-    @State private var deleting = false
-
-    var body: some View {
-        Form {
-            Picker("Appearance", selection: $appearance) { Text("Same as iPhone").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark") }
-            Toggle("Open straight to a new record", isOn: $quickOpen)
-            Section {
-                Picker("Month starts on day", selection: setting(\.monthStartDay)) { ForEach(1..<29, id: \.self) { Text("\($0)").tag($0) } }
-                Picker("Week starts on", selection: setting(\.weekStart)) { Text("Sunday").tag(1); Text("Monday").tag(2); Text("Saturday").tag(7) }
-            } footer: { Text("Set the month to start on payday to budget from one salary to the next.") }
-            Section {
-                AccountPicker(title: "Default account", selection: setting(\.defaultAccountID))
-                Toggle("Fill in the place by itself", isOn: $findsPlace)
-            } footer: { Text("iRich looks up where you are when you start a new record. Apple Maps turns the position into a name.") }
-            Section("In the list of records") {
-                Toggle("Show the time", isOn: $showsTime)
-                Toggle("Show the place", isOn: $showsPlace)
-                Toggle("Show the note before the category", isOn: $noteFirst)
-            }
-            Section { Toggle("Keep search filters", isOn: $keepsFilters) } footer: { Text("Search opens with the filters you used last time.") }
-            Section {
-                Button("Delete all records", role: .destructive) { deleting = true }.disabled(store.db.transactions.isEmpty)
-            } footer: { Text("Accounts, categories and budgets stay. You can also run Delete All Records in the Shortcuts app.") }
-        }
-        .navigationTitle("Preferences")
-        .confirmationDialog("Delete all \(store.db.transactions.count) records in iRich?", isPresented: $deleting, titleVisibility: .visible) {
-            Button("Delete all records", role: .destructive) {
-                do { try store.deleteAllRecords() } catch { store.notice = error.localizedDescription }
-            }
-        } message: {
-            Text("A copy is kept on this iPhone under Backups.") + Text(verbatim: SyncFolder.url == nil ? "" : " " + String(localized: "Devices that sync with this one will change too."))
-        }
-    }
-
-    private func setting<T>(_ path: WritableKeyPath<Settings, T>) -> Binding<T> {
-        Binding(get: { store.db.settings[keyPath: path] }, set: { v in store.change { $0.settings[keyPath: path] = v } })
-    }
-}
 
 struct ShortcutsHelp: View {
     var body: some View {
