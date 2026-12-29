@@ -173,7 +173,7 @@ struct MonthSummary: View {
             }
             HStack(spacing: 28) {
                 figure("Income", totals.income, base)
-                figure("Left over", totals.balance, base)
+                figure("Balance left", totals.balance, base)
             }
         }
         .padding(.vertical, 6)
@@ -321,7 +321,7 @@ struct RecordList<Header: View>: View {
             .swipeActions(edge: .trailing) {
                 Button("Delete", systemImage: "trash", role: .destructive) { store.change { $0.delete([t.id]) } }
                 if t.claim == .pending {
-                    Button("Reimburse", systemImage: "person.badge.clock") { claiming = t }.tint(.income)
+                    Button("Paid back", systemImage: "person.badge.clock") { claiming = t }.tint(.income)
                 } else if t.kind == .expense {
                     Button("Refund", systemImage: "arrow.uturn.backward") { refunding = t }.tint(.gray)
                 }
@@ -411,11 +411,11 @@ struct FilterSheet: View {
                     }
                 }
                 Section {
-                    OptionalAmountField(title: "At least", value: $filter.minAmount)
-                    OptionalAmountField(title: "At most", value: $filter.maxAmount)
+                    OptionalAmountField(title: "Minimum amount", value: $filter.minAmount)
+                    OptionalAmountField(title: "Maximum amount", value: $filter.maxAmount)
                 }
                 Section {
-                    Toggle("Limit dates", isOn: Binding(get: { filter.interval != nil }, set: { on in
+                    Toggle("Choose dates", isOn: Binding(get: { filter.interval != nil }, set: { on in
                         filter.interval = on ? store.db.periods.interval(.month, containing: Date()) : nil
                     }))
                     if filter.interval != nil { DateRangeRows(interval: Binding(get: { filter.interval! }, set: { filter.interval = $0 })) }

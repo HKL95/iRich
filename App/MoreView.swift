@@ -14,7 +14,7 @@ struct MoreView: View {
                     link("Recurring", "repeat") { RecurringView() }
                     link("Installments", "square.stack.3d.up") { InstallmentsView() }
                     link("Savings", "star") { SavingsView() }
-                    link("Reimbursements", "person.badge.clock") { ClaimsView() }
+                    link("Claims", "person.badge.clock") { ClaimsView() }
                 }
                 Section("Organise") {
                     link("Categories", "square.grid.2x2") { CategoriesView() }
@@ -140,14 +140,14 @@ struct CategoryEditor: View {
                 Section {
                     TextField("Name", text: $category.name)
                     if store.db.children(of: category.id).isEmpty {
-                        Picker("Inside", selection: $category.parentID) {
-                            Text("Top level").tag(UUID?.none)
+                        Picker("Parent category", selection: $category.parentID) {
+                            Text("None (main category)").tag(UUID?.none)
                             ForEach(store.db.topCategories(category.kind).filter { $0.id != category.id }) { Text($0.name).tag(Optional($0.id)) }
                         }
                     }
                     if exists { Toggle("Archived", isOn: $category.archived) }
                 }
-                Section("Look") { ColorRow(selection: $category.color); IconGrid(selection: $category.icon, color: category.color) }
+                Section("Icon and colour") { ColorRow(selection: $category.color); IconGrid(selection: $category.icon, color: category.color) }
                 if exists {
                     Section {
                         Button("Delete or merge", role: .destructive) { merging = true }
@@ -218,7 +218,7 @@ struct LedgersView: View {
                 IconBadge(icon: ledger.icon, color: ledger.color, size: 32)
                 Text(ledger.name)
                 Spacer()
-                if store.db.settings.defaultLedgerID == ledger.id { Text("In use").font(.caption).foregroundStyle(.secondary) }
+                if store.db.settings.defaultLedgerID == ledger.id { Text("Current").font(.caption).foregroundStyle(.secondary) }
             }
         }
         .foregroundStyle(.primary)
@@ -241,7 +241,7 @@ struct LedgerEditor: View {
                     TextField("Name", text: $ledger.name)
                     if exists { Toggle("Archived", isOn: $ledger.archived).disabled(isLast) }
                 }
-                Section("Look") { ColorRow(selection: $ledger.color); IconGrid(selection: $ledger.icon, color: ledger.color) }
+                Section("Icon and colour") { ColorRow(selection: $ledger.color); IconGrid(selection: $ledger.icon, color: ledger.color) }
                 if exists {
                     Section {
                         Button("Copy with its budgets") { copy(false) }
@@ -375,7 +375,7 @@ struct ImportView: View {
                 }
             } footer: {
                 Text(done == nil ? "Works with Excel and CSV files from iCost and iRich, bills from WeChat Pay and Alipay, and any sheet that has Date and Amount headings."
-                     : "Check your account balances. If one is off, open the account and match it to the real balance.")
+                     : "Check your account balances. If one is wrong, open the account and tap Correct the balance.")
             }
             if preview == nil, done == nil {
                 Section("Moving from iCost") {
@@ -538,7 +538,7 @@ struct SecurityView: View {
                 if isOn {
                     Button("Change passcode") { start() }
                     Toggle("Face ID or Touch ID", isOn: $biometrics)
-                    Picker("Ask again", selection: $delay) {
+                    Picker("Ask for passcode", selection: $delay) {
                         Text("Right away").tag(0); Text("After 1 minute").tag(60); Text("After 5 minutes").tag(300); Text("After 15 minutes").tag(900)
                     }
                 }
@@ -571,7 +571,7 @@ struct RemindersView: View {
     var body: some View {
         List {
             Section {
-                Toggle("Remind me to record each day", isOn: $daily)
+                Toggle("Remind me every day to add records", isOn: $daily)
                 if daily {
                     DatePicker("Time", selection: Binding(
                         get: { Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: Date())! },
@@ -601,13 +601,13 @@ struct PreferencesView: View {
 
     var body: some View {
         Form {
-            Picker("Appearance", selection: $appearance) { Text("Match iPhone").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark") }
+            Picker("Appearance", selection: $appearance) { Text("Same as iPhone").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark") }
             Toggle("Open straight to a new record", isOn: $quickOpen)
             Section {
                 Picker("Month starts on day", selection: setting(\.monthStartDay)) { ForEach(1..<29, id: \.self) { Text("\($0)").tag($0) } }
                 Picker("Week starts on", selection: setting(\.weekStart)) { Text("Sunday").tag(1); Text("Monday").tag(2); Text("Saturday").tag(7) }
             } footer: { Text("Set the month to start on payday to budget from one salary to the next.") }
-            AccountPicker(title: "Account for new records", selection: setting(\.defaultAccountID))
+            AccountPicker(title: "Default account", selection: setting(\.defaultAccountID))
         }
         .navigationTitle("Preferences")
     }
@@ -622,7 +622,7 @@ struct ShortcutsHelp: View {
         List {
             Section("Shortcuts app and Siri") {
                 Text("Search for iRich in the Shortcuts app. Every action has more details under its arrow, such as tags, ledger and currency.")
-                Text("Under Saving, choose whether iRich saves right away, asks you first, or opens the filled-in record.")
+                Text("Under How to save, choose whether iRich saves right away, asks you first, or opens the filled-in record.")
                 Text("Find Record filters and sorts your records. Pass what it finds to Change Records, Delete Records or Export Records.")
             }
             Section("Ideas for automations") {
@@ -650,7 +650,7 @@ struct ShortcutsHelp: View {
                 example("irich://computer")
                 example("irich://stats")
             } header: { Text("Links") } footer: {
-                Text("Links open the entry screen filled in, for you to check and save. You can also give currency, date (2026.01.31), time (18:30), payee, tag (one#two), discount, fee, book, claim=1, noBudget=1 and noCount=1.")
+                Text("Links open the entry screen filled in, for you to check and save. You can also give currency, date (2026.01.31), time (18:30), payee, tag (one#two), discount, fee, book, claim=1 (to claim), noBudget=1 (exclude from budget) and noCount=1 (exclude from income/expense).")
             }
         }
         .navigationTitle("Shortcuts and links")

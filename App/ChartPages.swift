@@ -469,7 +469,7 @@ struct RhythmSection: View {
                     .disabled(found.count == 0)
                 }
             } header: { Text("By time of day") } footer: {
-                if rhythm.untimed > 0 { Text("\(rhythm.untimed) records have no time, so they are left out here.") }
+                if rhythm.untimed > 0 { Text("\(rhythm.untimed) records have no time, so they aren't counted here.") }
             }
             .sensoryFeedback(.selection, trigger: cell)
         }
@@ -735,7 +735,7 @@ struct KeptSection: View {
                     }
                     HStack(alignment: .top) {
                         KeyFigure(name: "Income", amount: chosen?.point.income ?? income, currency: currency)
-                        KeyFigure(name: "Left over", amount: chosen.map { $0.point.income - $0.point.expense } ?? kept, currency: currency)
+                        KeyFigure(name: "Balance left", amount: chosen.map { $0.point.income - $0.point.expense } ?? kept, currency: currency)
                     }
                     chart(months, overall, chosen?.id)
                     Text("Touch a month to read it. Below zero, you spent more than you earned.").font(.caption).foregroundStyle(.secondary)
