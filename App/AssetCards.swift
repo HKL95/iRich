@@ -746,7 +746,7 @@ private struct BalanceRows: View {
         VStack(spacing: isSmall ? 6 : 12) {
             ForEach(parts) { part in
                 HStack(spacing: 10) {
-                    if !isSmall { PartIcon(part: part, grouping: grouping) }
+                    if !isSmall { PartIcon(id: part.id, name: part.name, account: part.accounts.first, grouping: grouping) }
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text(verbatim: part.name).lineLimit(1)
@@ -767,17 +767,19 @@ private struct BalanceRows: View {
 /// The icon of an account, type, bank or currency in a chart's rows.
 private struct PartIcon: View {
     @Environment(Store.self) private var store
-    var part: AssetPart
+    var id: String
+    var name: String
+    var account: UUID?
     var grouping: AssetGrouping
 
     var body: some View {
         let db = store.db
         switch grouping {
         case .account:
-            let account = db.account(part.accounts.first)
+            let account = db.account(account)
             IconBadge(icon: account?.icon ?? "building.columns", color: account?.color ?? "gray", size: 30)
-        case .bank: IconBadge(icon: Brand.find(part.id)?.icon ?? "building.columns", color: "gray", size: 30)
-        case .heading: IconBadge(icon: db.icon(of: part.name), color: db.kind(part.name)?.color ?? "blue", size: 30)
+        case .bank: IconBadge(icon: Brand.find(id)?.icon ?? "building.columns", color: "gray", size: 30)
+        case .heading: IconBadge(icon: db.icon(of: name), color: db.kind(name)?.color ?? "blue", size: 30)
         case .currency: IconBadge(icon: "dollarsign.circle", color: "green", size: 30)
         }
     }
@@ -845,7 +847,7 @@ private struct FlowRows: View {
             ForEach(flows) { flow in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
-                        if !isSmall { PartIcon(part: AssetPart(id: flow.id, name: flow.name, amount: 0, share: 0, accounts: flow.accounts), grouping: grouping) }
+                        if !isSmall { PartIcon(id: flow.id, name: flow.name, account: flow.accounts.first, grouping: grouping) }
                         Text(verbatim: flow.name).lineLimit(1)
                     }
                     bar(flow.received, most, .income, base, "Money in")
