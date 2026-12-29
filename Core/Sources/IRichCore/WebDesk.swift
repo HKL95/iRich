@@ -261,7 +261,7 @@ public struct WebDesk: Sendable {
             },
             items: list.map { t in
                 Item(id: t.id, kind: t.kind, amount: "\(t.net)", currency: t.currency, date: t.date.timeIntervalSince1970, ledgerID: t.ledgerID, accountID: t.accountID,
-                     toAccountID: t.toAccountID, categoryID: t.categoryID, payee: t.payee, note: t.note, tags: t.tags, locked: t.claim == .settled || t.claimOf != nil)
+                     toAccountID: t.toAccountID, categoryID: t.categoryID, payee: t.payee, note: t.note, tags: t.tags, locked: t.isLocked)
             },
             ledgerID: db.settings.defaultLedgerID, accountID: db.settings.defaultAccountID, baseCurrency: db.settings.baseCurrency, stats: stats,
             budgets: db.budgets.map { b in

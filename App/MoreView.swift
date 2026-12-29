@@ -14,7 +14,7 @@ struct MoreView: View {
                     link("Recurring", "repeat") { RecurringView() }
                     link("Installments", "square.stack.3d.up") { InstallmentsView() }
                     link("Savings", "star") { SavingsView() }
-                    link("Reimbursements", "person.badge.clock") { ClaimsView() }
+                    link("Claims", "person.badge.clock") { ClaimsView() }
                 }
                 Section("Organise") {
                     link("Categories", "square.grid.2x2") { CategoriesView() }
@@ -140,14 +140,14 @@ struct CategoryEditor: View {
                 Section {
                     TextField("Name", text: $category.name)
                     if store.db.children(of: category.id).isEmpty {
-                        Picker("Inside", selection: $category.parentID) {
-                            Text("Top level").tag(UUID?.none)
+                        Picker("Parent category", selection: $category.parentID) {
+                            Text("None (main category)").tag(UUID?.none)
                             ForEach(store.db.topCategories(category.kind).filter { $0.id != category.id }) { Text($0.name).tag(Optional($0.id)) }
                         }
                     }
                     if exists { Toggle("Archived", isOn: $category.archived) }
                 }
-                Section("Look") { ColorRow(selection: $category.color); IconGrid(selection: $category.icon, color: category.color) }
+                Section("Icon and colour") { ColorRow(selection: $category.color); IconGrid(selection: $category.icon, color: category.color) }
                 if exists {
                     Section {
                         Button("Delete or merge", role: .destructive) { merging = true }
@@ -218,7 +218,7 @@ struct LedgersView: View {
                 IconBadge(icon: ledger.icon, color: ledger.color, size: 32)
                 Text(ledger.name)
                 Spacer()
-                if store.db.settings.defaultLedgerID == ledger.id { Text("In use").font(.caption).foregroundStyle(.secondary) }
+                if store.db.settings.defaultLedgerID == ledger.id { Text("Current").font(.caption).foregroundStyle(.secondary) }
             }
         }
         .foregroundStyle(.primary)
@@ -241,7 +241,7 @@ struct LedgerEditor: View {
                     TextField("Name", text: $ledger.name)
                     if exists { Toggle("Archived", isOn: $ledger.archived).disabled(isLast) }
                 }
-                Section("Look") { ColorRow(selection: $ledger.color); IconGrid(selection: $ledger.icon, color: ledger.color) }
+                Section("Icon and colour") { ColorRow(selection: $ledger.color); IconGrid(selection: $ledger.icon, color: ledger.color) }
                 if exists {
                     Section {
                         Button("Copy with its budgets") { copy(false) }
@@ -347,136 +347,7 @@ struct CurrenciesView: View {
     }
 }
 
-// MARK: Import and export
-
-struct ImportView: View {
-    @Environment(Store.self) private var store
-    @State private var choosing = false
-    @State private var reading = false
-    @State private var preview: ImportPreview?
-    @State private var newAccounts: [String] = []
-    @State private var includeDuplicates = false
-    @State private var ledger: UUID?
-    @State private var done: ImportResult?
-    @State private var message: String?
-
-    var body: some View {
-        List {
-            Section {
-                Button("Choose a file", systemImage: "doc.badge.plus") { choosing = true }.disabled(reading)
-                if reading { HStack { Text("Reading the file"); Spacer(); ProgressView() } }
-                if let message { Text(message) }
-                if let done {
-                    Button("Undo this import", systemImage: "arrow.uturn.backward", role: .destructive) {
-                        store.change { $0.undoImport(done) }
-                        self.done = nil
-                        message = String(localized: "The import was undone.")
-                    }
-                }
-            } footer: {
-                Text(done == nil ? "Works with Excel and CSV files from iCost and iRich, bills from WeChat Pay and Alipay, and any sheet that has Date and Amount headings."
-                     : "Check your account balances. If one is off, open the account and match it to the real balance.")
-            }
-            if preview == nil, done == nil {
-                Section("Moving from iCost") {
-                    Text("1. In iCost, open Settings, then Bill Export, and export all your records.")
-                    Text("2. Save the file to the Files app.")
-                    Text("3. Choose it here. You can look through the records before anything is saved.")
-                }
-            }
-            if let preview { summary(preview) }
-        }
-        .navigationTitle("Import")
-        .fileImporter(isPresented: $choosing, allowedContentTypes: [.spreadsheet, UTType(filenameExtension: "xlsx") ?? .spreadsheet, .commaSeparatedText, .tabSeparatedText, .plainText]) { result in
-            message = nil
-            preview = nil
-            done = nil
-            switch result {
-            case .success(let url): read(url)
-            case .failure(let error): message = error.localizedDescription
-            }
-        }
-    }
-
-    @ViewBuilder private func summary(_ preview: ImportPreview) -> some View {
-        let duplicates = preview.rows.filter(\.isDuplicate).count
-        let rows = preview.rows.filter { includeDuplicates || !$0.isDuplicate }
-        Section {
-            LabeledContent("Records found", value: "\(preview.rows.count)")
-            if duplicates > 0 { Toggle("Include \(duplicates) you already have", isOn: $includeDuplicates) }
-            if !newAccounts.isEmpty { LabeledContent("New accounts", value: newAccounts.joined(separator: ", ")) }
-            if store.db.ledgers.filter({ !$0.archived }).count > 1, preview.rows.contains(where: \.ledgerName.isEmpty) {
-                Picker("Ledger", selection: $ledger) {
-                    ForEach(store.db.ledgers.filter { !$0.archived }) { Text($0.name).tag(Optional($0.id)) }
-                }
-            }
-            if !preview.skipped.isEmpty {
-                NavigationLink { SkippedLinesView(lines: preview.skipped) } label: { LabeledContent("Lines skipped", value: "\(preview.skipped.count)") }
-            }
-            Button("Import \(rows.count) records") {
-                store.change { done = $0.importRows(rows, into: ledger) }
-                message = String(localized: "\(rows.count) records imported.")
-                self.preview = nil
-            }
-            .disabled(rows.isEmpty)
-        }
-        Section("Preview") {
-            ForEach(rows.prefix(50)) { row in
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack {
-                        Text(row.categoryName.isEmpty ? tr(row.transaction.kind.rawValue.capitalized) : row.categoryName)
-                        Spacer()
-                        MoneyText(row.transaction.kind == .expense ? -row.transaction.net : row.transaction.net, row.transaction.currency)
-                    }
-                    Text([row.transaction.date.formatted(date: .abbreviated, time: .omitted),
-                          row.toAccountName.isEmpty || row.transaction.kind != .transfer ? row.accountName : "\(row.accountName) → \(row.toAccountName)",
-                          row.transaction.payee, row.transaction.note].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
-        }
-    }
-
-    private func read(_ url: URL) {
-        reading = true
-        let db = store.db
-        ledger = db.settings.defaultLedgerID
-        Task {
-            do {
-                // Years of records take a moment, so keep the screen responsive meanwhile.
-                let found = try await Task.detached(priority: .userInitiated) {
-                    let ok = url.startAccessingSecurityScopedResource()
-                    defer { if ok { url.stopAccessingSecurityScopedResource() } }
-                    let data = try Data(contentsOf: url)
-                    if XLSX.isWorkbook(data) { return try db.previewImport(sheets: XLSX.read(data)) }
-                    // Alipay saves its bills in an older Chinese encoding.
-                    let gb18030 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
-                    guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: gb18030) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
-                    return try db.previewImport(text)
-                }.value
-                newAccounts = db.newAccounts(in: found.rows)
-                preview = found
-            } catch { message = error.localizedDescription }
-            reading = false
-        }
-    }
-}
-
-/// The lines an import leaves out, so nothing goes missing without the user knowing.
-struct SkippedLinesView: View {
-    var lines: [ImportPreview.Skipped]
-
-    var body: some View {
-        List(lines) { line in
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Line \(line.line): \(line.reason)")
-                Text(line.text).font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .navigationTitle("Lines skipped")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
+// MARK: Export
 
 struct ExportView: View {
     @Environment(Store.self) private var store
@@ -538,7 +409,7 @@ struct SecurityView: View {
                 if isOn {
                     Button("Change passcode") { start() }
                     Toggle("Face ID or Touch ID", isOn: $biometrics)
-                    Picker("Ask again", selection: $delay) {
+                    Picker("Ask for passcode", selection: $delay) {
                         Text("Right away").tag(0); Text("After 1 minute").tag(60); Text("After 5 minutes").tag(300); Text("After 15 minutes").tag(900)
                     }
                 }
@@ -571,7 +442,7 @@ struct RemindersView: View {
     var body: some View {
         List {
             Section {
-                Toggle("Remind me to record each day", isOn: $daily)
+                Toggle("Remind me every day to add records", isOn: $daily)
                 if daily {
                     DatePicker("Time", selection: Binding(
                         get: { Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: Date())! },
@@ -598,18 +469,29 @@ struct PreferencesView: View {
     @Environment(Store.self) private var store
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("quickOpen") private var quickOpen = false
+    @State private var deleting = false
 
     var body: some View {
         Form {
-            Picker("Appearance", selection: $appearance) { Text("Match iPhone").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark") }
+            Picker("Appearance", selection: $appearance) { Text("Same as iPhone").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark") }
             Toggle("Open straight to a new record", isOn: $quickOpen)
             Section {
                 Picker("Month starts on day", selection: setting(\.monthStartDay)) { ForEach(1..<29, id: \.self) { Text("\($0)").tag($0) } }
                 Picker("Week starts on", selection: setting(\.weekStart)) { Text("Sunday").tag(1); Text("Monday").tag(2); Text("Saturday").tag(7) }
             } footer: { Text("Set the month to start on payday to budget from one salary to the next.") }
-            AccountPicker(title: "Account for new records", selection: setting(\.defaultAccountID))
+            AccountPicker(title: "Default account", selection: setting(\.defaultAccountID))
+            Section {
+                Button("Delete all records", role: .destructive) { deleting = true }.disabled(store.db.transactions.isEmpty)
+            } footer: { Text("Accounts, categories and budgets stay. You can also run Delete All Records in the Shortcuts app.") }
         }
         .navigationTitle("Preferences")
+        .confirmationDialog("Delete all \(store.db.transactions.count) records in iRich?", isPresented: $deleting, titleVisibility: .visible) {
+            Button("Delete all records", role: .destructive) {
+                do { try store.deleteAllRecords() } catch { store.notice = error.localizedDescription }
+            }
+        } message: {
+            Text("A copy is kept on this iPhone under Backups.") + Text(verbatim: SyncFolder.url == nil ? "" : " " + String(localized: "Devices that sync with this one will change too."))
+        }
     }
 
     private func setting<T>(_ path: WritableKeyPath<Settings, T>) -> Binding<T> {
@@ -622,8 +504,9 @@ struct ShortcutsHelp: View {
         List {
             Section("Shortcuts app and Siri") {
                 Text("Search for iRich in the Shortcuts app. Every action has more details under its arrow, such as tags, ledger and currency.")
-                Text("Under Saving, choose whether iRich saves right away, asks you first, or opens the filled-in record.")
+                Text("Under How to save, choose whether iRich saves right away, asks you first, or opens the filled-in record.")
                 Text("Find Record filters and sorts your records. Pass what it finds to Change Records, Delete Records or Export Records.")
+                Text("Delete All Records empties iRich in one go. It asks first and keeps a copy under Backups.")
             }
             Section("Ideas for automations") {
                 Text("Every evening: Get Summary, then Show Notification.")
@@ -650,7 +533,7 @@ struct ShortcutsHelp: View {
                 example("irich://computer")
                 example("irich://stats")
             } header: { Text("Links") } footer: {
-                Text("Links open the entry screen filled in, for you to check and save. You can also give currency, date (2026.01.31), time (18:30), payee, tag (one#two), discount, fee, book, claim=1, noBudget=1 and noCount=1.")
+                Text("Links open the entry screen filled in, for you to check and save. You can also give currency, date (2026.01.31), time (18:30), payee, tag (one#two), discount, fee, book, claim=1 (to claim), noBudget=1 (exclude from budget) and noCount=1 (exclude from income/expense).")
             }
         }
         .navigationTitle("Shortcuts and links")

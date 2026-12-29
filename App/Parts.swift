@@ -219,7 +219,7 @@ struct TransactionRow: View {
             return "\(store.db.account(t.accountID)?.name ?? String(localized: "No account")) → \(store.db.account(t.toAccountID)?.name ?? String(localized: "No account"))"
         }
         if t.refundOf != nil { return String(localized: "Refund") }
-        if t.claimOf != nil { return String(localized: "Reimbursement") }
+        if t.claimOf != nil { return String(localized: "Claim received") }
         return category?.name ?? String(localized: "Uncategorised")
     }
 
@@ -252,7 +252,7 @@ struct TransactionRow: View {
                 MoneyText(t.kind == .expense ? -t.net : t.net, t.currency, sign: t.kind == .income)
                     .foregroundStyle(t.kind == .income ? Color.income : Color.primary)
                 if t.claim == .pending { Text("To claim").font(.caption2).foregroundStyle(.secondary) }
-                if t.claim == .settled { Text("Reimbursed").font(.caption2).foregroundStyle(.secondary) }
+                if t.claim == .settled { Text("Paid back").font(.caption2).foregroundStyle(.secondary) }
                 if !t.photos.isEmpty { Image(systemName: "paperclip").font(.caption2).foregroundStyle(.secondary) }
             }
         }

@@ -34,18 +34,19 @@ The lists come from each app's App Store page and iCost's help site.
 | Installment purchases with interest | Yes | Not listed |
 | Loans with four repayment methods and rate changes | Yes | Not listed |
 | Savings: fixed, flexible, 52 weeks and 365 days | Yes | Not listed |
-| Reimbursements, including part payments | Yes | Not listed |
+| Claims for money someone will pay back, including part payments | Yes | Not listed |
 | Refunds linked to the original expense | Yes | Not listed |
 | Tags, payees, places, notes and photos | Yes | Yes |
 | Search with filters | Yes | Yes |
 | Change or delete many records at once | Yes | Not listed |
 | Entry by text, speech, and receipt or screenshot | Yes | Not listed |
 | Siri, Shortcuts and links | Yes | Not listed |
-| Shortcuts that find, change, delete and export records, back up, set budgets and switch ledger | Not listed | Not listed |
+| Shortcuts that find, change, delete and export records, back up, set budgets, switch ledger and delete everything at once | Not listed | Not listed |
 | Home Screen and Lock Screen widgets | Yes | Yes |
 | Passcode with Face ID and a delay | Yes | Yes |
 | Hide amounts, dark mode, and opening straight to a new record | Yes | Not listed |
 | Excel and CSV import, including iCost exports and WeChat Pay and Alipay bills | Yes | Not listed |
+| Match every account to the balance shown in another app | Not listed | Not listed |
 | Excel and CSV export | Yes | Yes |
 | iCloud backup and restore, through a folder in iCloud Drive | Yes | Yes |
 | Apple Pay payments recorded by a Shortcuts automation | Yes | Not listed |
@@ -70,7 +71,7 @@ Checked against iCost's App Store page and update history on 2026-12-28. Those n
 - **When you spend:** average for each weekday, and a grid of weekdays and hours
 - **Categories over time:** your biggest categories month by month, together or alone
 - **What changed:** the categories that rose or fell most, over the same number of days
-- **Share of income kept:** month by month
+- **Savings rate:** the share of income you did not spend, month by month
 - **Purchase sizes:** how many purchases fall in each price range
 
 All of them answer to touch, and most lead to the records behind a part.

@@ -226,11 +226,29 @@ extension Store {
     /// Restores a backup, first keeping a copy of what is there now. Returns how many photos could not be found.
     func restore(_ backup: Backup, photosFrom folder: URL?) async throws -> Int {
         let missing = try await Task.detached { try BackupFolder.restorePhotos(of: backup, from: folder) }.value
-        let current = Self.backupFolder.appendingPathComponent("iRich-\(Self.stamp("yyyy-MM-dd-HHmmss"))-before-restore.irich")
-        try Backup(database: db, withPhotos: false).data().write(to: current, options: .atomic)
+        try keepCopy("before-restore")
         replace(with: backup.database)
         flush()
         return missing
+    }
+
+    /// Deletes every record, or every record in one ledger, after keeping a copy on this iPhone.
+    /// Accounts, categories, budgets and plans stay. Returns how many records went.
+    @discardableResult
+    func deleteAllRecords(in ledgerID: UUID? = nil) throws -> Int {
+        let ids = Set(db.transactions.lazy.filter { ledgerID == nil || $0.ledgerID == ledgerID }.map(\.id))
+        guard !ids.isEmpty else { return 0 }
+        try keepCopy("before-delete")
+        let before = db.transactions.count
+        change { $0.delete(ids) }
+        flush()
+        return before - db.transactions.count
+    }
+
+    /// Photos stay on the phone, so the copy doesn't need them.
+    private func keepCopy(_ reason: String) throws {
+        let file = Self.backupFolder.appendingPathComponent("iRich-\(Self.stamp("yyyy-MM-dd-HHmmss"))-\(reason).irich")
+        try Backup(database: db, withPhotos: false).data().write(to: file, options: .atomic)
     }
 }
 

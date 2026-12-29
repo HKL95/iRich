@@ -185,7 +185,7 @@ public extension Database {
         let refunds = -spending.reduce(Decimal(0)) { $0 + min($1.amount, 0) }
         if refunds > 0 { sources.append(extra(.refunds, "in.refunds", tr("Refunds"), refunds)) }
         let came = sources.reduce(Decimal(0)) { $0 + $1.amount }, went = uses.reduce(Decimal(0)) { $0 + $1.amount }
-        if came > went { uses.append(extra(.leftOver, "out.left", tr("Left over"), came - went)) }
+        if came > went { uses.append(extra(.leftOver, "out.left", tr("Balance left"), came - went)) }
         if went > came { sources.append(extra(.fromSavings, "in.savings", tr("From savings"), went - came)) }
         let total = max(came, went)
         func shared(_ list: [MoneyFlow.Node]) -> [MoneyFlow.Node] {

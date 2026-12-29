@@ -37,8 +37,8 @@ struct TransactionDetail: View {
             }
             related(t)
             Section {
-                if t.kind == .expense, t.claim == .pending { Button("Record a reimbursement") { claiming = t } }
-                if t.kind == .expense, t.claim == .none { Button("Mark as to be reimbursed") { store.change { $0.batch([id]) { $0.claim = .pending } } } }
+                if t.kind == .expense, t.claim == .pending { Button("Mark as paid back") { claiming = t } }
+                if t.kind == .expense, t.claim == .none { Button("Add to claims") { store.change { $0.batch([id]) { $0.claim = .pending } } } }
                 if t.kind == .expense, t.claim != .settled, store.db.refunded(id) < t.net { Button("Record a refund") { refunding = t } }
                 if t.refundOf == nil, t.claimOf == nil {
                     Button("Record it again today") {
@@ -57,7 +57,7 @@ struct TransactionDetail: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
             ToolbarItem(placement: .primaryAction) { SharePictureButton(t: t) }
-            ToolbarItem(placement: .primaryAction) { Button("Edit") { editing = EntryRequest(transaction: t, isNew: false) }.disabled(t.claim == .settled || t.claimOf != nil) }
+            ToolbarItem(placement: .primaryAction) { Button("Edit") { editing = EntryRequest(transaction: t, isNew: false) }.disabled(t.isLocked) }
         }
         .sheet(item: $editing) { EntryView(request: $0) }
         .sheet(item: $refunding) { RefundSheet(expense: $0) }
@@ -67,7 +67,7 @@ struct TransactionDetail: View {
             Button("Save") { saveTemplate(t) }
             Button("Cancel", role: .cancel) {}
         }
-        .confirmationDialog("Delete this record? Refunds and reimbursements linked to it are deleted too.", isPresented: $confirming, titleVisibility: .visible) {
+        .confirmationDialog("Delete this record? Its refunds and claim payments are deleted too.", isPresented: $confirming, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { store.change { $0.delete([id]) }; dismiss() }
         }
     }
@@ -99,8 +99,8 @@ struct TransactionDetail: View {
                 if !t.note.isEmpty { Text(t.note) }
                 if !t.tags.isEmpty { LabeledContent("Tags", value: t.tags.map { "#\($0)" }.joined(separator: " ")) }
                 if !t.place.isEmpty { LabeledContent("Place", value: t.place) }
-                if t.excludeFromStats { Text("Left out of income and expense").foregroundStyle(.secondary) }
-                if t.excludeFromBudget { Text("Left out of budgets").foregroundStyle(.secondary) }
+                if t.excludeFromStats { Text("Excluded from income/expense").foregroundStyle(.secondary) }
+                if t.excludeFromBudget { Text("Excluded from budget").foregroundStyle(.secondary) }
             }
         }
     }
@@ -132,7 +132,7 @@ struct RefundSheet: View {
             Form {
                 Section {
                     AmountField(title: "Refund (\(expense.currency))", value: $amount)
-                    AccountPicker(title: "Paid into", selection: $account)
+                    AccountPicker(title: "Received into", selection: $account)
                     DatePicker("Date", selection: $date)
                 } footer: { Text("Up to \(most.money(expense.currency)). A refund lowers the spending in the original category.") }
             }
@@ -170,14 +170,14 @@ struct ClaimSheet: View {
             Form {
                 Section {
                     AmountField(title: "Received (\(expense.currency))", value: $amount)
-                    AccountPicker(title: "Paid into", selection: $account)
+                    AccountPicker(title: "Received into", selection: $account)
                     DatePicker("Date", selection: $date, in: min(expense.date, Date())...Date())
                 }
                 if amount > 0, amount < owed {
                     Section {
                         Picker("The other \((owed - amount).money(expense.currency))", selection: $keep) {
-                            Text("Is still to come").tag(true)
-                            Text("Is my own expense").tag(false)
+                            Text("Still to claim").tag(true)
+                            Text("Count as my expense").tag(false)
                         }
                         .pickerStyle(.inline)
                     }
@@ -185,7 +185,7 @@ struct ClaimSheet: View {
                     Section { Text("The extra \((amount - owed).money(expense.currency)) will be recorded as income.").foregroundStyle(.secondary) }
                 }
             }
-            .navigationTitle("Reimbursement")
+            .navigationTitle("Claim received")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
