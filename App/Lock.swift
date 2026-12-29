@@ -229,11 +229,13 @@ struct LockView: View {
         .animation(Layout.shared.motion, value: model.state)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
-            ZStack {
-                Color(.systemBackground)
-                LinearGradient(colors: [accent.opacity(0.22), accent.opacity(0.04), .clear], startPoint: .top, endPoint: .bottom)
-            }
-            .ignoresSafeArea()
+            if Layout.shared.backdrop == .standard {
+                ZStack {
+                    Color(.systemBackground)
+                    LinearGradient(colors: [accent.opacity(0.22), accent.opacity(0.04), .clear], startPoint: .top, endPoint: .bottom)
+                }
+                .ignoresSafeArea()
+            } else { WallpaperBackground() }
         }
         .tint(accent)
         .onAppear { canUseFace = LockModel.hasBiometrics }

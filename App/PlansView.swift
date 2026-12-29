@@ -10,7 +10,7 @@ struct BudgetsView: View {
     var body: some View {
         let db = store.db, ledger = db.settings.defaultLedgerID
         let budgets = db.budgets.filter { $0.ledgerID == ledger }
-        List {
+        List { Group {
             if budgets.isEmpty { EmptyNote(title: "No budgets yet", icon: "gauge.with.needle", text: "Set a limit for everything or for one category, by week, month or year.") }
             ForEach([PeriodUnit.week, .month, .year], id: \.self) { unit in
                 let rows = budgets.filter { $0.period == unit }.sorted { ($0.categoryID == nil ? 0 : 1) < ($1.categoryID == nil ? 0 : 1) }
@@ -26,7 +26,8 @@ struct BudgetsView: View {
                     }
                 }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .navigationTitle("Budgets")
         .toolbar {
             Button("Add budget", systemImage: "plus") { editing = Budget(ledgerID: ledger, period: .month, amount: 0, startDate: Date()) }
@@ -67,7 +68,7 @@ struct BudgetEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form { Group {
                 CategoryPicker(title: "Category", kind: .expense, selection: $budget.categoryID, none: "All categories")
                 Picker("Period", selection: $budget.period) { Text("Week").tag(PeriodUnit.week); Text("Month").tag(PeriodUnit.month); Text("Year").tag(PeriodUnit.year) }
                 AmountField(title: "Budget amount (\(store.db.settings.baseCurrency))", value: $budget.amount)
@@ -75,7 +76,8 @@ struct BudgetEditor: View {
                     Toggle("Carry over unused budget", isOn: $budget.carryForward)
                     if budget.carryForward { DatePicker("Start carrying over from", selection: $budget.startDate, displayedComponents: .date) }
                 } footer: { Text("Unspent money is added to the next period. Overspending is taken off it.") }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle("Budget")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -104,7 +106,7 @@ struct RecurringView: View {
 
     var body: some View {
         let db = store.db, p = db.periods
-        List {
+        List { Group {
             if db.recurring.isEmpty { EmptyNote(title: "Nothing repeats yet", icon: "repeat", text: "Add rent, salary, subscriptions or regular transfers, and iRich records them on time.") }
             Section { NavigationLink { UpcomingView() } label: { Label("Coming up", systemImage: "calendar.badge.clock") } }
             ForEach(db.recurring) { r in
@@ -118,7 +120,8 @@ struct RecurringView: View {
             }
             .onMove { from, to in store.change { $0.recurring.move(fromOffsets: from, toOffset: to) } }
             .onDelete { offsets in store.change { $0.recurring.remove(atOffsets: offsets) } }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .navigationTitle("Recurring")
         .toolbar {
             EditButton()
@@ -170,7 +173,7 @@ struct RecurringEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form { Group {
                 Section { TextField("Name", text: $r.name); TransactionField(t: $r.template) }
                 Section {
                     Stepper(r.repeats, value: $r.every, in: 1...99)
@@ -181,7 +184,8 @@ struct RecurringEditor: View {
                     if ends == 2 { Stepper("\(r.maxCount ?? 12) times", value: Binding(get: { r.maxCount ?? 12 }, set: { r.maxCount = $0 }), in: 1...999) }
                 } footer: { Text("Changes apply to future records only. If the first time is in the past, the missed ones are added.") }
                 Toggle("Paused", isOn: $r.paused)
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle("Recurring")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -222,7 +226,7 @@ struct InstallmentsView: View {
 
     var body: some View {
         let db = store.db
-        List {
+        List { Group {
             if db.installments.isEmpty { EmptyNote(title: "No installment plans", icon: "square.stack.3d.up", text: "Split a big purchase into monthly bills, with or without interest.") }
             ForEach(db.installments) { plan in
                 let done = min(max(plan.nextIndex, plan.postedPeriods), plan.periods)
@@ -237,7 +241,8 @@ struct InstallmentsView: View {
                 .buttonStyle(.plain)
                 .swipeActions { Button("Delete", systemImage: "trash") { deleting = plan }.tint(.red) }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .navigationTitle("Installments")
         .toolbar {
             Button("Add", systemImage: "plus") {
@@ -263,7 +268,7 @@ struct InstallmentEditor: View {
     var body: some View {
         let parts = plan.schedule(store.db.periods)
         NavigationStack {
-            Form {
+            Form { Group {
                 Section {
                     Picker("Type", selection: Binding(get: { plan.isCardBill == true }, set: { plan.isCardBill = $0 ? true : nil })) { Text("Something I bought").tag(false); Text("A card bill").tag(true) }.pickerStyle(.segmented)
                     TextField(plan.isCardBill == true ? "Name" : "What did you buy?", text: $plan.name)
@@ -292,7 +297,8 @@ struct InstallmentEditor: View {
                         }
                     }
                 }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle("Installments")
             .navigationBarTitleDisplayMode(.inline)
             .onChange(of: plan.periods) { _, n in plan.postedPeriods = min(plan.postedPeriods, n) }
@@ -319,7 +325,7 @@ struct TemplatesView: View {
 
     var body: some View {
         let list = store.db.templates.sorted { $0.order < $1.order }
-        List {
+        List { Group {
             if list.isEmpty { EmptyNote(title: "No templates yet", icon: "bolt", text: "Save something you buy often, then record it with two taps from the Records screen.") }
             ForEach(list) { template in
                 Button { editing = template } label: {
@@ -338,7 +344,8 @@ struct TemplatesView: View {
                 for i in moved.indices { moved[i].order = i }
                 store.change { $0.templates = moved }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .navigationTitle("Templates")
         .toolbar {
             EditButton()
@@ -362,13 +369,14 @@ struct TemplateEditor: View {
     var body: some View {
         NavigationStack {
             // Binding has its own `transaction` property, so ours has to be spelled out.
-            Form {
+            Form { Group {
                 Section { TextField("Name", text: $template.name); TransactionField(t: $template[dynamicMember: \.transaction], allowsZero: true) }
                     footer: { Text("Leave the amount empty for something whose price changes. iRich then asks for it each time.") }
                 if template.transaction.amount > 0 {
                     Toggle("Let me check it before it is saved", isOn: Binding(get: { template.asksFirst == true }, set: { template.asksFirst = $0 ? true : nil }))
                 }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
                 .navigationTitle("Template")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -394,7 +402,7 @@ struct SavingsView: View {
     @State private var editing: SavingGoal?
 
     var body: some View {
-        List {
+        List { Group {
             if store.db.savings.isEmpty { EmptyNote(title: "No savings goals yet", icon: "star", text: "Save a fixed amount, take the 52-week or 365-day challenge, or work towards a target.") }
             let open = store.db.savings.filter { $0.archived != true }, archived = store.db.savings.filter { $0.archived == true }
             if open.count > 1 { LabeledContent("Saved in all") { MoneyText(open.reduce(0) { $0 + store.db.toBase($1.saved, $1.currency) }, store.db.settings.baseCurrency) } }
@@ -406,7 +414,8 @@ struct SavingsView: View {
                     store.change { $0.savings = moved + archived }
                 }
             if !archived.isEmpty { Section("Archived") { ForEach(archived) { row($0) } } }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .navigationTitle("Savings")
         .toolbar {
             Button("Add", systemImage: "plus") {
@@ -438,7 +447,7 @@ struct SavingEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form { Group {
                 Section {
                     TextField("What are you saving for?", text: $goal.name)
                     Picker("Plan", selection: $goal.mode) { ForEach(SavingMode.allCases, id: \.self) { Text($0.title).tag($0) } }.disabled(!goal.deposits.isEmpty)
@@ -458,7 +467,8 @@ struct SavingEditor: View {
                 Section { AccountPicker(title: "Saved in account", selection: $goal.accountID) } footer: { Text("Choose an account to record a transfer into it with each deposit.") }
                 Section { Toggle("Archived", isOn: Binding(get: { goal.archived == true }, set: { goal.archived = $0 ? true : nil })) }
                 Section("Icon and colour") { ColorRow(selection: $goal.color); IconGrid(selection: $goal.icon, color: goal.color) }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle("Savings goal")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -491,7 +501,7 @@ struct SavingDetail: View {
     var body: some View {
         if let goal = store.db.savings.first(where: { $0.id == id }) {
             let p = store.db.periods, planned = goal.planned
-            List {
+            List { Group {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
                         MoneyText(goal.saved, goal.currency).font(.system(.largeTitle, design: .rounded).weight(.semibold))
@@ -536,7 +546,8 @@ struct SavingDetail: View {
                             .onDelete { offsets in let ids = offsets.map { extra[$0].id }; store.change { db in ids.forEach { db.removeDeposit($0, from: id) } } }
                     }
                 }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle(goal.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Edit") { editing = goal } }
@@ -566,7 +577,7 @@ struct ClaimsView: View {
         let pending = db.pendingClaims.filter(matches)
         let settled = db.transactions.filter { $0.claim == .settled && matches($0) }.sorted { $0.date > $1.date }
         let picked = pending.filter { chosen.contains($0.id) }
-        List {
+        List { Group {
             if pending.isEmpty && settled.isEmpty { EmptyNote(title: "Nothing to claim", icon: "person.badge.clock", text: "When you add an expense that someone will pay back, open its details and turn on To claim.") }
             if !pending.isEmpty {
                 Section {
@@ -592,7 +603,7 @@ struct ClaimsView: View {
                     HStack { Text("Paid back"); Text(month.start.formatted(.dateTime.month(.wide).year())); Spacer(); MoneyText(month.items.reduce(0) { $0 + db.toBase($1.net, $1.currency) }, base) }
                 }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .searchable(text: $text, prompt: "Note, payee, tag or category")
         .navigationTitle("Claims")

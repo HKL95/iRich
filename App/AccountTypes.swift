@@ -50,7 +50,7 @@ struct AccountTypesView: View {
     var body: some View {
         let db = store.db, accounts = db.accounts.filter { !$0.archived }.sorted { $0.order < $1.order }
         let kinds = db.kinds, currencies = Array(Set(accounts.map(\.currency))).sorted()
-        List {
+        List { Group {
             Section {
                 ForEach(kinds) { kind in
                     Button { editing = kind } label: {
@@ -105,7 +105,7 @@ struct AccountTypesView: View {
                     .font(.subheadline)
                 }
             } footer: { Text("Tap accounts to choose several and move them together. Balances and records stay as they are.") }
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .safeAreaInset(edge: .bottom) {
             if !chosen.isEmpty {
@@ -175,7 +175,7 @@ struct AccountKindEditor: View {
         let accounts = store.db.accounts.filter { !$0.archived }.sorted { $0.order < $1.order }
         let isTaken = name != old && (store.db.kinds.contains { $0.name == name } || AccountType.allCases.contains { $0.title == name })
         NavigationStack {
-            Form {
+            Form { Group {
                 Section {
                     TextField("Name of the type", text: $kind.name)
                     Picker("Works like", selection: $kind.worksLike) {
@@ -192,7 +192,8 @@ struct AccountKindEditor: View {
                 }
                 Section("Icon and colour") { ColorRow(selection: $kind.color); IconGrid(selection: $kind.icon, color: kind.color) }
                 if !isNew { Button("Delete type", role: .destructive) { deleting = true } }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle(isNew ? "New type" : "Edit type")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -223,7 +224,7 @@ struct AccountOrderView: View {
     var body: some View {
         let accounts = store.db.accounts.filter { !$0.archived }.sorted { $0.order < $1.order }
         let order = accounts.map(\.heading).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        List {
+        List { Group {
             Section("Types") {
                 ForEach(order, id: \.self) { Text(verbatim: $0) }
                     .onMove { from, to in
@@ -245,7 +246,7 @@ struct AccountOrderView: View {
                     }
                 }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
         .environment(\.editMode, .constant(.active))
         .listLook()
         .navigationTitle("Order of accounts")

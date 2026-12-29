@@ -68,7 +68,7 @@ struct PaceSection: View {
             if let budget, budget > 0 {
                 RuleMark(y: .value("Budget", budget.double))
                     .foregroundStyle(Color.secondary).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
-                    .annotation(position: .top, alignment: .leading) { Text("Budget").font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 3).background(Color(.secondarySystemGroupedBackground)) }
+                    .annotation(position: .top, alignment: .leading) { Text("Budget").font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 3).background(.ultraThinMaterial) }
             }
             if let chosen {
                 if picked != nil { RuleMark(x: .value("Day", chosen.date)).foregroundStyle(Color.secondary.opacity(0.4)).lineStyle(StrokeStyle(lineWidth: 1)) }

@@ -109,6 +109,8 @@ final class EffectSurface: MTKView {
         isPaused = true
         enableSetNeedsDisplay = true
         isUserInteractionEnabled = false
+        // A frame appears together with the page it is on, so pages slide in with their wallpaper already there.
+        presentsWithTransaction = true
         alpha = 0 // Until there is something to see.
     }
     required init(coder: NSCoder) { fatalError("Not used") }
@@ -152,6 +154,7 @@ final class EffectSurface: MTKView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        setNeedsLayout()
         pace()
     }
 
@@ -160,18 +163,22 @@ final class EffectSurface: MTKView {
         guard let look, bounds.width > 0, bounds.height > 0 else { return }
         let longest = max(bounds.width, bounds.height), scale = min(look.sharpness / longest, traitCollection.displayScale)
         let size = CGSize(width: max(1, (bounds.width * scale).rounded()), height: max(1, (bounds.height * scale).rounded()))
-        guard size != drawableSize else { return }
-        drawableSize = size
-        if look.speed == 0 { setNeedsDisplay() }
+        if size != drawableSize {
+            drawableSize = size
+            if look.speed == 0 { setNeedsDisplay() }
+        }
+        // The first frame is drawn at once, not at the next tick.
+        if alpha == 0, window != nil, EffectKit.shared?.pipeline != nil { draw() }
     }
 
     override func draw(_ rect: CGRect) {
         guard let look, let kit = EffectKit.shared, drawableSize.width > 1, key.isEmpty || picture != nil,
               let drawable = currentDrawable, let pass = currentRenderPassDescriptor, let buffer = kit.queue.makeCommandBuffer(),
               kit.draw(look, picture, shape: Float(drawableSize.width / drawableSize.height), time: EffectKit.tick(look.speed), pass, buffer) else { return }
-        buffer.present(drawable)
         buffer.commit()
-        if alpha == 0 { UIView.animate(withDuration: 0.25) { self.alpha = 1 } }
+        buffer.waitUntilScheduled()
+        drawable.present()
+        alpha = 1
     }
 }
 

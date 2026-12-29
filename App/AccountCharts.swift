@@ -26,7 +26,7 @@ struct AccountsStylePicker: View {
                             VStack(spacing: 8) {
                                 picture(one, parts, colors, balances, base)
                                     .frame(maxWidth: .infinity).frame(height: 116)
-                                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+                                    .background(Color.cardFill, in: RoundedRectangle(cornerRadius: 20))
                                     .overlay { if style == one { RoundedRectangle(cornerRadius: 20).strokeBorder(Layout.shared.accentColor, lineWidth: 3) } }
                                     .accessibilityHidden(true)
                                 Label(one.title, systemImage: one.icon).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
@@ -41,7 +41,7 @@ struct AccountsStylePicker: View {
                 }
                 .padding(16)
             }
-            .background(Color(.systemGroupedBackground))
+            .pageBackground()
             .navigationTitle("Show accounts as")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
@@ -258,7 +258,8 @@ struct AccountGroupPage: View {
 
     var body: some View {
         let db = store.db
-        List { AccountsSplitSection(accounts: ids.compactMap { db.account($0) }, grouping: .account, balances: db.balances(), isPie: true) { opened = $0 } }
+        List { Group { AccountsSplitSection(accounts: ids.compactMap { db.account($0) }, grouping: .account, balances: db.balances(), isPie: true) { opened = $0 } }.listRowBackground(Color.cardRow) }
+        .listLook()
             .listLook()
             .navigationTitle(name)
             .navigationBarTitleDisplayMode(.inline)

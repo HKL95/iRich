@@ -19,7 +19,7 @@ struct ImportView: View {
     @State private var matching = false
 
     var body: some View {
-        List {
+        List { Group {
             Section {
                 Button("Choose a file", systemImage: "doc.badge.plus") { choosing = true }.disabled(reading)
                 if reading { HStack { Text("Reading the file"); Spacer(); ProgressView() } }
@@ -49,7 +49,8 @@ struct ImportView: View {
                     }
                 }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .navigationTitle("Import")
         .navigationDestination(isPresented: $matching) { MatchBalancesView(names: importedAccounts) }
         .task {
@@ -210,10 +211,11 @@ struct MissingCategoriesView: View {
     @Binding var choices: [String: UUID]
 
     var body: some View {
-        List {
+        List { Group {
             section("Expense", .expense)
             section("Income", .income)
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .navigationTitle("New categories")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -237,7 +239,7 @@ struct ImportAccountsView: View {
     @Binding var accounts: [ImportAccount]
 
     var body: some View {
-        Form {
+        Form { Group {
             Section {} footer: { Text("iRich guessed the type and currency of each new account from the file. Check them before you import.") }
             ForEach($accounts) { $account in
                 Section(account.name) {
@@ -247,7 +249,8 @@ struct ImportAccountsView: View {
                     if account.canChangeCurrency { CurrencyPicker(selection: $account.currency) } else { LabeledContent("Currency", value: account.currency) }
                 }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .navigationTitle("Accounts")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -266,7 +269,7 @@ struct MatchBalancesView: View {
     var body: some View {
         let db = store.db, balances = db.balances()
         let accounts = db.accounts.filter { !$0.archived && $0.type != .allowance && names?.contains($0.name.lowercased()) ?? true }.sorted { $0.order < $1.order }
-        Form {
+        Form { Group {
             Section {} footer: {
                 Text("Type the balance iCost shows for each account today. iCost's file leaves balances out, so iRich can't know them.")
             }
@@ -299,7 +302,8 @@ struct MatchBalancesView: View {
             } footer: {
                 Text("Records you added to iCost for days before you started using it, such as old salaries, don't change the balance there. iRich keeps them in your statistics and leaves them out of the balance too.")
             }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .navigationTitle("Match account balances")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("Save") { save(accounts) }.disabled(!accounts.contains { amount(entered[$0.id] ?? "", $0) != nil }) }

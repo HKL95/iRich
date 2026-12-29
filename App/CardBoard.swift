@@ -585,7 +585,7 @@ private struct CardEditor: View {
     var body: some View {
         let saved = board.binding(card)
         NavigationStack {
-            Form {
+            Form { Group {
                 if let kind = CardCatalog.kind(card.kind) {
                     Section {
                         TextField(text: saved.name) { Text(kind.title) }
@@ -603,14 +603,15 @@ private struct CardEditor: View {
                     if let form = kind.formView { form(saved) }
                     Section { Button("Remove", role: .destructive) { dismiss(); board.remove(card) } }
                 }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle("Edit card")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         // The page stays in view above, so each choice shows at once.
         .presentationDetents([.medium, .large])
-        .presentationBackground(Color(.systemGroupedBackground))
+        .presentationBackground { PageBackdrop() }
     }
 }
 
@@ -639,7 +640,7 @@ struct CardGallery: View {
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
             }
-            .background(Color(.systemGroupedBackground))
+            .pageBackground()
             .navigationTitle("Add a card")
             .navigationBarTitleDisplayMode(.inline)
             .sensoryFeedback(.success, trigger: added)
@@ -695,7 +696,7 @@ private struct CardPicture: View {
                     }
                 }
                 .foregroundStyle(kind.isHero ? Color.white : Color.primary)
-                .background { if kind.isHero { HeroFill() } else { Color(.secondarySystemGroupedBackground) } }
+                .background { if kind.isHero { HeroFill() } else { Color.cardFill } }
                 .clipShape(RoundedRectangle(cornerRadius: 26))
             }
         }
@@ -723,7 +724,7 @@ private struct CardPreviewPage: View {
     }
 
     var body: some View {
-        List {
+        List { Group {
             Section {
                 CardPortrait(kind: kind, card: card)
                 .frame(maxWidth: card.isSmall ? 176 : .infinity)
@@ -741,7 +742,7 @@ private struct CardPreviewPage: View {
             if let page = kind.pageView {
                 Section { NavigationLink { page(card) } label: { Label("Open it in full", systemImage: "arrow.up.left.and.arrow.down.right") }.accessibilityIdentifier("full-\(kind.id)") }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .navigationTitle(kind.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -758,7 +759,7 @@ struct CardArranger: View {
     var board: CardBoard
 
     var body: some View {
-        List {
+        List { Group {
             Section {
                 if board.shown.isEmpty { Text("No cards. Go back to add one.").foregroundStyle(.secondary) }
                 ForEach(board.shown) { card in
@@ -788,7 +789,7 @@ struct CardArranger: View {
                 Button("Unfold all") { board.foldAll(false) }
                 Button("Back to the standard cards", role: .destructive) { board.reset() }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .navigationTitle("Arrange cards")
         .navigationBarTitleDisplayMode(.inline)

@@ -44,10 +44,9 @@ extension CardKind {
         .figure { WeatherFigure(card: $0) }
 
     private static let rates = CardKind("live.rates", "Exchange rates", "What other currencies cost today", icon: "dollarsign.arrow.circlepath", group: .everyday, sizes: [.small, .tall, .medium, .large, .huge]) { RatesContent(card: $0) }
+        .choices { $card in Toggle("Other way round", isOn: $card.flag("turned")) }
         .form { $card in
-            ChosenRows(title: "Currencies", items: $card.list("currencies", Card.usualCurrencies), name: { "\($0)  \(Locale.current.localizedString(forCurrencyCode: $0) ?? "")" }) {
-                CodePicker(chosen: $card.list("currencies", Card.usualCurrencies))
-            }
+            PairRows(items: $card.list("currencies", Card.usualCurrencies), isTurned: card.flag("turned"))
             Section {} footer: { Text("Rates come from Yahoo Finance and are renewed every minute while the card is on the screen.") }
         }
 
@@ -72,6 +71,19 @@ extension Card {
     var topic: String { text("topic").trimmingCharacters(in: .whitespaces) }
     var symbols: [String] { list("symbols", Card.usualSymbols) }
     var range: Quote.Range { choice("range", .day) }
+
+    /// The rates a card or the panel shows.
+    func pairs(_ base: String) -> [RatePair] { RatePair.read(list("currencies", Card.usualCurrencies), base: base, isTurned: flag("turned")) }
+
+    /// Shows one of them the other way round.
+    mutating func turn(_ pair: RatePair, _ base: String) {
+        let entries = list("currencies", Card.usualCurrencies)
+        let turned = entries.map { entry -> String in
+            guard let saved = RatePair(entry, base: base), (flag("turned") ? saved.turned : saved) == pair else { return entry }
+            return saved.turned.id
+        }
+        options["currencies"] = turned.joined(separator: "\n")
+    }
 
     var town: Town {
         get { options["town"].flatMap { try? JSONDecoder().decode(Town.self, from: Data($0.utf8)) } ?? .singapore }
@@ -285,11 +297,11 @@ private struct StocksPage: View {
 
     var body: some View {
         let symbols = card.symbols, live = LiveCenter.shared
-        List {
+        List { Group {
             Section { RangeBar(range: $range) }
             ForEach(symbols, id: \.self) { symbol in Section { StockDetail(symbol: symbol, quote: live.quote(symbol, range)) } }
             if !symbols.isEmpty { Section {} footer: { LiveStatus(keys: symbols.map { LiveCenter.quoteKey($0, range) }) } }
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .refreshable { await live.loadQuotes(symbols, range, isAsked: true) }
         .keepsLoading(symbols + [range.rawValue], every: 60) { await live.loadQuotes(symbols, range) }
@@ -326,21 +338,27 @@ private struct StockDetail: View {
 private struct RatesContent: View {
     @Environment(Store.self) private var store
     @Environment(\.isCardPreview) private var isPreview
+    @Environment(\.cardBoard) private var board
     var card: Card
 
     var body: some View {
         let base = isPreview ? "SGD" : store.db.settings.baseCurrency, isSmall = card.isSmall, live = LiveCenter.source(isPreview)
-        let shown = Array(card.list("currencies", Card.usualCurrencies).filter { $0 != base }.prefix(card.isTall ? 7 : isSmall ? 3 : card.size == .medium ? 5 : 30))
+        let all = card.pairs(base), shown = Array(all.prefix(card.isTall ? 7 : isSmall ? 3 : card.size == .medium ? 5 : 30))
         VStack(alignment: .leading, spacing: isSmall ? 8 : 10) {
             if shown.isEmpty { Text("Choose what to follow in this card's options.").font(.footnote).foregroundStyle(.secondary) }
-            ForEach(shown, id: \.self) { code in
-                QuoteRow(title: "1 \(code)", detail: Locale.current.localizedString(forCurrencyCode: code) ?? code, quote: live.rate(code, base, .day), isSmall: isSmall)
+            ForEach(shown) { pair in
+                let row = QuoteRow(title: "1 \(pair.from)", detail: pair.detail(base), quote: live.rate(pair.from, pair.to, .day), isSmall: isSmall)
+                // A small card may hold no buttons.
+                if !isSmall, !isPreview, let board {
+                    Button { board.change(card) { $0.turn(pair, base) } } label: { row }
+                        .buttonStyle(PressStyle())
+                        .accessibilityHint("Shows it the other way round")
+                        .accessibilityIdentifier("rate-\(pair.from)-\(pair.to)")
+                } else { row }
             }
-            if !shown.isEmpty {
-                HStack(spacing: 4) { Text(verbatim: "\(base) ·").font(.caption2).foregroundStyle(.secondary); LiveStatus(keys: shown.map { live.pairKey($0, base, .day) }) }
-            }
+            if !shown.isEmpty { LiveStatus(keys: shown.map { live.pairKey($0.from, $0.to, .day) }) }
         }
-        .keepsLoading(shown + [base], every: 60, unless: isPreview) { await live.loadRates(shown, base, .day) }
+        .keepsLoading(shown, every: 60, unless: isPreview) { await live.load(shown, .day) }
     }
 }
 
@@ -401,9 +419,9 @@ private struct NewsPage: View {
 
     var body: some View {
         let topic = card.topic, live = LiveCenter.shared
-        List {
+        List { Group {
             Section { ForEach(live.news(topic) ?? []) { HeadlineLink(item: $0) } } footer: { LiveStatus(keys: [LiveCenter.newsKey(topic)]) }
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .refreshable { await live.loadNews(topic, isAsked: true) }
         .keepsLoading(topic, every: 600) { await live.loadNews(topic) }
@@ -560,7 +578,85 @@ private struct CountdownContent: View {
     }
 }
 
+extension RatePair {
+    /// Says what the price next to it is counted in, when that isn't the main currency.
+    func detail(_ base: String) -> String {
+        to == base ? Locale.current.localizedString(forCurrencyCode: from) ?? from : String(localized: "in \(to)")
+    }
+}
+
+extension LiveCenter {
+    func load(_ pairs: [RatePair], _ range: Quote.Range) async {
+        for (to, group) in Dictionary(grouping: pairs, by: \.to) { await loadRates(group.map(\.from), to, range) }
+    }
+}
+
 // MARK: Options
+
+/// Currency pairs to follow, each either way round.
+struct PairRows: View {
+    @Environment(Store.self) private var store
+    @Binding var items: [String]
+    var isTurned = false
+
+    var body: some View {
+        let base = store.db.settings.baseCurrency
+        Section {
+            ForEach(items, id: \.self) { entry in
+                if let saved = RatePair(entry, base: base) {
+                    let pair = isTurned ? saved.turned : saved
+                    HStack(spacing: 12) {
+                        Button("Remove", systemImage: "minus.circle.fill") { Layout.shared.animate { items.removeAll { $0 == entry } } }
+                            .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.red)
+                        Text("1 \(pair.from) in \(pair.to)")
+                        Spacer()
+                        Button("Other way round", systemImage: "arrow.left.arrow.right") {
+                            Layout.shared.animate { if let i = items.firstIndex(of: entry) { items[i] = saved.turned.id } }
+                        }
+                        .labelStyle(.iconOnly).buttonStyle(.borderless)
+                        .accessibilityIdentifier("turn-\(pair.from)-\(pair.to)")
+                    }
+                }
+            }
+            .onMove { items.move(fromOffsets: $0, toOffset: $1) }
+            NavigationLink { PairPicker(items: $items, isTurned: isTurned) } label: { Label("Add", systemImage: "plus") }.accessibilityIdentifier("live-add")
+        } header: { Text("Currencies") }
+    }
+}
+
+/// Any currency in any other.
+private struct PairPicker: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @Binding var items: [String]
+    var isTurned: Bool
+    @State private var from = ""
+    @State private var to = ""
+
+    var body: some View {
+        let base = store.db.settings.baseCurrency
+        List {
+            Section {
+                CurrencyPicker(title: "Value of", selection: $from)
+                CurrencyPicker(title: "Shown in", selection: $to)
+                Button("Swap", systemImage: "arrow.up.arrow.down") { (from, to) = (to, from) }
+            }
+            Section {
+                Button("Add 1 \(from) in \(to)") {
+                    // The list may be shown the other way round as a whole.
+                    let pair = isTurned ? RatePair(to, from) : RatePair(from, to)
+                    if !items.contains(where: { RatePair($0, base: base) == pair }) { items.append(pair.id) }
+                    dismiss()
+                }
+                .disabled(from == to)
+            }
+        }
+        .listLook()
+        .navigationTitle("Add")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { if from.isEmpty { to = base; from = base == "USD" ? "EUR" : "USD" } }
+    }
+}
 
 struct QuoteRangePicker: View {
     @Binding var range: Quote.Range
@@ -658,7 +754,7 @@ struct SymbolPicker: View {
 
     var body: some View {
         let typed = text.trimmingCharacters(in: .whitespaces)
-        List {
+        List { Group {
             switch state {
             case .nothing: Text("Type a company, fund, index or coin, such as DBS or Bitcoin.").foregroundStyle(.secondary)
             case .failed: Text("Couldn't connect").foregroundStyle(.secondary)
@@ -666,7 +762,7 @@ struct SymbolPicker: View {
                 if matches.isEmpty { Text("Nothing found").foregroundStyle(.secondary) }
                 ForEach(matches) { TickRow(title: $0.name, detail: [$0.symbol, $0.place].filter { !$0.isEmpty }.joined(separator: " · "), chosen: $chosen, item: $0.symbol) }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a share, fund or coin")
         .autocorrectionDisabled()
@@ -683,7 +779,7 @@ struct TownPicker: View {
 
     var body: some View {
         let typed = text.trimmingCharacters(in: .whitespaces)
-        List {
+        List { Group {
             switch state {
             case .nothing: Text("Type the name of a town.").foregroundStyle(.secondary)
             case .failed: Text("Couldn't connect").foregroundStyle(.secondary)
@@ -698,7 +794,7 @@ struct TownPicker: View {
                     }
                 }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a town")
         .autocorrectionDisabled()

@@ -252,13 +252,13 @@ private struct BreakdownPage: View {
     }
 
     var body: some View {
-        List {
+        List { Group {
             Section {
                 Picker("Style", selection: $card.choice("style", BreakdownStyle.ring)) { ForEach(BreakdownStyle.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
                 PeriodChoice(card: $card)
             }
             Section { BreakdownCard(card: card, isFull: true, binding: $card) }
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .navigationTitle("Where it went")
         .navigationBarTitleDisplayMode(.inline)

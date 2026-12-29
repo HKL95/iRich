@@ -145,7 +145,7 @@ struct GroupHeader: View {
                     HStack(spacing: -8) {
                         ForEach(group.accounts.prefix(4)) { account in
                             IconBadge(icon: account.icon, color: account.color, size: 24)
-                                .background(Color(.systemGroupedBackground), in: RoundedRectangle(cornerRadius: 8))
+                                .background(Color.cardFill, in: RoundedRectangle(cornerRadius: 8))
                         }
                     }
                 }

@@ -47,7 +47,47 @@ final class WallpaperTests: XCTestCase {
                 shoot("wallpaper-\(look)-\(name)")
                 if name == "Records" { app.swipeUp(); sleep(1); shoot("wallpaper-\(look)-Records-list") }
             }
+            // A page that is pushed, a card gallery and the sheet for a new record stand on the same wallpaper.
+            let currencies = app.buttons["Currencies"].firstMatch
+            for _ in 0..<4 where !currencies.isHittable { app.swipeDown(velocity: .slow) }
+            currencies.tap()
+            sleep(2)
+            shoot("wallpaper-\(look)-pushed")
+            app.navigationBars.buttons.firstMatch.tap()
+            app.buttons["Add record"].firstMatch.tap()
+            sleep(2)
+            shoot("wallpaper-\(look)-new-record")
+            app.buttons["Cancel"].firstMatch.tap()
         }
+    }
+
+    func testSettingsAndLockScreenOverAnEffect() {
+        open("more", look: "dark", layout: #"{"backdrop":"effect","wallpaper":{"effect":"silk","colours":"violet"}}"#)
+        for name in ["Layout and look", "Preferences", "Passcode"] {
+            let page = app.buttons[name].firstMatch
+            for _ in 0..<6 where !page.exists || page.frame.maxY > app.frame.height - 110 { app.swipeUp(velocity: .slow) }
+            page.tap()
+            XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 5))
+            sleep(1)
+            shoot("wallpaper-\(name)")
+            if name != "Passcode" {
+                app.swipeUp()
+                sleep(1)
+                shoot("wallpaper-\(name)-scrolled")
+                app.navigationBars.buttons.firstMatch.tap()
+            }
+        }
+        app.switches["Passcode"].firstMatch.switches.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Choose a 6-digit passcode"].waitForExistence(timeout: 5))
+        for _ in 0..<2 { for digit in "123456" { app.buttons[String(digit)].firstMatch.tap() } }
+        XCTAssertTrue(app.buttons["Change passcode"].waitForExistence(timeout: 5))
+        app.switches["Face ID or Touch ID"].firstMatch.switches.firstMatch.tap()
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        app.activate()
+        XCTAssertTrue(app.staticTexts["Enter your passcode"].waitForExistence(timeout: 5))
+        sleep(1)
+        shoot("wallpaper-lock")
     }
 
     func testChooseAnEffect() {

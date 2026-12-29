@@ -215,7 +215,7 @@ struct AboutView: View {
     @State private var problem: LocalizedStringKey?
 
     var body: some View {
-        List {
+        List { Group {
             Section {
                 VStack(spacing: 8) {
                     AppIcon(size: 80)
@@ -258,7 +258,8 @@ struct AboutView: View {
                 Link(destination: Release.repository) { Label("Source code on GitHub", systemImage: "chevron.left.forwardslash.chevron.right") }
                 Link(destination: Release.repository.appending(path: "releases")) { Label("All versions", systemImage: "clock.arrow.circlepath") }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .navigationTitle("About")
         .onChange(of: installer) { problem = nil }
         .sheet(isPresented: $showing) { UpdateView() }
@@ -284,7 +285,7 @@ struct UpdateView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            List { Group {
                 if let update = updater.update {
                     Section {
                         HStack(spacing: 14) {
@@ -320,7 +321,8 @@ struct UpdateView: View {
                         }
                     }
                 }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .safeAreaInset(edge: .bottom) { confirmation }
             .navigationTitle("Update iRich?")
             .navigationBarTitleDisplayMode(.inline)

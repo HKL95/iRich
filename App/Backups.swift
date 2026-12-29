@@ -270,7 +270,7 @@ struct BackupsView: View {
     struct Opened { var backup: Backup; var folder: URL? }
 
     var body: some View {
-        List {
+        List { Group {
             if let busy { HStack(spacing: 12) { ProgressView(); Text(busy) } }
             if let message { Text(message) }
             automatic
@@ -288,7 +288,8 @@ struct BackupsView: View {
                 if files.isEmpty { Text("The first daily backup is made after you add a record.").foregroundStyle(.secondary) }
                 ForEach(files, id: \.self) { url in Button(url.deletingPathExtension().lastPathComponent) { open(url, in: nil) } }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .disabled(busy != nil)
         .navigationTitle("Backups")
         .task(id: store.lastBackup) {

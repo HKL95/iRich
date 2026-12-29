@@ -22,6 +22,7 @@ struct HomeView: View {
                 .filter { $0.ledgerID == ledgerID && $0.date >= month.start && $0.date < month.end }
                 .sorted { $0.date > $1.date }
             RecordList(transactions: shown(list)) {
+                PanelRow()
                 Section { monthBar.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
                 CardRows(board: board)
                 if list.isEmpty {
@@ -31,6 +32,7 @@ struct HomeView: View {
                     .listRowBackground(Color.cardRow)
                 }
             }
+            .panelBar()
             .cardBoard(board)
             .environment(\.pickedDay, $chosenDay)
             .onChange(of: offset) { _, _ in chosenDay = nil }
@@ -163,7 +165,7 @@ struct RecordList<Header: View>: View {
     }
 
     var body: some View {
-        List(selection: $selection) {
+        List(selection: $selection) { Group {
             header
             if byDay {
                 ForEach(store.db.dayGroups(transactions)) { group in
@@ -180,7 +182,7 @@ struct RecordList<Header: View>: View {
             } else {
                 Section { ForEach(transactions) { row($0, showsDate: true) } }.listRowBackground(Color.cardRow)
             }
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .animation(Layout.shared.motion, value: transactions.count)
         .environment(\.editMode, $mode)
@@ -366,7 +368,7 @@ struct FilterSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form { Group {
                 Section {
                     Picker("Type", selection: $filter.kind) {
                         Text("Any").tag(TransactionKind?.none)
@@ -422,7 +424,8 @@ struct FilterSheet: View {
                     if filter.interval != nil { DateRangeRows(interval: Binding(get: { filter.interval! }, set: { filter.interval = $0 })) }
                 }
                 Button("Clear filters") { let text = filter.text; filter = SearchFilter(); filter.text = text }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle("Filters")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
@@ -462,7 +465,7 @@ struct BatchSheet: View {
     var body: some View {
         let kinds = Set(chosen.map(\.kind)), tags = Set(chosen.flatMap(\.tags)).sorted()
         NavigationStack {
-            Form {
+            Form { Group {
                 Section {
                     Picker("Ledger", selection: $change.ledgerID) {
                         Text("Keep").tag(UUID?.none)
@@ -498,7 +501,8 @@ struct BatchSheet: View {
                     choice("Exclude from budget", $change.excludeFromBudget)
                     choice("Exclude from income/expense", $change.excludeFromStats)
                 } footer: { Text("Refunds, claim payments and claims already paid back stay as they are.") }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle(ids.count == 1 ? "Change 1 record" : "Change \(ids.count) records")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

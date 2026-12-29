@@ -224,11 +224,11 @@ struct ChartPage: View {
     @State var scope: ChartScope
 
     var body: some View {
-        List {
+        List { Group {
             if kind != .budgets { Section { controls } }
             // The charts keep their own selection, so touching one never recalculates the figures.
             ChartBody(kind: kind, scope: scope)
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .navigationTitle(kind.title)
         .navigationBarTitleDisplayMode(.inline)

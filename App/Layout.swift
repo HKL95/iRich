@@ -130,8 +130,11 @@ final class Layout {
     }
     var accentColor: Color { Self.color(saved.accent) }
 
-    /// How solid the cards are. They let a wallpaper through a little.
-    var cardOpacity: Double { saved.backdrop == .effect || saved.backdrop == .picture ? saved.wallpaper.cards : 1 }
+    /// How much white lies on a wallpaper to make a card, in dark and in light. nil for solid cards, as without a wallpaper.
+    var wash: (dark: Double, light: Double)? {
+        let solid = saved.wallpaper.solid
+        return saved.backdrop == .standard || solid >= 0.99 ? nil : (0.05 + 0.18 * solid, 0.42 + 0.45 * solid)
+    }
 
     /// "system", "light" or "dark". A dark picture turns the app dark, unless the user chose one of the two.
     func appearance(_ chosen: String) -> String {
@@ -180,8 +183,28 @@ private struct ListLook: ViewModifier {
 }
 
 extension Color {
-    /// Behind a card that draws its own background.
-    @MainActor static var cardFill: Color { Color(.secondarySystemGroupedBackground).opacity(Layout.shared.cardOpacity) }
+    /// Behind a card. Over a wallpaper it is a thin wash of white, so it takes the wallpaper's own colour instead of being grey.
+    @MainActor static var cardFill: Color {
+        guard let wash = Layout.shared.wash else { return Color(.secondarySystemGroupedBackground) }
+        return Color(uiColor: UIColor { UIColor.white.withAlphaComponent($0.userInterfaceStyle == .dark ? wash.dark : wash.light) })
+    }
+    /// Behind a small tile inside a card: a little apart from the card, in the wallpaper's own colour.
+    @MainActor static var tileFill: Color {
+        guard Layout.shared.wash != nil else { return Color(.tertiarySystemFill) }
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.1) : UIColor.black.withAlphaComponent(0.05) })
+    }
     /// Behind the rows of a list. nil is the system's own, which also shows when a row is pressed.
-    @MainActor static var cardRow: Color? { Layout.shared.cardOpacity < 1 ? cardFill : nil }
+    @MainActor static var cardRow: Color? { Layout.shared.wash == nil ? nil : cardFill }
+}
+
+/// What a page stands on: the wallpaper, or the plain grey.
+struct PageBackdrop: View {
+    var body: some View {
+        if Layout.shared.backdrop == .standard { Color(.systemGroupedBackground).ignoresSafeArea() } else { WallpaperBackground() }
+    }
+}
+
+extension View {
+    /// For pages and sheets that are not lists. Lists use `listLook()`.
+    func pageBackground() -> some View { background { PageBackdrop() } }
 }

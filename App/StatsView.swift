@@ -43,7 +43,8 @@ struct StatsView: View {
     var body: some View {
         NavigationStack {
             let db = store.db, now = interval()
-            List {
+            List { Group {
+                PanelRow()
                 if !db.currenciesMissingRates.isEmpty {
                     Label("No exchange rate for \(db.currenciesMissingRates.joined(separator: ", ")). Those amounts are counted one for one. Add rates under More, Currencies.",
                           systemImage: "exclamationmark.triangle.fill").font(.footnote).listRowBackground(Color.cardRow)
@@ -51,8 +52,9 @@ struct StatsView: View {
                 Section { periodBar(now).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
                 if span == .custom { Section { DateRangeRows(interval: $custom) }.listRowBackground(Color.cardRow) }
                 CardRows(board: .statistics)
-            }
+            }.listRowBackground(Color.cardRow) }
             .listLook()
+            .panelBar()
             .cardBoard(.statistics)
             .navigationTitle("Statistics")
             .navigationBarTitleDisplayMode(.inline)
@@ -368,7 +370,7 @@ struct YearView: View {
         let db = store.db, p = db.periods, base = db.settings.baseCurrency
         let year = p.neighbour(.year, of: p.interval(.year, containing: Date()), offset: offset)
         let s = db.yearSummary(ledgerID: nil, containing: year.start)
-        List {
+        List { Group {
             Section {
                 HStack {
                     Button("Earlier", systemImage: "chevron.left") { offset -= 1 }
@@ -398,7 +400,8 @@ struct YearView: View {
                 if let largest = db.transaction(s.largestExpense) { Section("Largest expense") { TransactionRow(t: largest, showsDate: true) } }
                 Section("Where it went") { ForEach(s.topCategories) { SliceRow(slice: $0, before: nil, tint: .expense) } }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .navigationTitle("Year in review")
         .navigationBarTitleDisplayMode(.inline)
     }

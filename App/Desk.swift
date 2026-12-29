@@ -130,7 +130,7 @@ struct DeskView: View {
     private var server: DeskServer { .shared }
 
     var body: some View {
-        List {
+        List { Group {
             Section {
                 Toggle("Computer mode", isOn: Binding(get: { server.isOn }, set: { server.turn(on: $0) }))
             } footer: { Text("View and edit your records, budgets, accounts and categories in a browser on your computer.") }
@@ -149,7 +149,8 @@ struct DeskView: View {
                     }
                 } footer: { Text("Your computer has to be on the same Wi-Fi, or on this iPhone's hotspot. Keep iRich open on the screen while you work. The connection isn't encrypted, so use a network you trust.") }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .navigationTitle("Edit on a computer")
         .onAppear { if !server.isOn { server.turn(on: true) } }
     }

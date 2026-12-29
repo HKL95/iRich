@@ -19,7 +19,7 @@ struct SmartView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form { Group {
                 Section {
                     TextField("Lunch 12.50 yesterday with Cash", text: $text, axis: .vertical).lineLimit(3...6).focused($focused)
                     Button("Fill in the record") { read() }.disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -32,7 +32,8 @@ struct SmartView: View {
                     if busy { ProgressView() }
                 }
                 if let message { Section { Text(message).foregroundStyle(.secondary) } }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle("Smart entry")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }

@@ -261,7 +261,8 @@ private struct DailyCard: View {
                         RoundedRectangle(cornerRadius: card.isSmall ? 1.5 : 3)
                             .fill(point.expense > 0 ? Color.expense.opacity(picked == nil || picked?.id == point.id ? 1 : 0.35) : Color(.tertiarySystemFill))
                             .frame(height: point.expense > 0 ? max(4, share * space.size.height) : 3)
-                            .overlay(alignment: .top) { if isCut { Rectangle().fill(Color(.secondarySystemGroupedBackground)).frame(height: 2).padding(.top, 7) } }
+                            .overlay(alignment: .top) { if isCut { Rectangle().frame(height: 2).padding(.top, 7).blendMode(.destinationOut) } }
+                            .compositingGroup()
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     }
                 }
@@ -405,7 +406,7 @@ private struct TemplatesCard: View {
             }
             .frame(maxWidth: isWide ? .infinity : nil, alignment: .leading)
             .padding(.horizontal, 12).padding(.vertical, isWide ? 5 : 8)
-            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
+            .background(Color.tileFill, in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(PressStyle())
     }
@@ -472,11 +473,11 @@ private struct AllBalancesPage: View {
     var body: some View {
         if let account { AccountDetail(id: account) } else {
             let db = store.db, balances = db.balances()
-            List {
+            List { Group {
                 ForEach(db.accounts.filter { !$0.archived && !$0.hidden }.sorted { $0.order < $1.order }) { one in
                     NavigationLink { AccountDetail(id: one.id) } label: { AccountRow(account: one, balance: balances[one.id] ?? 0) }
                 }
-            }
+            }.listRowBackground(Color.cardRow) }
             .listLook()
             .navigationTitle("Account balances")
             .navigationBarTitleDisplayMode(.inline)

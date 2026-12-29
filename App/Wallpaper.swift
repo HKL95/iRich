@@ -29,7 +29,7 @@ struct Wallpaper: Codable, Equatable {
     enum Movement: String, Codable, CaseIterable {
         case still, calm, lively
         var title: LocalizedStringKey { self == .still ? "Still" : self == .calm ? "Calm" : "Lively" }
-        var speed: Double { self == .still ? 0 : self == .calm ? 0.7 : 1.6 }
+        var speed: Double { self == .still ? 0 : self == .calm ? 0.35 : 0.9 }
     }
 
     var effect = Effect.liquid
@@ -42,8 +42,8 @@ struct Wallpaper: Codable, Equatable {
     var blur = 0.0
     /// On top of what text needs to stay readable.
     var dim = 0.0
-    /// How solid the cards are.
-    var cards = 0.85
+    /// How solid the cards are. 1 hides the wallpaper behind them.
+    var solid = 0.35
     /// Another picture each time iRich opens.
     var shuffles = false
 
@@ -58,7 +58,7 @@ struct Wallpaper: Codable, Equatable {
         overlay = try? c.decodeIfPresent(Effect.self, forKey: .overlay)
         blur = read(.blur, blur)
         dim = read(.dim, dim)
-        cards = read(.cards, cards)
+        solid = read(.solid, solid)
         shuffles = read(.shuffles, shuffles)
     }
 
@@ -377,12 +377,12 @@ private struct PictureArt: View {
         let shown = library.prepared(key).map { (key: key, image: $0) } ?? loaded
         Color.clear
             .overlay {
-                if let shown {
-                    if let overlay, !item.isVideo, let picture = shown.image.cgImage {
-                        EffectView(look: overlay, picture: picture, pictureKey: shown.key)
-                    } else {
-                        Image(uiImage: shown.image).resizable().scaledToFill()
-                    }
+                // The still picture stays underneath, so there is never a gap while the moving one gets ready.
+                if let shown { Image(uiImage: shown.image).resizable().scaledToFill() }
+            }
+            .overlay {
+                if let shown, let overlay, !item.isVideo, let picture = shown.image.cgImage {
+                    EffectView(look: overlay, picture: picture, pictureKey: shown.key)
                 }
             }
             .overlay { if item.isVideo, !isStrip { VideoSurface(id: item.id, isPlaying: isMoving) } }
@@ -486,7 +486,7 @@ struct WallpaperView: View {
     var body: some View {
         @Bindable var layout = Layout.shared
         let library = WallpaperLibrary.shared, kind = layout.backdrop
-        List {
+        List { Group {
             if let sample = store.db.transactions.max(by: { $0.date < $1.date }) {
                 Section("Preview") { TransactionRow(t: sample) }.listRowBackground(Color.cardRow)
             }
@@ -536,7 +536,7 @@ struct WallpaperView: View {
                 Text("They stay on this iPhone. Videos play without sound, up to 30 seconds. Touch and hold one to remove it.")
             }
             if kind == .effect || kind == .picture { options(layout, isVideo: library.current?.isVideo == true).listRowBackground(Color.cardRow) }
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .navigationTitle("Wallpaper")
         .onChange(of: chosen) { _, new in
@@ -570,7 +570,7 @@ struct WallpaperView: View {
             }
             if isPicture, !isVideo { slider("Blur", $layout.wallpaper.blur, 0...1) }
             slider("Dim", $layout.wallpaper.dim, 0...1)
-            slider("Solid cards", $layout.wallpaper.cards, 0.75...1)
+            slider("Solid cards", $layout.wallpaper.solid, 0...1)
         } header: { Text("Adjust") } footer: {
             Text("iRich always dims a wallpaper as much as its text needs. Movement stops in Low Power Mode, and when Animations or the iPhone's own motion is turned off.")
         }

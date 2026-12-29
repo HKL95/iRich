@@ -12,7 +12,7 @@ struct TagsView: View {
         let counts = Dictionary(store.db.transactions.flatMap(\.tags).map { ($0, 1) }, uniquingKeysWith: +)
         let open = all.filter { !$0.archived }, archived = all.filter(\.archived)
         let groups = open.map(\.group).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        List {
+        List { Group {
             if store.db.arrangedTags.isEmpty { EmptyNote(title: "No tags yet", icon: "tag", text: "Tags you add to records appear here. You can also make them in advance.") }
             ForEach(groups, id: \.self) { group in
                 let rows = open.filter { $0.group == group }
@@ -21,7 +21,7 @@ struct TagsView: View {
                 }
             }
             if !archived.isEmpty { Section("Archived") { ForEach(archived) { row($0, counts) } } }
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .searchable(text: $text)
         .navigationTitle("Tags")
@@ -75,7 +75,7 @@ struct TagEditor: View {
     var body: some View {
         let groups = Set(store.db.arrangedTags.map(\.group)).subtracting([""]).sorted()
         NavigationStack {
-            Form {
+            Form { Group {
                 Section {
                     TextField("Name", text: $tag.name).textInputAutocapitalization(.never)
                     TextField("Group, such as Trips or Projects", text: $tag.group)
@@ -95,7 +95,8 @@ struct TagEditor: View {
                         Button("Delete tag", role: .destructive) { deleting = true }
                     } footer: { Text("An archived tag stays on its records but isn't suggested any more.") }
                 }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle(isNew ? "New tag" : "Edit tag")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -129,7 +130,7 @@ struct TagChooser: View {
     @Binding var selection: Set<String>
 
     var body: some View {
-        List {
+        List { Group {
             ForEach(store.db.arrangedTags) { tag in
                 Button { if selection.remove(tag.name) == nil { selection.insert(tag.name) } } label: {
                     HStack {
@@ -139,7 +140,8 @@ struct TagChooser: View {
                     }
                 }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .navigationTitle("Tags")
         .toolbar { Button("Clear") { selection = [] }.disabled(selection.isEmpty) }
     }
@@ -155,7 +157,7 @@ struct PayeesView: View {
         let db = store.db, base = db.settings.baseCurrency
         let spent = Dictionary(db.entries(ledgerID: nil).filter { !$0.isIncome && !$0.payee.isEmpty }.map { ($0.payee, $0.amount) }, uniquingKeysWith: +)
         let list = db.allPayees.filter { text.isEmpty || $0.localizedCaseInsensitiveContains(text) }
-        List {
+        List { Group {
             if db.allPayees.isEmpty { EmptyNote(title: "No payees yet", icon: "storefront", text: "Shops and people you add to records appear here.") }
             ForEach(list, id: \.self) { payee in
                 NavigationLink {
@@ -167,7 +169,7 @@ struct PayeesView: View {
                     Button("Remove", systemImage: "xmark") { store.change(undo: String(localized: "Removed \(payee)")) { $0.renamePayee(payee, to: "") } }.tint(.red)
                 }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .searchable(text: $text)
         .navigationTitle("Payees")

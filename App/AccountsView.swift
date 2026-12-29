@@ -40,8 +40,9 @@ struct AccountsView: View {
             let visible = db.accounts.filter { !$0.archived && (showHidden || searching || !$0.hidden) && (!searching || $0.name.localizedCaseInsensitiveContains(text) || $0.heading.localizedCaseInsensitiveContains(text) || $0.note.localizedCaseInsensitiveContains(text)) }.sorted { $0.order < $1.order }
             let groups = AccountGroup.all(visible, by: grouping, sort: sort, balances, in: db), closed = Set(folded.split(separator: "\n").map(String.init))
             let trends = style != .tiles && style != .wallet ? [:] : db.accountTrends(months: 6)
-            List {
+            List { Group {
                 if !searching {
+                    PanelRow()
                     if sortedCount > 0 { sortedNote }
                     CardRows(board: .accounts)
                 }
@@ -94,8 +95,9 @@ struct AccountsView: View {
                     }
                     .listRowBackground(Color.cardRow)
                 }
-            }
+            }.listRowBackground(Color.cardRow) }
             .listLook()
+            .panelBar()
             .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search accounts")
             .animation(Layout.shared.motion, value: visible.map(\.id))
             .navigationTitle("Accounts")
@@ -324,7 +326,7 @@ struct NetWorthView: View {
     var body: some View {
         let history = scoped.netWorthHistory(.month, count: count), base = scoped.settings.baseCurrency
         let chosen = picked.flatMap { p in history.last { $0.date <= p } } ?? history.last
-        List {
+        List { Group {
             Section {
                 Picker("Range", selection: $count) { Text("6 months").tag(6); Text("1 year").tag(12); Text("3 years").tag(36) }.pickerStyle(.segmented)
                 if let chosen {
@@ -351,7 +353,8 @@ struct NetWorthView: View {
                     LabeledContent(point.date.formatted(.dateTime.month(.wide).year())) { MoneyText(point.value, base) }
                 }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .navigationTitle("Net worth")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -460,12 +463,13 @@ struct AccountDetail: View {
 
     private func reconcile(_ account: Account) -> some View {
         NavigationStack {
-            Form {
+            Form { Group {
                 Section {
                     AmountField(title: "Actual balance (\(account.currency))", value: $actual, allowsNegative: true)
                     Toggle("Count the difference as income/expense", isOn: $count)
                 } footer: { Text("If you owe money on this account, enter a minus sign. iRich records the difference as a balance adjustment.") }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle("Correct the balance")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -515,7 +519,7 @@ struct AccountEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form { Group {
                 Section {
                     TextField("Name", text: $a.name)
                     Picker("Type", selection: home) {
@@ -566,7 +570,8 @@ struct AccountEditor: View {
                 LedgerChoices(selection: $a.ledgerIDs)
                 Section("Icon and colour") { ColorRow(selection: $a.color); IconGrid(selection: $a.icon, color: a.color, name: a.name) }
                 if !isNew { Button("Delete account", role: .destructive) { confirming = true } }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle(isNew ? "New account" : "Edit account")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -675,7 +680,7 @@ struct LoanPlanView: View {
     var body: some View {
         if let account = store.db.account(id), let loan = account.loan {
             let plan = loan.schedule(store.db.periods), done = max(loan.nextIndex, loan.paidPeriods)
-            List {
+            List { Group {
                 Section {
                     LabeledContent("Total interest") { MoneyText(plan.reduce(0) { $0 + $1.interest }, account.currency) }
                     LabeledContent("Method", value: loan.method.title)
@@ -704,7 +709,8 @@ struct LoanPlanView: View {
                         }
                     }
                 }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle("Repayment plan")
             .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $changingRate) { rateSheet }
@@ -725,10 +731,11 @@ struct LoanPlanView: View {
 
     private var rateSheet: some View {
         NavigationStack {
-            Form {
+            Form { Group {
                 AmountField(title: "New yearly interest rate (%)", value: $rate)
                 DatePicker("Starts on", selection: $from, displayedComponents: .date)
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle("Interest rate")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -756,13 +763,14 @@ struct CustomPrincipalSheet: View {
     var body: some View {
         let gap = total - values.reduce(0, +)
         NavigationStack {
-            Form {
+            Form { Group {
                 Section {
                     LabeledContent("Left to divide", value: gap.money(currency))
                     if isCustom { Button("Go back to the calculated plan") { save(nil); dismiss() } }
                 } footer: { Text("The amounts must add up to \(total.money(currency)).") }
                 Section { ForEach(values.indices, id: \.self) { i in AmountField(title: "Payment \(i + 1)", value: $values[i]) } }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle("Principal in each payment")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
