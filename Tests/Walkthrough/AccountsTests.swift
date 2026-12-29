@@ -54,13 +54,42 @@ final class AccountsTests: XCTestCase {
             app.launchArguments = ["-demo", "-screen", "accounts", "-appearance", "light", "-AppleLanguages", "(en)", "-manyAccounts", "-uneven",
                                    "-cards.accounts", "<" + saved.map { String(format: "%02x", $0) }.joined() + ">"]
             app.launch()
-            XCTAssertTrue(app.buttons["menu-assets.worth"].firstMatch.waitForExistence(timeout: 10), size)
+            XCTAssertTrue(app.buttons["title-assets.worth"].firstMatch.waitForExistence(timeout: 10), size)
             sleep(1)
             for i in 0...screens {
                 shoot("assets-size-\(size)-\(i)")
                 if i < screens { app.swipeUp(velocity: .slow) }
             }
         }
+    }
+
+    /// Each ledger has its own list of accounts.
+    func testAccountsByLedger() {
+        app = XCUIApplication()
+        app.launchArguments = ["-demo", "-screen", "accounts", "-appearance", "light", "-AppleLanguages", "(en)", "-twoLedgers"]
+        app.launch()
+        XCTAssertTrue(find(app.buttons["account-Rewards Card"].firstMatch).exists)
+        top()
+        func choose(_ name: String) {
+            app.buttons["accounts-ledger"].firstMatch.tap()
+            app.buttons[name].firstMatch.tap()
+        }
+        shoot("assets-ledger-all")
+        choose("Work")
+        XCTAssertTrue(app.buttons["account-Rewards Card"].firstMatch.waitForNonExistence(timeout: 5))
+        sleep(1)
+        shoot("assets-ledger-work")
+        find(app.buttons["account-Everyday Bank"].firstMatch)
+        shoot("assets-ledger-work-list")
+        top()
+        app.buttons["accounts-ledger"].firstMatch.tap()
+        app.buttons["Choose accounts"].firstMatch.tap()
+        let tick = find(app.switches["in-ledger-Rewards Card"].firstMatch)
+        shoot("assets-ledger-choose")
+        tick.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(find(app.buttons["account-Rewards Card"].firstMatch).exists)
+        choose("All ledgers")
     }
 
     func testAccountsAsCharts() {
@@ -97,7 +126,7 @@ final class AccountsTests: XCTestCase {
         find(app.buttons["account-Maybank"].firstMatch)
         shoot("assets-view-bars")
         top()
-        show("tiles")
+        show("compact")
     }
 
     func testCardsAndTheirPages() {
@@ -123,13 +152,12 @@ final class AccountsTests: XCTestCase {
             XCTAssertTrue(app.navigationBars["Accounts"].waitForExistence(timeout: 5))
         }
         top()
-        // Another shape, from the card's own menu.
-        app.buttons["menu-assets.parts"].firstMatch.tap()
+        // Another shape, from the card's own options.
+        app.editCard("assets.parts")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Shape'")).firstMatch.tap()
         app.buttons["Blocks"].firstMatch.tap()
-        app.buttons["menu-assets.parts"].firstMatch.tap()
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Size'")).firstMatch.tap()
         app.buttons["Medium"].firstMatch.tap()
+        app.finishEditing()
         sleep(1)
         shoot("assets-blocks")
         resetCards()
@@ -140,9 +168,9 @@ final class AccountsTests: XCTestCase {
         resetCards()
         find(app.buttons["group-and-sort"].firstMatch)
         find(app.buttons["account-OCBC 360"].firstMatch)
-        shoot("assets-tiles-dark")
+        shoot("assets-compact-dark")
         app.swipeUp()
-        shoot("assets-tiles-lower-dark")
+        shoot("assets-compact-lower-dark")
         top()
         show("wallet")
         app.swipeUp(velocity: .slow)
@@ -163,7 +191,7 @@ final class AccountsTests: XCTestCase {
         app.buttons["Type"].firstMatch.tap()
         app.buttons["group-and-sort"].firstMatch.tap()
         app.buttons["My order"].firstMatch.tap()
-        show("tiles")
+        show("compact")
     }
 
     func testATypeOfYourOwn() {
@@ -211,6 +239,6 @@ final class AccountsTests: XCTestCase {
         open("light", "zh-Hans")
         shoot("assets-top-chinese")
         find(app.buttons["account-OCBC 360"].firstMatch)
-        shoot("assets-tiles-chinese")
+        shoot("assets-compact-chinese")
     }
 }
