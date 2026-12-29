@@ -35,7 +35,7 @@ struct PaceSection: View {
                     chart
                     if !short { Text("Touch the chart and slide to read any day.").font(.caption).foregroundStyle(.secondary) }
                 }
-                .padding(.vertical, 6)
+                .chartPadding()
             }
             if !short {
                 Section {
@@ -128,7 +128,7 @@ struct FlowSection: View {
                     GeometryReader { diagram($0.size) }.frame(height: height)
                     if picked == nil, !short { Text("Tap a stream or a name to follow it.").font(.caption).foregroundStyle(.secondary) }
                 }
-                .padding(.vertical, 6)
+                .chartPadding()
             }
             .onAppear { withAnimation(still ? nil : .smooth(duration: 0.7)) { shown = true } }
             .sensoryFeedback(.selection, trigger: picked)
@@ -270,7 +270,7 @@ struct MapSection: View {
                     .transition(.scale(scale: 0.92).combined(with: .opacity))
                     if opened == nil, !short { Text("Tap a category to see what is inside it.").font(.caption).foregroundStyle(.secondary) }
                 }
-                .padding(.vertical, 6)
+                .chartPadding()
             }
             .sensoryFeedback(.selection, trigger: opened)
             if let opened {
@@ -353,7 +353,7 @@ struct HeatSection: View {
                         HeatKey()
                     }
                 }
-                .padding(.vertical, 6)
+                .chartPadding()
             }
             .sensoryFeedback(.selection, trigger: picked)
             if let picked {
@@ -461,7 +461,7 @@ struct RhythmSection: View {
     var body: some View {
         if isEmpty { NoChart() } else {
             if short {
-                VStack(alignment: .leading, spacing: 10) { readout; bars }.padding(.vertical, 6)
+                VStack(alignment: .leading, spacing: 10) { readout; bars }.chartPadding()
             } else { full }
         }
     }
@@ -600,7 +600,7 @@ struct CategoryTrendSection: View {
                     chart(month)
                     if !short { Text("Touch a month to read it. Tap a category below to see it alone.").font(.caption).foregroundStyle(.secondary) }
                 }
-                .padding(.vertical, 6)
+                .chartPadding()
             }
             .sensoryFeedback(.selection, trigger: month)
             .sensoryFeedback(.selection, trigger: alone)
@@ -761,7 +761,7 @@ struct KeptSection: View {
                     chart(months, overall, chosen?.id)
                     if !short { Text("Touch a month to read it. Below zero, you spent more than you earned.").font(.caption).foregroundStyle(.secondary) }
                 }
-                .padding(.vertical, 6)
+                .chartPadding()
             }
             .sensoryFeedback(.selection, trigger: chosen?.id)
         }
@@ -810,7 +810,7 @@ struct SizesSection: View {
                     chart(sizes, chosen)
                     if !short { Text("Tap a bar to see its records.").font(.caption).foregroundStyle(.secondary) }
                 }
-                .padding(.vertical, 6)
+                .chartPadding()
                 if let chosen {
                     NavigationLink { RecordsPage(title: name(chosen), ids: chosen.transactionIDs) } label: {
                         LabeledContent { MoneyText(chosen.amount, currency) } label: {

@@ -183,6 +183,7 @@ private struct BreakdownCard: View {
                 .pickerStyle(.menu).labelsHidden().fixedSize()
         }
         .buttonStyle(.borderless)
+        .padding(.top, isFull ? 0 : -8)
     }
 
     @ViewBuilder private func picture(_ slices: [Slice], _ colors: [String: Color]) -> some View {
@@ -659,7 +660,7 @@ struct BarsSection: View {
                     ColorKey()
                     TrendChart(points: points, unit: unit, currency: currency)
                 }
-                .padding(.vertical, 6)
+                .chartPadding()
             }
             if !short {
                 Section {
@@ -712,11 +713,13 @@ struct BalanceSection: View {
                         }
                     }
                     .chartXSelection(value: $picked)
+                    // Keeps the last date's label whole.
+                    .chartXScale(range: .plotDimension(endPadding: 26))
                     .moneyAxis()
                     .chartHeight(short ? 170 : 240)
                     .sensoryFeedback(.selection, trigger: picked == nil ? nil : chosen?.date)
                 }
-                .padding(.vertical, 6)
+                .chartPadding()
             }
         }
     }
@@ -792,7 +795,7 @@ struct StepsSection: View {
                         .accessibilityElement(children: .combine)
                     }
                 }
-                .padding(.vertical, 6)
+                .chartPadding()
             }
         }
     }
@@ -869,7 +872,7 @@ struct ShapeSection: View {
                     }
                     RadarPlot(parts: parts).chartHeight(short ? 220 : 300)
                 }
-                .padding(.vertical, 6)
+                .chartPadding()
             }
             if !short {
                 Section {
@@ -915,7 +918,7 @@ struct DaysSection: View {
                     }
                 }
             }
-            .padding(.vertical, 6)
+            .chartPadding()
             if let picked {
                 let ids = Set(spending.filter { c.isDate($0.date, inSameDayAs: picked) }.map(\.transactionID)), title = picked.formatted(.dateTime.weekday(.wide).day().month())
                 NavigationLink { RecordsPage(title: title, ids: ids) } label: {
@@ -964,17 +967,19 @@ struct YearsSection: View {
     var body: some View {
         if months.allSatisfy({ ($0.now ?? 0) == 0 && $0.before == 0 }) { NoChart() } else {
             let chosen = picked.flatMap { p in months.last { $0.date <= p } }, past = months.filter { $0.now != nil }
+            // A dash rather than zero when there are no records from that year.
+            let earlier: Decimal? = months.allSatisfy { $0.before == 0 } ? nil : chosen?.before ?? past.reduce(Decimal(0)) { $0 + $1.before }
             let spent: Decimal? = chosen != nil ? chosen?.now : past.reduce(Decimal(0)) { $0 + ($1.now ?? 0) }
             ChartBlock {
                 VStack(alignment: .leading, spacing: 10) {
                     if let chosen { Text(chosen.date.formatted(.dateTime.month(.wide))).font(.subheadline).foregroundStyle(.secondary) } else { Text("The same months of both years").font(.subheadline).foregroundStyle(.secondary) }
                     HStack(alignment: .top) {
                         KeyFigure(name: "This year", color: .expense, amount: spent, currency: currency)
-                        KeyFigure(name: "A year before", color: .gray, amount: chosen?.before ?? past.reduce(0) { $0 + $1.before }, currency: currency)
+                        KeyFigure(name: "A year before", color: .gray, amount: earlier, currency: currency)
                     }
                     chart(chosen)
                 }
-                .padding(.vertical, 6)
+                .chartPadding()
             }
             .sensoryFeedback(.selection, trigger: chosen?.date)
             if !short {

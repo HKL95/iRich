@@ -432,6 +432,7 @@ private struct CardEditor: View {
         }
         // The page stays in view above, so each choice shows at once.
         .presentationDetents([.medium, .large])
+        .presentationBackground(Color(.systemGroupedBackground))
     }
 }
 
@@ -519,7 +520,7 @@ private struct CardPicture: View {
                 .clipShape(RoundedRectangle(cornerRadius: 26))
             }
         }
-        .frame(height: 168)
+        .frame(height: 160)
         .clipShape(RoundedRectangle(cornerRadius: 26))
         .allowsHitTesting(false)
         .contentShape(Rectangle())
@@ -596,7 +597,7 @@ private struct CardArranger: View {
                             .accessibilityLabel("Remove")
                             .accessibilityIdentifier("remove-\(kind.id)")
                             Image(systemName: kind.icon).foregroundStyle(.tint).frame(width: 26)
-                            CardName(kind: kind, card: card).lineLimit(1)
+                            CardName(kind: kind, card: card).lineLimit(2).minimumScaleFactor(0.8)
                             Spacer(minLength: 4)
                             if kind.sizes.count > 1 {
                                 Picker("Size", selection: board.binding(card).size) { ForEach(kind.sizes) { Text($0.title).tag($0) } }

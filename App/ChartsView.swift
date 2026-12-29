@@ -83,7 +83,14 @@ private struct ChartHeight: ViewModifier {
     func body(content: Content) -> some View { content.frame(height: height * scale) }
 }
 
+private struct ChartPadding: ViewModifier {
+    @Environment(\.shortChart) private var short
+    func body(content: Content) -> some View { content.padding(.top, short ? -10 : 6).padding(.bottom, short ? 2 : 6) }
+}
+
 extension View {
+    /// Room around a chart. On a card it moves up towards the title.
+    func chartPadding() -> some View { modifier(ChartPadding()) }
     func chartHeight(_ height: CGFloat) -> some View { modifier(ChartHeight(height: height)) }
 }
 

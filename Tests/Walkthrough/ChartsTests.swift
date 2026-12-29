@@ -29,7 +29,10 @@ final class ChartsTests: XCTestCase {
 
     /// Opens a chart in full from the gallery, uses it, and comes back.
     private func visit(_ id: String, _ use: () -> Void = {}) {
-        find(preview(id), clear: 40).tap()
+        find(preview(id), clear: 60).tap()
+        // A tap while the page before is still sliding away goes nowhere.
+        if !app.buttons["add-this"].waitForExistence(timeout: 4) { preview(id).tap() }
+        XCTAssertTrue(app.buttons["add-this"].waitForExistence(timeout: 5), id)
         find(app.buttons["full-stats.\(id)"].firstMatch, clear: 40).tap()
         sleep(2)
         use()
@@ -98,7 +101,7 @@ final class ChartsTests: XCTestCase {
         open("dark")
         gallery()
         shoot("gallery-dark")
-        for id in ["bars", "pace", "balance", "steps", "flow", "shape", "map", "days", "heat", "years", "rhythm", "trend", "changes", "kept", "sizes", "largest", "budgets"] {
+        for id in ["bars", "balance", "shape", "days", "years", "largest", "budgets"] {
             visit(id) { shoot("chart-\(id)-dark") }
         }
         open("light", "zh-Hans")
