@@ -637,7 +637,7 @@ private struct CardEditor: View {
         }
         // The page stays in view above, so each choice shows at once.
         .presentationDetents([.medium, .large])
-        .presentationBackground(Color(.systemGroupedBackground))
+        .presentationBackground { PageBackdrop() }
     }
 }
 
@@ -666,7 +666,7 @@ struct CardGallery: View {
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
             }
-            .background(Color(.systemGroupedBackground))
+            .pageBackground()
             .navigationTitle("Add a card")
             .navigationBarTitleDisplayMode(.inline)
             .sensoryFeedback(.success, trigger: added)
@@ -722,7 +722,7 @@ private struct CardPicture: View {
                     }
                 }
                 .foregroundStyle(kind.isHero ? Color.white : Color.primary)
-                .background { if kind.isHero { HeroFill() } else { Color(.secondarySystemGroupedBackground) } }
+                .background { if kind.isHero { HeroFill() } else { Color.cardFill } }
                 .clipShape(RoundedRectangle(cornerRadius: 26))
             }
         }

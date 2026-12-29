@@ -66,10 +66,9 @@ struct EntryView: View {
                 // Without this, the categories above squeeze the amount until it is tiny.
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 14).padding(.bottom, 8)
-                .background(Color(.secondarySystemGroupedBackground), in: UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26))
-                .background(Color(.secondarySystemGroupedBackground).ignoresSafeArea(edges: .bottom).padding(.top, 40))
+                .background { UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26).fill(Color.cardFill).ignoresSafeArea(edges: .bottom) }
             }
-            .background(Color(.systemGroupedBackground))
+            .pageBackground()
             .navigationTitle(isNew ? "New record" : "Edit record")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -373,7 +372,7 @@ struct CategoryGrid: View {
             }
         }
         .padding(10)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+        .background(Color.cardFill, in: RoundedRectangle(cornerRadius: 20))
     }
 
     @ViewBuilder private var compact: some View {

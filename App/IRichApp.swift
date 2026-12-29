@@ -12,6 +12,8 @@ struct IRichApp: App {
         Words.translate = { Bundle.main.localizedString(forKey: $0, value: nil, table: nil) }
         WatchLink.shared.start()
         WallpaperLibrary.shared.shuffle()
+        // Ready before the first page, so a moving wallpaper doesn't arrive late.
+        if Layout.shared.backdrop == .effect || Layout.shared.backdrop == .picture { EffectKit.shared?.whenReady {} }
     }
 
     var body: some Scene {
@@ -130,7 +132,7 @@ struct MainView: View {
                 }
             }
             // The system draws a tab with this role as a round button of its own, next to the others.
-            SwiftUI.Tab("Add record", systemImage: "plus", value: "add", role: .search) { Color(.systemGroupedBackground).ignoresSafeArea() }
+            SwiftUI.Tab("Add record", systemImage: "plus", value: "add", role: .search) { PageBackdrop() }
         }
         .onChange(of: tab) { old, new in
             guard new == "add" else { return }

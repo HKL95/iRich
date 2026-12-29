@@ -269,7 +269,8 @@ private struct DailyCard: View {
                         RoundedRectangle(cornerRadius: card.isSmall ? 1.5 : 3)
                             .fill(point.expense > 0 ? Color.expense.opacity(picked == nil || picked?.id == point.id ? 1 : 0.35) : Color(.tertiarySystemFill))
                             .frame(height: point.expense > 0 ? max(4, share * space.size.height) : 3)
-                            .overlay(alignment: .top) { if isCut { Rectangle().fill(Color(.secondarySystemGroupedBackground)).frame(height: 2).padding(.top, 7) } }
+                            .overlay(alignment: .top) { if isCut { Rectangle().frame(height: 2).padding(.top, 7).blendMode(.destinationOut) } }
+                            .compositingGroup()
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     }
                 }

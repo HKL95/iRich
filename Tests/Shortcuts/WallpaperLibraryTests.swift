@@ -34,7 +34,7 @@ final class WallpaperLibraryTests: XCTestCase {
         XCTAssertEqual(dark.mean, 0.1, accuracy: 0.03)
         XCTAssertEqual(Layout.shared.appearance("system"), "dark", "A dark picture turns the app dark")
         XCTAssertEqual(Layout.shared.appearance("light"), "light")
-        XCTAssertLessThan(Layout.shared.cardOpacity, 1)
+        XCTAssertNotNil(Layout.shared.wash, "Cards let the picture through")
         let sharp = await library.prepare(dark.id, blur: 0), soft = await library.prepare(dark.id, blur: 0.5)
         XCTAssertEqual(sharp?.cgImage?.width, 2000)
         XCTAssertEqual(soft?.cgImage?.width, 900)
@@ -130,7 +130,7 @@ final class WallpaperLibraryTests: XCTestCase {
         XCTAssertEqual(old.effect, .aurora)
         XCTAssertNil(old.overlay)
         XCTAssertEqual(old.dim, 0.4)
-        XCTAssertEqual(old.cards, 0.85)
+        XCTAssertEqual(old.solid, 0.35)
         XCTAssertEqual(try JSONDecoder().decode(Wallpaper.self, from: JSONEncoder().encode(old)), old)
     }
 }

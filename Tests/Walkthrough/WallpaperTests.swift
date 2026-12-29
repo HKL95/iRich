@@ -49,6 +49,17 @@ final class WallpaperTests: XCTestCase {
                 shoot("wallpaper-\(look)-\(name)")
                 if name == "Records" { app.swipeUp(); sleep(1); shoot("wallpaper-\(look)-Records-list") }
             }
+            // A page that is pushed, a card gallery and the sheet for a new record stand on the same wallpaper.
+            let currencies = app.buttons["Currencies"].firstMatch
+            for _ in 0..<4 where !currencies.isHittable { app.swipeDown(velocity: .slow) }
+            currencies.tap()
+            sleep(2)
+            shoot("wallpaper-\(look)-pushed")
+            app.navigationBars.buttons.firstMatch.tap()
+            app.buttons["Add record"].firstMatch.tap()
+            sleep(2)
+            shoot("wallpaper-\(look)-new-record")
+            app.buttons["Cancel"].firstMatch.tap()
         }
     }
 
