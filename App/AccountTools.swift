@@ -18,7 +18,7 @@ struct AccountChooser: View {
         let own = all.filter { $0.isOffered(in: ledger) && !$0.hidden }, others = all.filter { !$0.isOffered(in: ledger) || $0.hidden }
         let headings = own.map(\.heading).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         NavigationStack {
-            List {
+            List { Group {
                 if text.isEmpty {
                     Section {
                         if let split { Button("Pay with several accounts", systemImage: "square.split.2x1", action: split) }
@@ -29,7 +29,8 @@ struct AccountChooser: View {
                     Section(name) { ForEach(own.filter { $0.heading == name }) { row($0, balances[$0.id] ?? 0) } }
                 }
                 if !others.isEmpty { Section("Hidden or from other ledgers") { ForEach(others) { row($0, balances[$0.id] ?? 0) } } }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always))
             .navigationTitle("Account")
             .navigationBarTitleDisplayMode(.inline)
@@ -64,7 +65,7 @@ struct SplitSheet: View {
     var body: some View {
         let left = whole.net - parts.reduce(Decimal(0)) { $0 + $1.amount }
         NavigationStack {
-            Form {
+            Form { Group {
                 Section {
                     LabeledContent("Total", value: whole.net.money(whole.currency))
                     LabeledContent("Left to divide", value: left.money(whole.currency)).foregroundStyle(left == 0 ? Color.secondary : Color.expense)
@@ -78,7 +79,8 @@ struct SplitSheet: View {
                 }
                 Section { Button("Add another account", systemImage: "plus") { parts.append(Part()) } }
                     footer: { Text("Each account gets its own record. They stay linked, and together they count as one purchase.") }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle("Split payment")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -117,7 +119,7 @@ struct ChargedRow: View {
         }
         .sheet(isPresented: $editing) {
             NavigationStack {
-                Form {
+                Form { Group {
                     Section {
                         AmountField(title: "Amount in \(account.currency)", value: $typed)
                         if typed > 0, amount > t.discount {
@@ -125,7 +127,8 @@ struct ChargedRow: View {
                         }
                         if t.accountAmount != nil { Button("Use the saved rate") { t.accountAmount = nil; editing = false } }
                     } footer: { Text("Enter what your bank really took or paid in.") }
-                }
+                }.listRowBackground(Color.cardRow) }
+                .listLook()
                 .navigationTitle(account.name)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -172,7 +175,7 @@ struct AccountPeriodsView: View {
         if let account = store.db.account(id) {
             let periods = store.db.accountPeriods(id), shown = Array(periods.prefix(12).reversed())
             let chosen = picked.flatMap { p in shown.last { $0.interval.start <= p } } ?? shown.last
-            List {
+            List { Group {
                 if periods.isEmpty { EmptyNote(title: "No records yet", icon: "tray", text: "Records that use this account appear here.") } else {
                     Section {
                         if let chosen {
@@ -210,7 +213,7 @@ struct AccountPeriodsView: View {
                         }
                     }
                 }
-            }
+            }.listRowBackground(Color.cardRow) }
             .listLook()
             .navigationTitle(account.statementDay == nil ? "By month" : "Statements")
             .navigationBarTitleDisplayMode(.inline)
@@ -248,7 +251,7 @@ struct DebtsView: View {
         let db = store.db, balances = db.balances(), base = db.settings.baseCurrency
         let people = db.accounts.filter { ($0.type == .receivable || $0.type == .payable) && !$0.archived }
         let open = people.filter { balances[$0.id] != 0 }, done = people.filter { balances[$0.id] == 0 }
-        List {
+        List { Group {
             if people.isEmpty {
                 EmptyNote(title: "Nothing lent or borrowed", icon: "person.2", text: "Record money you lend or borrow, and iRich keeps track of who owes what.")
             } else {
@@ -262,7 +265,7 @@ struct DebtsView: View {
                 if !rows.isEmpty { Section(type == .receivable ? "Owed to you" : "You owe") { ForEach(rows) { row($0, balances) } } }
             }
             if !done.isEmpty { Section("Settled") { ForEach(done) { row($0, balances) } } }
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .navigationTitle("Lent and borrowed")
         .navigationBarTitleDisplayMode(.inline)
@@ -306,7 +309,7 @@ struct LendSheet: View {
     var body: some View {
         let people = store.db.accounts.filter { $0.type == .receivable || $0.type == .payable }.map(\.name)
         NavigationStack {
-            Form {
+            Form { Group {
                 Picker("Type", selection: $borrowed) { Text("I lend").tag(false); Text("I borrow").tag(true) }.pickerStyle(.segmented)
                 Section {
                     TextField("Who", text: $person)
@@ -320,7 +323,8 @@ struct LendSheet: View {
                     if hasEnd { DatePicker("Pay back by", selection: $end, displayedComponents: .date) }
                     TextField("Note", text: $note)
                 }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle("Lend or borrow")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -350,12 +354,13 @@ struct RepaySheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form { Group {
                 AmountField(title: "Paid back (\(debt.currency))", value: $amount)
                 AmountField(title: "Interest on top", value: $interest)
                 AccountPicker(title: debt.type == .payable ? "Paid from" : "Received into", selection: $account, none: "Choose")
                 DatePicker("Date", selection: $date)
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle("Repayment")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -194,9 +194,9 @@ struct MoreView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            List {
+            List { Group {
                 if text.trimmingCharacters(in: .whitespaces).isEmpty { sections } else { results }
-            }
+            }.listRowBackground(Color.cardRow) }
             .listLook()
             .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a page or setting")
             .navigationTitle("More")
@@ -300,7 +300,7 @@ private struct FavouritePages: View {
     var body: some View {
         let layout = Layout.shared
         NavigationStack {
-            List {
+            List { Group {
                 if !layout.pins.isEmpty {
                     Section {
                         grid(layout.pins, isPinned: true)
@@ -309,7 +309,7 @@ private struct FavouritePages: View {
                 }
                 Section("Add to favourites") { grid(MorePage.allCases.filter { !layout.pins.contains($0) }, isPinned: false) }
                     .listRowBackground(Color.cardRow)
-            }
+            }.listRowBackground(Color.cardRow) }
             .listLook()
             .navigationTitle("Favourites")
             .navigationBarTitleDisplayMode(.inline)
@@ -364,7 +364,7 @@ struct CategoriesView: View {
 
     var body: some View {
         let db = store.db
-        List {
+        List { Group {
             Picker("Type", selection: $kind) { Text("Expense").tag(CategoryKind.expense); Text("Income").tag(CategoryKind.income) }.pickerStyle(.segmented)
             Section {
                 ForEach(db.topCategories(kind)) { c in
@@ -390,7 +390,8 @@ struct CategoriesView: View {
             }
             let archived = db.categories.filter { $0.kind == kind && $0.archived }
             if !archived.isEmpty { Section("Archived") { ForEach(archived) { c in Button(c.name) { editing = c } } } }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .navigationTitle("Categories")
         .toolbar {
             EditButton()
@@ -421,7 +422,7 @@ struct SubcategoriesView: View {
     var body: some View {
         if let parent = store.db.category(parentID) {
             let children = store.db.children(of: parentID)
-            List {
+            List { Group {
                 Section {
                     Button("Edit \(parent.name)") { editing = parent }
                     NavigationLink("Show records") {
@@ -442,7 +443,8 @@ struct SubcategoriesView: View {
                         editing = Category(kind: parent.kind, name: "", icon: parent.icon, color: parent.color, parentID: parentID, order: children.count)
                     }
                 }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle(parent.name)
             .toolbar { EditButton() }
             .sheet(item: $editing) { CategoryEditor(category: $0) }
@@ -464,7 +466,7 @@ struct CategoryEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form { Group {
                 Section {
                     TextField("Name", text: $category.name)
                     if store.db.children(of: category.id).isEmpty {
@@ -482,7 +484,8 @@ struct CategoryEditor: View {
                         Button("Delete or merge", role: .destructive) { merging = true }
                     } footer: { Text("\(used) records use this category. You can move them to another one.") }
                 }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .onAppear { if !exists, filledIn == nil { filledIn = category.icon } }
             .onChange(of: category.name) { _, name in
                 // Follows the name of a new category while it is typed.
@@ -510,7 +513,7 @@ struct CategoryEditor: View {
 
     private var mergeSheet: some View {
         NavigationStack {
-            Form {
+            Form { Group {
                 Section { CategoryPicker(title: "Move records to", kind: category.kind, selection: $target, none: "No category") }
                     footer: { Text("\(category.name) and any budget for it will be deleted.") }
                 Button("Move and delete", role: .destructive) {
@@ -519,7 +522,8 @@ struct CategoryEditor: View {
                     dismiss()
                 }
                 .disabled(target == category.id || store.db.category(target)?.parentID == category.id)
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle("Delete category")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { merging = false } } }
@@ -536,13 +540,14 @@ struct LedgersView: View {
 
     var body: some View {
         let db = store.db
-        List {
+        List { Group {
             Section {
                 ForEach(db.ledgers.filter { !$0.archived }) { row($0) }
             } footer: { Text("Keep separate books, for example for a trip or a business. Accounts are shared between ledgers.") }
             let archived = db.ledgers.filter(\.archived)
             if !archived.isEmpty { Section("Archived") { ForEach(archived) { row($0) } } }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .navigationTitle("Ledgers")
         .toolbar { Button("Add ledger", systemImage: "plus") { editing = Ledger(name: "") } }
         .sheet(item: $editing) { LedgerEditor(ledger: $0) }
@@ -572,7 +577,7 @@ struct LedgerEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form { Group {
                 Section {
                     TextField("Name", text: $ledger.name)
                     if exists { Toggle("Archived", isOn: $ledger.archived).disabled(isLast) }
@@ -585,7 +590,8 @@ struct LedgerEditor: View {
                     } footer: { Text("Copied records don't change your account balances.") }
                     Section { Button("Delete ledger and its records", role: .destructive) { confirming = true }.disabled(isLast) }
                 }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle(exists ? "Edit ledger" : "New ledger")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -623,7 +629,7 @@ struct CurrenciesView: View {
     var body: some View {
         @Bindable var live = LiveRates.shared
         let settings = store.db.settings
-        List {
+        List { Group {
             Section {
                 if !base.isEmpty { CurrencyPicker(title: "Main currency", selection: $base) }
             } footer: { Text("Totals, budgets and net worth use this currency. Budget limits keep their number when you change it.") }
@@ -646,7 +652,8 @@ struct CurrenciesView: View {
             } header: { Text("Value of 1 unit in \(settings.baseCurrency)") } footer: {
                 if live.isOn { Text("Automatic updates replace a rate you type. Turn them off to keep your own.") }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .navigationTitle("Currencies")
         .onAppear { base = settings.baseCurrency }
         .onChange(of: base) { old, new in
@@ -695,7 +702,7 @@ struct ExportView: View {
     }
 
     var body: some View {
-        List {
+        List { Group {
             Section {
                 Picker("Ledger", selection: $ledger) {
                     Text("All ledgers").tag(UUID?.none)
@@ -716,7 +723,8 @@ struct ExportView: View {
                 }
             }
             .disabled(records.isEmpty)
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .navigationTitle("Export")
         .sheet(isPresented: $filtering) { FilterSheet(filter: $filter) }
         .sheet(item: $file) { ShareSheet(url: $0.url) }
@@ -727,7 +735,7 @@ struct ExportView: View {
 
 struct ShortcutsHelp: View {
     var body: some View {
-        List {
+        List { Group {
             Section("Shortcuts app and Siri") {
                 Text("Search for iRich in the Shortcuts app. Every action has more details under its arrow, such as tags, ledger and currency.")
                 Text("Under How to save, choose whether iRich saves right away, asks you first, or opens the filled-in record.")
@@ -761,7 +769,8 @@ struct ShortcutsHelp: View {
             } header: { Text("Links") } footer: {
                 Text("Links open the entry screen filled in, for you to check and save. You can also give currency, date (2026.01.31), time (18:30), payee, tag (one#two), discount, fee, book, claim=1 (to claim), noBudget=1 (exclude from budget) and noCount=1 (exclude from income/expense).")
             }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .navigationTitle("Shortcuts and links")
     }
 

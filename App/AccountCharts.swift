@@ -246,7 +246,8 @@ struct AccountGroupPage: View {
 
     var body: some View {
         let db = store.db
-        List { AccountsSplitSection(accounts: ids.compactMap { db.account($0) }, grouping: .account, balances: db.balances(), isPie: true) { opened = $0 } }
+        List { Group { AccountsSplitSection(accounts: ids.compactMap { db.account($0) }, grouping: .account, balances: db.balances(), isPie: true) { opened = $0 } }.listRowBackground(Color.cardRow) }
+        .listLook()
             .listLook()
             .navigationTitle(name)
             .navigationBarTitleDisplayMode(.inline)

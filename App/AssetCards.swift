@@ -991,7 +991,7 @@ private struct PartsPage: View {
         let db = store.db, base = db.settings.baseCurrency, balances = db.balances(asOf: Date())
         // The ring folds small parts together. The list below names every one.
         let ring = db.assetParts(by: grouping, side: side, limit: 7), all = db.assetParts(by: grouping, side: side, limit: .max), colors = PartColors(ring, in: db, by: grouping)
-        List {
+        List { Group {
             Section {
                 Picker("Show", selection: $side) { Text("What you own").tag(AssetSide.owned); Text("What you owe").tag(AssetSide.owed) }.pickerStyle(.segmented)
                 GroupingPicker(grouping: $grouping)
@@ -1032,7 +1032,8 @@ private struct PartsPage: View {
                     }
                 }
             } footer: { Text("Accounts excluded from net worth are not part of this.") }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .assetPage(side == .owned ? "What you own" : "What you owe")
     }
 }
@@ -1045,14 +1046,15 @@ private struct HistoryPage: View {
 
     var body: some View {
         let db = store.db, history = db.assetHistory(by: grouping, months: months)
-        List {
+        List { Group {
             Section { GroupingPicker(grouping: $grouping); RangePicker(months: $months)
                 Picker("Shape", selection: $shape) { ForEach(HistoryShape.allCases, id: \.self) { Text($0.title).tag($0) } }
             }
             if history.parts.isEmpty { WidgetNote("Nothing to show yet.") } else {
                 HistoryDetail(history: history, colors: PartColors(history.parts, in: db, by: grouping), shape: shape, currency: db.settings.baseCurrency)
             }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .assetPage("Growth over time")
     }
 }
@@ -1095,10 +1097,11 @@ private struct BalancePage: View {
     @State var months: Int
 
     var body: some View {
-        List {
+        List { Group {
             Section { RangePicker(months: $months) }
             BalanceDetail(history: store.db.worthHistory(months: months), currency: store.db.settings.baseCurrency)
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .assetPage("Assets and debts")
     }
 }
@@ -1140,7 +1143,7 @@ private struct ChangesPage: View {
 
     var body: some View {
         let db = store.db, changes = db.accountChanges(months: months), base = db.settings.baseCurrency
-        List {
+        List { Group {
             Section {
                 RangePicker(ranges: [1, 3, 12], months: $months)
                 LabeledContent("Net worth") { ChangeText(amount: changes.reduce(0) { $0 + $1.amount }, currency: base) }
@@ -1153,7 +1156,8 @@ private struct ChangesPage: View {
                     }
                 }
             } footer: { Text("Moving money between your own accounts shows here too, once for each account.") }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .assetPage("What moved")
     }
 }
@@ -1163,7 +1167,7 @@ private struct CardsPage: View {
 
     var body: some View {
         let bills = CardBill.all(store.db)
-        List {
+        List { Group {
             if bills.isEmpty { WidgetNote("No card needs paying.") }
             ForEach(bills) { bill in
                 Section {
@@ -1176,7 +1180,8 @@ private struct CardsPage: View {
                 }
             }
             Section {} footer: { Text("Set a statement day and a payment due day on a card to see what is due and when.") }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .assetPage("Cards to pay")
     }
 }
@@ -1188,7 +1193,7 @@ private struct BalancesPage: View {
 
     var body: some View {
         let parts = store.db.assetBalances(by: grouping, sort: sort)
-        List {
+        List { Group {
             Section {
                 GroupingPicker(grouping: $grouping)
                 Picker("Sort by", selection: $sort) { ForEach(AssetSort.allCases, id: \.self) { Text($0.title).tag($0) } }
@@ -1199,7 +1204,8 @@ private struct BalancesPage: View {
                     if grouping == .account, let id = part.accounts.first { NavigationLink { AccountDetail(id: id) } label: { BalanceRows(parts: [part], grouping: grouping) } } else { BalanceRows(parts: [part], grouping: grouping) }
                 }
             } footer: { Text("Blue is what you own and orange is what you owe, in your main currency.") }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .assetPage("Balances compared")
     }
 }
@@ -1212,7 +1218,7 @@ private struct GainsPage: View {
     var body: some View {
         let points = store.db.worthChanges(months: months), base = store.db.settings.baseCurrency
         let chosen = picked.flatMap { date in points.last { $0.date <= date } }, total = points.reduce(Decimal(0)) { $0 + $1.value }
-        List {
+        List { Group {
             Section {
                 RangePicker(months: $months)
                 VStack(alignment: .leading, spacing: 2) {
@@ -1225,7 +1231,8 @@ private struct GainsPage: View {
             Section("By month") {
                 ForEach(points.reversed()) { point in LabeledContent(point.date.formatted(.dateTime.month(.wide).year())) { ChangeText(amount: point.value, currency: base) } }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .assetPage("Gain each month")
     }
 }
@@ -1237,12 +1244,13 @@ private struct FlowPage: View {
 
     var body: some View {
         let flows = store.db.assetFlows(by: grouping, months: months)
-        List {
+        List { Group {
             Section { GroupingPicker(grouping: $grouping); RangePicker(ranges: [1, 3, 12], months: $months) }
             Section {
                 if flows.isEmpty { WidgetNote("Nothing came in or went out.") } else { FlowKey(); FlowRows(flows: flows, grouping: grouping) }
             } footer: { Text("Counts whole months, this one included. Moving money inside the same group is left out.") }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .assetPage("Money in and out")
     }
 }
@@ -1252,7 +1260,7 @@ private struct LimitsPage: View {
 
     var body: some View {
         let list = store.db.creditUse()
-        List {
+        List { Group {
             if list.isEmpty { WidgetNote("Set a credit limit on a card to see how much of it is used.") }
             ForEach(list) { use in
                 if let account = store.db.account(use.id) {
@@ -1267,7 +1275,8 @@ private struct LimitsPage: View {
                     }
                 }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .assetPage("Credit used")
     }
 }

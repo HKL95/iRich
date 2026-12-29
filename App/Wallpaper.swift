@@ -486,7 +486,7 @@ struct WallpaperView: View {
     var body: some View {
         @Bindable var layout = Layout.shared
         let library = WallpaperLibrary.shared, kind = layout.backdrop
-        List {
+        List { Group {
             if let sample = store.db.transactions.max(by: { $0.date < $1.date }) {
                 Section("Preview") { TransactionRow(t: sample) }.listRowBackground(Color.cardRow)
             }
@@ -536,7 +536,7 @@ struct WallpaperView: View {
                 Text("They stay on this iPhone. Videos play without sound, up to 30 seconds. Touch and hold one to remove it.")
             }
             if kind == .effect || kind == .picture { options(layout, isVideo: library.current?.isVideo == true).listRowBackground(Color.cardRow) }
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .navigationTitle("Wallpaper")
         .onChange(of: chosen) { _, new in

@@ -19,7 +19,7 @@ struct TransactionDetail: View {
     }
 
     private func content(_ t: Transaction) -> some View {
-        Form {
+        Form { Group {
             Section {
                 VStack(spacing: 6) {
                     Text(t.kind.title).font(.subheadline).foregroundStyle(.secondary)
@@ -47,7 +47,8 @@ struct TransactionDetail: View {
                 }
                 Button("Delete", role: .destructive) { confirming = true }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .navigationTitle("Record")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -147,14 +148,15 @@ struct RefundSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form { Group {
                 Section {
                     AmountField(title: "Refund (\(expense.currency))", value: $amount)
                     AccountPicker(title: "Received into", selection: $account)
                     ForeignAmountField(currency: expense.currency, account: account, value: $arrived)
                     DatePicker("Date", selection: $date, in: expense.date...max(Date(), expense.date))
                 } footer: { Text("Up to \(most.money(expense.currency)). A refund lowers the spending in the original category.") }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle("Refund")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -187,7 +189,7 @@ struct ClaimSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form { Group {
                 Section {
                     AmountField(title: "Received (\(expense.currency))", value: $amount)
                     AccountPicker(title: "Received into", selection: $account)
@@ -205,7 +207,8 @@ struct ClaimSheet: View {
                 } else if amount > owed {
                     Section { Text("The extra \((amount - owed).money(expense.currency)) will be recorded as income.").foregroundStyle(.secondary) }
                 }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle("Claim received")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

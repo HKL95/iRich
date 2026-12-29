@@ -254,7 +254,7 @@ private struct RateChartPage: View {
 
     var body: some View {
         let live = LiveCenter.shared, pair = card.pair(store.db.settings.baseCurrency), quote = live.rate(pair.from, pair.to, range)
-        List {
+        List { Group {
             Section {
                 RangeBar(range: $range)
                 if let quote { PriceChart(quote: quote, range: range, unit: "\(pair.to) / 1 \(pair.from)", height: 280).padding(.vertical, 6) }
@@ -267,7 +267,7 @@ private struct RateChartPage: View {
                     }
                 }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .refreshable { await live.loadRates([pair.from], pair.to, range, isAsked: true) }
         .keepsLoading([pair.from, pair.to, range.rawValue], every: 60) { await live.loadRates([pair.from], pair.to, range) }
@@ -296,13 +296,13 @@ private struct StockChartPage: View {
 
     var body: some View {
         let live = LiveCenter.shared, symbol = card.symbol, quote = live.quote(symbol, range)
-        List {
+        List { Group {
             Section {
                 RangeBar(range: $range)
                 if let quote { PriceChart(quote: quote, range: range, unit: quote.currency, height: 280).padding(.vertical, 6) }
             } footer: { LiveStatus(keys: [LiveCenter.quoteKey(symbol, range)]) }
             if let quote { Section { PriceFacts(quote: quote) } }
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .refreshable { await live.loadQuotes([symbol], range, isAsked: true) }
         .keepsLoading([symbol, range.rawValue], every: 60) { await live.loadQuotes([symbol], range) }

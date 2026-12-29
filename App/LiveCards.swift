@@ -285,11 +285,11 @@ private struct StocksPage: View {
 
     var body: some View {
         let symbols = card.symbols, live = LiveCenter.shared
-        List {
+        List { Group {
             Section { RangeBar(range: $range) }
             ForEach(symbols, id: \.self) { symbol in Section { StockDetail(symbol: symbol, quote: live.quote(symbol, range)) } }
             if !symbols.isEmpty { Section {} footer: { LiveStatus(keys: symbols.map { LiveCenter.quoteKey($0, range) }) } }
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .refreshable { await live.loadQuotes(symbols, range, isAsked: true) }
         .keepsLoading(symbols + [range.rawValue], every: 60) { await live.loadQuotes(symbols, range) }
@@ -401,9 +401,9 @@ private struct NewsPage: View {
 
     var body: some View {
         let topic = card.topic, live = LiveCenter.shared
-        List {
+        List { Group {
             Section { ForEach(live.news(topic) ?? []) { HeadlineLink(item: $0) } } footer: { LiveStatus(keys: [LiveCenter.newsKey(topic)]) }
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .refreshable { await live.loadNews(topic, isAsked: true) }
         .keepsLoading(topic, every: 600) { await live.loadNews(topic) }
@@ -658,7 +658,7 @@ struct SymbolPicker: View {
 
     var body: some View {
         let typed = text.trimmingCharacters(in: .whitespaces)
-        List {
+        List { Group {
             switch state {
             case .nothing: Text("Type a company, fund, index or coin, such as DBS or Bitcoin.").foregroundStyle(.secondary)
             case .failed: Text("Couldn't connect").foregroundStyle(.secondary)
@@ -666,7 +666,7 @@ struct SymbolPicker: View {
                 if matches.isEmpty { Text("Nothing found").foregroundStyle(.secondary) }
                 ForEach(matches) { TickRow(title: $0.name, detail: [$0.symbol, $0.place].filter { !$0.isEmpty }.joined(separator: " · "), chosen: $chosen, item: $0.symbol) }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a share, fund or coin")
         .autocorrectionDisabled()
@@ -683,7 +683,7 @@ struct TownPicker: View {
 
     var body: some View {
         let typed = text.trimmingCharacters(in: .whitespaces)
-        List {
+        List { Group {
             switch state {
             case .nothing: Text("Type the name of a town.").foregroundStyle(.secondary)
             case .failed: Text("Couldn't connect").foregroundStyle(.secondary)
@@ -698,7 +698,7 @@ struct TownPicker: View {
                     }
                 }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a town")
         .autocorrectionDisabled()

@@ -188,6 +188,11 @@ extension Color {
         guard let wash = Layout.shared.wash else { return Color(.secondarySystemGroupedBackground) }
         return Color(uiColor: UIColor { UIColor.white.withAlphaComponent($0.userInterfaceStyle == .dark ? wash.dark : wash.light) })
     }
+    /// Behind a small tile inside a card: a little apart from the card, in the wallpaper's own colour.
+    @MainActor static var tileFill: Color {
+        guard Layout.shared.wash != nil else { return Color(.tertiarySystemFill) }
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.1) : UIColor.black.withAlphaComponent(0.05) })
+    }
     /// Behind the rows of a list. nil is the system's own, which also shows when a row is pressed.
     @MainActor static var cardRow: Color? { Layout.shared.wash == nil ? nil : cardFill }
 }

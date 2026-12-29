@@ -148,7 +148,7 @@ struct AboutView: View {
     @State private var problem: LocalizedStringKey?
 
     var body: some View {
-        List {
+        List { Group {
             Section {
                 VStack(spacing: 8) {
                     AppIcon(size: 80)
@@ -183,7 +183,8 @@ struct AboutView: View {
                 Link(destination: Release.repository) { Label("Source code on GitHub", systemImage: "chevron.left.forwardslash.chevron.right") }
                 Link(destination: Release.repository.appending(path: "releases")) { Label("All versions", systemImage: "clock.arrow.circlepath") }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .navigationTitle("About")
         .sheet(isPresented: $showing) { UpdateView() }
     }
@@ -204,7 +205,7 @@ struct UpdateView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            List { Group {
                 if let update = updater.update {
                     Section {
                         HStack(spacing: 14) {
@@ -243,7 +244,8 @@ struct UpdateView: View {
                         Link("Download the IPA instead", destination: update.release.file)
                     } footer: { Text("SideStore asks before it installs. If it asks about app extensions, keep them, because they are iRich's widgets. Don't delete iRich first, or your records go with it.") }
                 }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle("Update")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -123,7 +123,7 @@ struct SyncView: View {
     @State private var confirming: URL?
 
     var body: some View {
-        List {
+        List { Group {
             Section {
                 if let folder {
                     LabeledContent("Folder", value: folder.lastPathComponent)
@@ -142,7 +142,8 @@ struct SyncView: View {
                 Text("In the Files app, hold down the folder, choose Share, and invite the other person so they can make changes. They then choose the same folder here in their iRich.")
                 Text("Everyone who uses the folder sees all the ledgers, accounts and records in it.")
             }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .navigationTitle("Sync and family")
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in if let url = try? result.get() { confirming = url } }
         .confirmationDialog("Combine this device's records with everything in that folder?", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible, presenting: confirming) { url in

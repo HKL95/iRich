@@ -89,7 +89,7 @@ struct PlaceSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            List { Group {
                 Section {
                     Map(position: $camera) { if let c = t.coordinate { Marker(t.place, coordinate: c) } }
                         .frame(height: 240)
@@ -116,7 +116,8 @@ struct PlaceSheet: View {
                         }
                     }
                 }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Shop, building or address")
             .onSubmit(of: .search) { Task { await search() } }
             .navigationTitle(t.place.isEmpty ? String(localized: "Place") : t.place)

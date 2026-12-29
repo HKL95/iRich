@@ -14,7 +14,7 @@ struct BudgetDetail: View {
             let db = store.db, base = db.settings.baseCurrency
             let history = db.budgetHistory(budget, count: budget.period == .year ? 4 : 12), now = history[0]
             let entries = db.entries(ledgerID: budget.ledgerID, in: now.interval).filter { counts($0, budget) }
-            List {
+            List { Group {
                 Section {
                     BudgetRow(budget: budget)
                     if let days = now.daysLeft() { LabeledContent("Days left", value: "\(days)") }
@@ -58,7 +58,7 @@ struct BudgetDetail: View {
                         dismiss()
                     }
                 }
-            }
+            }.listRowBackground(Color.cardRow) }
             .listLook()
             .navigationTitle(budget.categoryID == nil ? String(localized: "All categories") : db.categoryPath(budget.categoryID))
             .navigationBarTitleDisplayMode(.inline)
@@ -136,7 +136,7 @@ struct UpcomingView: View {
         let list = db.upcoming(until: Calendar.current.date(byAdding: .day, value: days, to: Date())!)
         let out = list.filter { $0.kind == .expense || $0.source == .loan || $0.source == .card }.reduce(Decimal(0)) { $0 + db.toBase($1.amount, $1.currency) }
         let into = list.filter { $0.kind == .income }.reduce(Decimal(0)) { $0 + db.toBase($1.amount, $1.currency) }
-        List {
+        List { Group {
             Section {
                 Picker("Range", selection: $days) { Text("30 days").tag(30); Text("90 days").tag(90); Text("1 year").tag(365) }.pickerStyle(.segmented)
                 LabeledContent("Going out") { MoneyText(out, base) }
@@ -156,7 +156,7 @@ struct UpcomingView: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .navigationTitle("Coming up")
         .navigationBarTitleDisplayMode(.inline)
@@ -186,7 +186,7 @@ struct ClaimManySheet: View {
     var body: some View {
         let currency = claims.first?.currency ?? "", owed = claims.reduce(Decimal(0)) { $0 + $1.net - store.db.refunded($1.id) }
         NavigationStack {
-            Form {
+            Form { Group {
                 Section {
                     LabeledContent(claims.count == 1 ? "1 expense" : "\(claims.count) expenses", value: owed.money(currency))
                     AmountField(title: "Received (\(currency))", value: $amount)
@@ -196,7 +196,8 @@ struct ClaimManySheet: View {
                     if amount < owed { Text("This pays the oldest expenses first. The other \((owed - amount).money(currency)) stays under To claim.") }
                     else if amount > owed { Text("The extra \((amount - owed).money(currency)) will be recorded as income.") }
                 }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle("Claim received")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -124,7 +124,7 @@ struct MonthPicker: View {
                         Text(names[month - 1]).font(.subheadline.weight(away == 0 ? .bold : .regular))
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .foregroundStyle(away == offset ? Color.white : Color.primary)
-                            .background(away == offset ? Layout.shared.accentColor : Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
+                            .background(away == offset ? Layout.shared.accentColor : Color.tileFill, in: RoundedRectangle(cornerRadius: 12))
                     }
                     .buttonStyle(PressStyle())
                 }

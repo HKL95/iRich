@@ -441,7 +441,7 @@ struct TransferPanel: View {
     }
 
     var body: some View {
-        Form {
+        Form { Group {
             Section {
                 AccountPicker(title: "From", selection: $t.accountID, none: "Choose")
                 AccountPicker(title: "To", selection: $t.toAccountID, none: "Choose")
@@ -456,7 +456,8 @@ struct TransferPanel: View {
             } footer: {
                 if crossCurrency { Text("Leave Received empty to use the saved exchange rate.") }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
+        .listLook()
         .onChange(of: t.accountID) { _, id in if let a = store.db.account(id) { t.currency = a.currency } }
     }
 }
@@ -511,7 +512,7 @@ struct EntryDetails: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form { Group {
                 Section {
                     LedgerPicker(selection: $t.ledgerID)
                     CurrencyPicker(selection: $t.currency)
@@ -543,7 +544,8 @@ struct EntryDetails: View {
                     }
                     .onDelete { t.photos.remove(atOffsets: $0) }
                 }
-            }
+            }.listRowBackground(Color.cardRow) }
+            .listLook()
             .navigationTitle("Details")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }

@@ -35,7 +35,7 @@ private struct ChoiceTile<Art: View>: View {
             VStack(spacing: 6) {
                 art
                     .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
-                    .background(Color(.tertiarySystemFill))
+                    .background(Color.tileFill)
                     .clipShape(shape)
                     .overlay { shape.strokeBorder(isChosen ? accent : .clear, lineWidth: 3) }
                 Text(title).font(.caption.weight(isChosen ? .semibold : .regular)).foregroundStyle(isChosen ? accent : .primary)
@@ -65,7 +65,7 @@ private struct SwitchTile: View {
             .padding(.vertical, 10)
             .padding(.horizontal, 4)
             .foregroundStyle(isOn ? .white : .primary)
-            .background(isOn ? accent : Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 16))
+            .background(isOn ? accent : Color.tileFill, in: RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel(title)
@@ -87,7 +87,7 @@ private struct Chips<Value: Hashable>: View {
                         .frame(maxWidth: .infinity, minHeight: 36)
                         .padding(.horizontal, 4)
                         .foregroundStyle(isOn ? .white : .primary)
-                        .background(isOn ? Layout.shared.accentColor : Color(.tertiarySystemFill), in: Capsule())
+                        .background(isOn ? Layout.shared.accentColor : Color.tileFill, in: Capsule())
                 }
                 .buttonStyle(PressStyle())
                 .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -167,7 +167,7 @@ struct LayoutView: View {
 
     var body: some View {
         @Bindable var layout = Layout.shared
-        List {
+        List { Group {
             SettingCard(title: "Colour") { AccentRow(selection: $layout.accent) }
             SettingCard(title: "Icons") {
                 HStack(spacing: 8) {
@@ -250,10 +250,11 @@ struct LayoutView: View {
             }
             SettingCard(title: "Tab bar", footer: "Tap a tab to open iRich on it. Drag a tab to move it.") { TabArranger() }
             Section { Button("Back to the standard layout", role: .destructive) { resetting = true }.frame(maxWidth: .infinity) }.listRowBackground(Color.cardRow)
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .safeAreaInset(edge: .top, spacing: 0) {
-            PhonePreview().padding(.vertical, 8).frame(maxWidth: .infinity).background(.bar)
+            PhonePreview().padding(.vertical, 8).frame(maxWidth: .infinity)
+                .background(layout.backdrop == .standard ? AnyShapeStyle(.bar) : AnyShapeStyle(.ultraThinMaterial))
         }
         .navigationTitle("Layout and look")
         .navigationDestination(item: $opened) { place in
@@ -279,7 +280,7 @@ struct LayoutView: View {
                 Text(title).font(.caption).lineLimit(1).minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity, minHeight: 64)
-            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 16))
+            .background(Color.tileFill, in: RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel(title)
@@ -294,7 +295,7 @@ private struct TabArranger: View {
             ForEach(layout.tabs, id: \.self) { tab in cell(tab) }
         }
         .padding(4)
-        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 22))
+        .background(Color.tileFill, in: RoundedRectangle(cornerRadius: 22))
         .sensoryFeedback(.selection, trigger: layout.tabs)
         .sensoryFeedback(.selection, trigger: layout.startTab)
     }
@@ -385,7 +386,7 @@ struct PreferencesView: View {
     @State private var deleting = false
 
     var body: some View {
-        List {
+        List { Group {
             SettingCard(title: "Appearance") {
                 HStack(spacing: 8) {
                     phone("Same as iPhone", "system", [.white, .black])
@@ -419,7 +420,7 @@ struct PreferencesView: View {
                             Text(verbatim: "\(day)").font(.subheadline.monospacedDigit())
                                 .frame(maxWidth: .infinity, minHeight: 34)
                                 .foregroundStyle(isOn ? .white : .primary)
-                                .background(isOn ? Layout.shared.accentColor : Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 9))
+                                .background(isOn ? Layout.shared.accentColor : Color.tileFill, in: RoundedRectangle(cornerRadius: 9))
                         }
                         .buttonStyle(PressStyle())
                         .accessibilityIdentifier("month-day-\(day)")
@@ -434,7 +435,7 @@ struct PreferencesView: View {
                 Button("Delete all records", systemImage: "trash", role: .destructive) { deleting = true }.disabled(store.db.transactions.isEmpty).frame(maxWidth: .infinity)
             } footer: { Text("Accounts, categories and budgets stay. You can also run Delete All Records in the Shortcuts app.") }
             .listRowBackground(Color.cardRow)
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .navigationTitle("Preferences")
         .confirmationDialog("Delete all \(store.db.transactions.count) records in iRich?", isPresented: $deleting, titleVisibility: .visible) {
@@ -475,7 +476,7 @@ struct PreferencesView: View {
             Text(verbatim: "-12.50").font(.subheadline.monospacedDigit())
         }
         .padding(10)
-        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14))
+        .background(Color.tileFill, in: RoundedRectangle(cornerRadius: 14))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("sample-record")
     }
@@ -509,7 +510,7 @@ struct PreferencesView: View {
             .font(.subheadline).lineLimit(1)
             .padding(.horizontal, 12)
             .frame(minHeight: 38)
-            .background(isOn ? Layout.shared.accentColor.opacity(0.18) : Color(.tertiarySystemFill), in: Capsule())
+            .background(isOn ? Layout.shared.accentColor.opacity(0.18) : Color.tileFill, in: Capsule())
             .overlay { if isOn { Capsule().strokeBorder(Layout.shared.accentColor, lineWidth: 2) } }
         }
         .buttonStyle(PressStyle())
@@ -553,7 +554,7 @@ struct SecurityView: View {
     @State private var message: LocalizedStringKey = "Choose a 6-digit passcode"
 
     var body: some View {
-        List {
+        List { Group {
             Section {
                 StatusArt(icon: isOn ? "lock.fill" : "lock.open.fill", title: isOn ? "iRich is locked with your passcode" : "Anyone holding this iPhone can open iRich", isOn: isOn)
                     .listRowBackground(Color.clear)
@@ -570,7 +571,7 @@ struct SecurityView: View {
                     Button("Change passcode", systemImage: "key.fill") { start() }.buttonStyle(.bordered).frame(maxWidth: .infinity)
                 }
             }
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .navigationTitle("Passcode")
         .sheet(isPresented: $setting) {
@@ -599,7 +600,7 @@ struct RemindersView: View {
     @State private var denied = false
 
     var body: some View {
-        List {
+        List { Group {
             SettingCard(title: "Add records") {
                 banner("square.and.pencil", "Remind me every day to add records", isOn: daily)
                 Toggle("Every day", isOn: $daily).accessibilityIdentifier("remind-daily")
@@ -614,7 +615,7 @@ struct RemindersView: View {
                 Toggle("Before a card is due", isOn: $card).accessibilityIdentifier("remind-card")
             }
             if denied { Section { Text("Notifications are off for iRich. Turn them on in the iPhone's Settings app.").font(.footnote) } }
-        }
+        }.listRowBackground(Color.cardRow) }
         .listLook()
         .navigationTitle("Reminders")
         .onChange(of: daily) { _, on in apply(on) }
@@ -633,7 +634,7 @@ struct RemindersView: View {
             Spacer(minLength: 0)
         }
         .padding(10)
-        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 16))
+        .background(Color.tileFill, in: RoundedRectangle(cornerRadius: 16))
         .opacity(isOn ? 1 : 0.55)
     }
 
