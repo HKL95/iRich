@@ -15,6 +15,8 @@ struct ImportView: View {
     @State private var done: ImportResult?
     @State private var message: String?
     @State private var warning: String?
+    /// Opens the balances page once an import is saved, because totals are wrong until then.
+    @State private var matching = false
 
     var body: some View {
         List {
@@ -35,9 +37,9 @@ struct ImportView: View {
             }
             if let preview { summary(preview) } else {
                 Section {
-                    NavigationLink { MatchBalancesView() } label: { Label("Match account balances", systemImage: "equal.circle") }
+                    NavigationLink { MatchBalancesView(names: done == nil ? nil : importedAccounts) } label: { Label("Match account balances", systemImage: "equal.circle") }
                 } footer: {
-                    Text("iCost's file doesn't say what each account held before its first record, so totals can differ. Enter today's balance from iCost and iRich will match it.")
+                    Text("Do this after importing from iCost. Its file leaves balances out, so account totals are wrong until you type them in.")
                 }
                 if done == nil {
                     Section("Moving from iCost") {
@@ -49,6 +51,7 @@ struct ImportView: View {
             }
         }
         .navigationTitle("Import")
+        .navigationDestination(isPresented: $matching) { MatchBalancesView(names: importedAccounts) }
         .task {
             // Lets the walkthrough import a file without the system's file browser.
             let arguments = UserDefaults.standard
@@ -79,6 +82,8 @@ struct ImportView: View {
             return completeEarlier && row.completes != nil ? row : nil
         }
     }
+
+    private var importedAccounts: Set<String> { Set(options.accounts.map(\.id)) }
 
     private var toCreate: [MissingCategory] { missing.filter { options.categories[$0.id] == nil } }
 
@@ -150,6 +155,7 @@ struct ImportView: View {
         let updated = rows.filter { $0.completes != nil }.count
         message = String(localized: "\(rows.count - updated) records imported.") + (updated > 0 ? " " + String(localized: "\(updated) records updated.") : "")
         preview = nil
+        matching = !options.accounts.isEmpty
     }
 
     private func read(_ url: URL) {
@@ -250,56 +256,78 @@ struct ImportAccountsView: View {
 /// Sets each account to the balance it really has, by correcting what it started with.
 struct MatchBalancesView: View {
     @Environment(Store.self) private var store
+    /// Lower-case names of the accounts to show. nil shows all.
+    var names: Set<String>?
     @State private var entered: [UUID: String] = [:]
-    @State private var saved = false
+    @State private var saved: Set<UUID> = []
+    @State private var leavesOutOlder = false
+    @State private var start = Date()
 
     var body: some View {
         let db = store.db, balances = db.balances()
+        let accounts = db.accounts.filter { !$0.archived && $0.type != .allowance && names?.contains($0.name.lowercased()) ?? true }.sorted { $0.order < $1.order }
         Form {
-            Section {
-                if saved { Label("Balances matched.", systemImage: "checkmark.circle") }
-            } footer: {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("iCost's file doesn't say what each account held before its first record, so totals can differ. Enter today's balance from iCost and iRich will match it.")
-                    Text("Write what you owe on a card or loan with a minus, such as -250.")
-                }
+            Section {} footer: {
+                Text("Type the balance iCost shows for each account today. iCost's file leaves balances out, so iRich can't know them.")
             }
             Section {
-                ForEach(db.accounts.filter { !$0.archived }.sorted { $0.order < $1.order }) { account in
+                ForEach(accounts) { account in
+                    let value = amount(entered[account.id] ?? "", account)
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(account.name)
-                            Text("Now \((balances[account.id] ?? 0).money(account.currency))").font(.caption).foregroundStyle(.secondary)
+                            if let value {
+                                Text("Will be \(value.money(account.currency))").font(.caption).foregroundStyle(Color.accentColor)
+                            } else {
+                                Text("Now \((balances[account.id] ?? 0).money(account.currency))").font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                         Spacer()
-                        TextField("Balance in iCost", text: Binding(get: { entered[account.id] ?? "" }, set: { entered[account.id] = $0; saved = false }))
+                        if saved.contains(account.id), value == nil { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityLabel("Balance matched") }
+                        TextField(isDebt(account) ? "Amount owed" : "Balance in iCost", text: Binding(get: { entered[account.id] ?? "" }, set: { entered[account.id] = $0 }))
                             .keyboardType(.numbersAndPunctuation)
                             .multilineTextAlignment(.trailing)
                             .frame(maxWidth: 140)
                     }
                 }
+            } header: { Text("\(saved.count) of \(accounts.count) matched") } footer: {
+                Text("For cards and loans, type what you owe. If the bank owes you instead, start with a plus, such as +20.")
+            }
+            Section {
+                Toggle("Leave older records out of balances", isOn: $leavesOutOlder)
+                if leavesOutOlder { DatePicker("Started using iCost", selection: $start, in: ...Date(), displayedComponents: .date) }
+            } footer: {
+                Text("Records you added to iCost for days before you started using it, such as old salaries, don't change the balance there. iRich keeps them in your statistics and leaves them out of the balance too.")
             }
         }
         .navigationTitle("Match account balances")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            Button("Save") {
-                let values = entered.compactMapValues(amount)
-                store.change { db in for (id, value) in values { db.matchBalance(id, to: value) } }
-                entered = entered.filter { values[$0.key] == nil }
-                saved = true
-            }
-            .disabled(!entered.values.contains { amount($0) != nil })
+        .toolbar { Button("Save") { save(accounts) }.disabled(!accounts.contains { amount(entered[$0.id] ?? "", $0) != nil }) }
+        .onAppear {
+            guard let day = db.suggestedStart, entered.isEmpty, saved.isEmpty else { return }
+            leavesOutOlder = true
+            start = day
         }
     }
 
+    private func save(_ accounts: [Account]) {
+        var values: [UUID: Decimal] = [:]
+        for account in accounts { values[account.id] = amount(entered[account.id] ?? "", account) }
+        let day = leavesOutOlder ? Calendar.current.startOfDay(for: start) : nil
+        store.change { db in for (id, value) in values { db.matchBalance(id, to: value, countingFrom: day) } }
+        entered = entered.filter { values[$0.key] == nil }
+        saved.formUnion(values.keys)
+    }
+
+    private func isDebt(_ account: Account) -> Bool { [.creditCard, .loan, .payable].contains(account.type) }
+
     /// Reads "-1,234.50". Returns nil for anything that isn't a whole number or amount.
-    private func amount(_ text: String) -> Decimal? {
+    private func amount(_ text: String, _ account: Account) -> Decimal? {
         let mark = Locale.current.decimalSeparator ?? "."
         let plain = text.replacingOccurrences(of: "−", with: "-").filter { !$0.isWhitespace && (String($0) == mark || !",.'’".contains($0)) }
             .replacingOccurrences(of: mark, with: ".")
-        guard plain.wholeMatch(of: #/-?(\d+\.?\d*|\.\d+)/#) != nil else { return nil }
-        return Decimal(string: plain)
+        guard plain.wholeMatch(of: #/[-+]?(\d+\.?\d*|\.\d+)/#) != nil, let value = Decimal(string: plain) else { return nil }
+        return isDebt(account) && !plain.hasPrefix("+") ? -abs(value) : value
     }
 }
 

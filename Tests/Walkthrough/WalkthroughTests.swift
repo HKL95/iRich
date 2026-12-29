@@ -101,8 +101,16 @@ final class WalkthroughTests: XCTestCase {
         app.buttons["Show the whole month"].tap()
         XCTAssertTrue(app.buttons["Show the whole month"].waitForNonExistence(timeout: 5))
         app.buttons["Add record"].firstMatch.tap()
-        app.buttons["To claim"].firstMatch.tap()
+        let claim = app.descendants(matching: .any)["To claim"].firstMatch
+        XCTAssertTrue(claim.waitForExistence(timeout: 5))
+        claim.tap()
+        sleep(1)
         shoot("entry-claim")
+        app.buttons["date"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Date"].waitForExistence(timeout: 5))
+        shoot("entry-date")
+        app.navigationBars["Date"].buttons["Done"].tap()
+        XCTAssertTrue(app.navigationBars["Date"].waitForNonExistence(timeout: 5))
     }
 
     func testFindAnUpdate() {
@@ -144,16 +152,18 @@ final class WalkthroughTests: XCTestCase {
         XCTAssertTrue(agree.waitForExistence(timeout: 5))
         shoot("import-confirm")
         agree.tap()
-        XCTAssertTrue(app.staticTexts["2 records imported."].waitForExistence(timeout: 10))
-        row("Match account balances").tap()
-        let field = app.textFields["Balance in iCost"].firstMatch
+        XCTAssertTrue(app.navigationBars["Match account balances"].waitForExistence(timeout: 10))
+        // "Blue card" is a card that gets paid off, so what is typed counts as owed.
+        let field = app.textFields["Amount owed"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
-        field.typeText("-1,234.50")
-        app.buttons["Save"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Balances matched."].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Now -$1,234.50"].exists)
+        field.typeText("1,234.50")
+        XCTAssertTrue(app.staticTexts["Will be -$1,234.50"].waitForExistence(timeout: 5))
         shoot("import-balances")
+        app.buttons["Save"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Now -$1,234.50"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["2 records imported."].waitForExistence(timeout: 5))
     }
 
     func testAddAnExpenseAndOpenIt() {

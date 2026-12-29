@@ -95,6 +95,8 @@ struct TransactionDetail: View {
             LabeledContent("Ledger", value: db.ledger(t.ledgerID)?.name ?? "")
             if t.discount > 0 { LabeledContent("Discount") { MoneyText(t.discount, t.currency) } }
             if t.fee > 0 { LabeledContent("Fee") { MoneyText(t.fee, t.currency) } }
+            let early = [db.account(t.accountID), db.account(t.toAccountID)].compactMap { $0 }.filter { a in a.startDate.map { t.date < $0 } ?? false }
+            if !early.isEmpty { Text("From before the starting day of \(early.map(\.name).joined(separator: ", ")), so it doesn't change that balance.").font(.footnote).foregroundStyle(.secondary) }
             if let account = db.account(t.accountID), account.currency != t.currency, let moved = db.movements(of: t).first?.amount {
                 LabeledContent("Amount in \(account.currency)") { MoneyText(abs(moved), account.currency) }
             }

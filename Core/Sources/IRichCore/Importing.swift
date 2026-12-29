@@ -444,11 +444,24 @@ public extension Database {
         return t
     }
 
-    /// Makes an account's balance right by changing what it held before its first record.
-    mutating func matchBalance(_ accountID: UUID, to actual: Decimal) {
+    /// Makes an account's balance right by changing what it held at the start.
+    /// Records from before `start` stop counting, because iCost leaves out records that are older than an account's own balance.
+    mutating func matchBalance(_ accountID: UUID, to actual: Decimal, countingFrom start: Date? = nil) {
         guard let i = accounts.firstIndex(where: { $0.id == accountID }) else { return }
+        let older = start.map { day in transactions.contains { ($0.accountID == accountID || $0.toAccountID == accountID) && $0.date < day } } ?? false
+        accounts[i].startDate = older ? start : nil
         let gap = actual - balance(accountID)
         accounts[i].openingBalance += gap
+    }
+
+    /// The day someone seems to have begun using the app they import from, when they also added older records there afterwards.
+    /// Records made on the spot carry seconds. A time picked by hand for an old one doesn't.
+    var suggestedStart: Date? {
+        if let known = accounts.compactMap(\.startDate).min() { return known }
+        let imported = transactions.filter { $0.source == .imported }
+        guard let live = imported.lazy.filter({ Int($0.date.timeIntervalSince1970) % 60 != 0 }).map(\.date).min() else { return nil }
+        let day = periods.calendar.startOfDay(for: live)
+        return imported.contains { $0.date < day } ? day : nil
     }
 
     /// Takes an import back, keeping anything it created that other records have come to use.
