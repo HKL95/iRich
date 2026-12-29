@@ -12,6 +12,7 @@ struct HomeView: View {
     @State private var chosenDay: Date?
     @State private var searching = false
 
+    @State private var selecting = false
     private var ledgerID: UUID { store.db.settings.defaultLedgerID }
     private var month: DateInterval {
         let p = store.db.periods
@@ -24,7 +25,7 @@ struct HomeView: View {
             let list = store.db.transactions
                 .filter { $0.ledgerID == ledgerID && $0.date >= month.start && $0.date < month.end }
                 .sorted { $0.date > $1.date }
-            RecordList(transactions: shown(list)) {
+            RecordList(transactions: shown(list), selecting: $selecting) {
                 Section {
                     MonthBar(month: month, offset: $offset).listRowSeparator(.hidden)
                     ForEach(layout.visibleCards) { card($0, month) }
@@ -48,7 +49,7 @@ struct HomeView: View {
                     Button("Search", systemImage: "magnifyingglass") { searching = true }
                 }
             }
-            .safeAreaInset(edge: .bottom) { addBar }
+            .safeAreaInset(edge: .bottom) { if !selecting { addBar } }
             .navigationDestination(isPresented: $searching) { SearchView() }
             .navigationDestination(item: $openedAccount) { AccountDetail(id: $0) }
             .sheet(isPresented: $customizing) {
@@ -267,6 +268,8 @@ struct RecordList<Header: View>: View {
     var transactions: [Transaction]
     /// Off when the list is sorted by something other than its date.
     var byDay = true
+    /// Tells the page around the list when records are being chosen, so it can make room.
+    var selecting: Binding<Bool>?
     @ViewBuilder var header: Header
     @State private var selection = Set<UUID>()
     @State private var mode = EditMode.inactive
@@ -276,8 +279,9 @@ struct RecordList<Header: View>: View {
     @State private var batch = false
     @State private var editing: EntryRequest?
 
-    init(transactions: [Transaction], byDay: Bool = true, @ViewBuilder header: () -> Header) {
+    init(transactions: [Transaction], byDay: Bool = true, selecting: Binding<Bool>? = nil, @ViewBuilder header: () -> Header) {
         self.transactions = transactions
+        self.selecting = selecting
         self.byDay = byDay
         self.header = header()
     }
@@ -299,9 +303,9 @@ struct RecordList<Header: View>: View {
         .animation(Layout.shared.motion, value: transactions.count)
         .environment(\.editMode, $mode)
         .safeAreaInset(edge: .top) { if mode == .active { selectionBar } }
-        .toolbar {
+        .safeAreaInset(edge: .bottom) {
             if mode == .active {
-                ToolbarItemGroup(placement: .bottomBar) {
+                ActionBar {
                     Button("Done") { mode = .inactive; selection = [] }
                     Spacer()
                     Button("Change \(selection.count)") { batch = true }.disabled(selection.isEmpty)
@@ -312,10 +316,12 @@ struct RecordList<Header: View>: View {
                         selection = []
                         mode = .inactive
                     }
+                    .foregroundStyle(selection.isEmpty ? Color.secondary : .red)
                     .disabled(selection.isEmpty)
                 }
             }
         }
+        .onChange(of: mode) { _, new in selecting?.wrappedValue = new == .active }
         .sheet(item: $opened) { TransactionDetail(id: $0.id) }
         .sheet(item: $refunding) { RefundSheet(expense: $0) }
         .sheet(item: $claiming) { ClaimSheet(expense: $0) }

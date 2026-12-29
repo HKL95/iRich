@@ -19,3 +19,16 @@ struct UndoBar: View {
         .animation(Layout.shared.motion, value: store.undo?.id)
     }
 }
+
+/// Buttons for the chosen rows. The system's bottom bar shares its place with the tab bar, which takes the taps.
+struct ActionBar<Buttons: View>: View {
+    @ViewBuilder var buttons: Buttons
+
+    var body: some View {
+        HStack { buttons }
+            .buttonStyle(.borderless)
+            .padding(.horizontal, 20).padding(.vertical, 14)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .padding(.horizontal).padding(.bottom, 10)
+    }
+}

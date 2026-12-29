@@ -607,9 +607,12 @@ struct ClaimsView: View {
         .navigationTitle("Claims")
         .toolbar {
             ToolbarItem(placement: .primaryAction) { Button(choosing ? "Done" : "Select") { choosing.toggle(); chosen = [] }.disabled(pending.isEmpty) }
+        }
+        .safeAreaInset(edge: .bottom) {
             if choosing {
-                ToolbarItem(placement: .bottomBar) {
+                ActionBar {
                     Button("Mark \(picked.count) as paid back") { many = true }
+                        .frame(maxWidth: .infinity)
                         .disabled(picked.isEmpty || Set(picked.map(\.currency)).count > 1)
                 }
             }

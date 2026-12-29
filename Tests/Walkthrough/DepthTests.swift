@@ -85,7 +85,7 @@ final class DepthTests: XCTestCase {
         find(app.staticTexts["-$32.60"].firstMatch).tap()
         XCTAssertTrue(app.buttons["Change 1"].waitForExistence(timeout: 5), seen)
         app.buttons["Change 1"].tap()
-        XCTAssertTrue(app.navigationBars["Change 1 records"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Change 1 records"].waitForExistence(timeout: 5), seen)
         shoot("deep-batch")
         app.buttons["Cancel"].firstMatch.tap()
         app.buttons["Delete"].firstMatch.tap()
@@ -123,6 +123,17 @@ final class DepthTests: XCTestCase {
         app.navigationBars["Repayment"].buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["Ben"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Record a repayment"].waitForNonExistence(timeout: 5), "Nothing is left to pay back")
+    }
+
+    func testMarkClaimsAsPaidBack() {
+        open("more")
+        app.buttons["Claims"].firstMatch.tap()
+        app.navigationBars["Claims"].buttons["Select"].tap()
+        containing("Client visit").tap()
+        XCTAssertTrue(app.buttons["Mark 1 as paid back"].waitForExistence(timeout: 5), seen)
+        app.buttons["Mark 1 as paid back"].tap()
+        XCTAssertTrue(app.navigationBars["Claim received"].waitForExistence(timeout: 5), seen)
+        shoot("deep-claims")
     }
 
     func testBudgetAndRecurringPages() {
