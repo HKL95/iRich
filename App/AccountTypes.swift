@@ -45,7 +45,6 @@ struct AccountTypesView: View {
     @Environment(Store.self) private var store
     @State private var chosen: Set<UUID> = []
     @State private var editing: AccountKind?
-    @State private var isNew = false
     @State private var problem: String?
 
     var body: some View {
@@ -54,7 +53,7 @@ struct AccountTypesView: View {
         List {
             Section {
                 ForEach(kinds) { kind in
-                    Button { isNew = false; editing = kind } label: {
+                    Button { editing = kind } label: {
                         HStack(spacing: 12) {
                             IconBadge(icon: kind.icon, color: kind.color, size: 32)
                             Text(verbatim: kind.name).foregroundStyle(Color.primary)
@@ -64,7 +63,7 @@ struct AccountTypesView: View {
                         }
                     }
                 }
-                Button("New type", systemImage: "plus") { isNew = true; editing = AccountKind(name: "") }
+                Button("New type", systemImage: "plus") { editing = AccountKind(name: "") }
                 NavigationLink { AccountOrderView() } label: { Label("Change the order", systemImage: "arrow.up.arrow.down") }
             } header: { Text("My types") } footer: { Text("Make types such as Family, Overseas or Emergency fund, and put any account in them.") }
             LogoSection()
@@ -120,7 +119,7 @@ struct AccountTypesView: View {
         }
         .navigationTitle("Types and icons")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $editing) { AccountKindEditor(kind: $0, isNew: isNew) }
+        .sheet(item: $editing) { AccountKindEditor(kind: $0) }
         .alert("Not moved", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) { Button("OK") {} } message: { Text(problem ?? "") }
     }
 
@@ -158,12 +157,18 @@ private struct LogoSection: View {
 struct AccountKindEditor: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @State var kind: AccountKind
-    var isNew: Bool
-    @State private var old = ""
+    /// The name it had when the page opened. Empty for a new type.
+    private let old: String
+    @State private var kind: AccountKind
     @State private var members: Set<UUID> = []
     @State private var deleting = false
 
+    init(kind: AccountKind) {
+        old = kind.name
+        _kind = State(initialValue: kind)
+    }
+
+    private var isNew: Bool { old.isEmpty }
     private var name: String { kind.name.trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
@@ -198,10 +203,7 @@ struct AccountKindEditor: View {
                 Button("Delete", role: .destructive) { store.change(undo: String(localized: "Deleted \(old)")) { $0.deleteKind(old) }; dismiss() }
             }
         }
-        .onAppear {
-            old = kind.name
-            members = isNew ? [] : Set(accounts.filter { $0.group == kind.name }.map(\.id))
-        }
+        .onAppear { if !isNew { members = Set(store.db.accounts.filter { !$0.archived && $0.group == old }.map(\.id)) } }
     }
 
     private func save() {

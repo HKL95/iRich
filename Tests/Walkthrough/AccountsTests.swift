@@ -113,6 +113,7 @@ final class AccountsTests: XCTestCase {
         let field = app.textFields["Name of the type"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
+        XCTAssertTrue(app.navigationBars["New type"].exists)
         field.typeText("Overseas")
         shoot("assets-new-type")
         app.buttons["Save"].firstMatch.tap()
@@ -122,7 +123,8 @@ final class AccountsTests: XCTestCase {
         app.buttons["Overseas"].firstMatch.tap()
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Accounts"].waitForExistence(timeout: 5))
-        XCTAssertTrue(find(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Overseas'")).firstMatch).exists)
+        // Only the two chosen accounts are in it.
+        XCTAssertTrue(find(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Overseas, 2'")).firstMatch).exists)
         shoot("assets-own-type")
     }
 
