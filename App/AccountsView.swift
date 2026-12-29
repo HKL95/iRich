@@ -2,11 +2,12 @@ import Charts
 import IRichCore
 import SwiftUI
 
+private enum AccountsPage: Hashable { case account(UUID), types }
+
 struct AccountsView: View {
     @Environment(Store.self) private var store
-    @State private var path = NavigationPath()
+    @State private var page: AccountsPage?
     @State private var adding = false
-    @State private var arranging = false
     @State private var showHidden = false
     @State private var text = ""
     @State private var editing: Account?
@@ -21,8 +22,8 @@ struct AccountsView: View {
     @State private var problem: String?
 
     var body: some View {
-        NavigationStack(path: $path) {
-            let db = store.db, base = db.settings.baseCurrency, layout = AccountsLayout.shared
+        NavigationStack {
+            let db = store.db, base = db.settings.baseCurrency
             let balances = db.balances()
             let searching = !text.isEmpty
             let visible = db.accounts.filter { !$0.archived && (showHidden || searching || !$0.hidden) && (!searching || $0.name.localizedCaseInsensitiveContains(text) || $0.heading.localizedCaseInsensitiveContains(text) || $0.note.localizedCaseInsensitiveContains(text)) }.sorted { $0.order < $1.order }
@@ -31,10 +32,10 @@ struct AccountsView: View {
             List {
                 if !searching {
                     if sortedCount > 0 { sortedNote }
-                    ForEach(layout.rows, id: \.first!.id) { row in Section { widgets(row) } }
+                    CardRows(board: .accounts)
                 }
                 if !visible.isEmpty {
-                    Section { AccountsBar(style: $style, grouping: $grouping, sort: $sort).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
+                    Section { AccountsBar(style: $style, grouping: $grouping, sort: $sort) { page = .types }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
                 }
                 ForEach(groups) { group in
                     let isClosed = closed.contains(group.name) && !searching
@@ -59,7 +60,7 @@ struct AccountsView: View {
                 let archived = db.accounts.filter(\.archived)
                 if !archived.isEmpty {
                     Section("Archived") {
-                        ForEach(archived) { a in NavigationLink(value: AccountsPage.account(a.id)) { AccountRow(account: a, balance: balances[a.id] ?? 0) } }
+                        ForEach(archived) { a in NavigationLink { AccountDetail(id: a.id) } label: { AccountRow(account: a, balance: balances[a.id] ?? 0) } }
                     }
                 }
             }
@@ -68,11 +69,11 @@ struct AccountsView: View {
             .animation(Layout.shared.motion, value: visible.map(\.id))
             .navigationTitle("Accounts")
             .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(for: AccountsPage.self) { page in
+            .cardBoard(.accounts)
+            .navigationDestination(item: $page) { page in
                 switch page {
                 case .account(let id): AccountDetail(id: id)
-                case .widget(let widget): WidgetPage(widget: widget)
-                case .sort: AccountTypesView().onDisappear { sortedCount = 0 }
+                case .types: AccountTypesView().onDisappear { sortedCount = 0 }
                 }
             }
             .toolbar {
@@ -80,12 +81,11 @@ struct AccountsView: View {
                     Button(hidesAmounts ? "Show amounts" : "Hide amounts", systemImage: hidesAmounts ? "eye.slash" : "eye") { hidesAmounts.toggle() }
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
-                    Button("Arrange accounts", systemImage: "square.grid.2x2") { arranging = true }
+                    AddCardButton(board: .accounts)
                     Button("Add account", systemImage: "plus") { adding = true }
                 }
             }
             .sheet(isPresented: $adding) { AccountEditor(account: nil) }
-            .sheet(isPresented: $arranging) { AccountsLayoutSheet() }
             .sheet(item: $editing) { AccountEditor(account: $0) }
             .alert("Not moved", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) { Button("OK") {} } message: { Text(problem ?? "") }
             .task(id: db.brandsInUse) { await Logos.shared.want(db.brandsInUse) }
@@ -97,33 +97,11 @@ struct AccountsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Label("iRich sorted \(sortedCount) imported accounts into groups and gave them icons.", systemImage: "wand.and.stars").font(.subheadline)
                 HStack(spacing: 20) {
-                    Button("Check them") { path.append(AccountsPage.sort) }
+                    Button("Check them") { page = .types }
                     Button("Looks right") { Layout.shared.animate { sortedCount = 0 } }
                 }
                 .buttonStyle(.borderless).font(.subheadline.weight(.semibold))
             }
-        }
-    }
-
-    /// One wide widget, or two narrow ones side by side.
-    @ViewBuilder private func widgets(_ row: [AccountWidget]) -> some View {
-        if let first = row.first, !first.isSmall {
-            WidgetCard(widget: first) { path.append($0) }
-                .padding(.vertical, 6)
-                .listRowBackground(first.kind == .worth ? AnyView(HeroFill()) : nil)
-        } else {
-            HStack(spacing: 12) {
-                ForEach(row) { widget in
-                    WidgetCard(widget: widget) { path.append($0) }
-                        .padding(14)
-                        .frame(maxWidth: .infinity, minHeight: 150, maxHeight: .infinity, alignment: .topLeading)
-                        .background { if widget.kind == .worth { HeroFill() } else { Color(.secondarySystemGroupedBackground) } }
-                        .clipShape(RoundedRectangle(cornerRadius: 26))
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
         }
     }
 
@@ -135,7 +113,7 @@ struct AccountsView: View {
             store.change { $0.arrange(ids) }
         }
         return ForEach(list) { account in
-            NavigationLink(value: AccountsPage.account(account.id)) { AccountRow(account: account, balance: balances[account.id] ?? 0) }
+            NavigationLink { AccountDetail(id: account.id) } label: { AccountRow(account: account, balance: balances[account.id] ?? 0) }
                 .accessibilityIdentifier("account-\(account.name)")
                 .swipeActions(edge: .trailing) { actions(account) }
                 .contextMenu { menu(account) }
@@ -146,7 +124,7 @@ struct AccountsView: View {
     private func tiles(_ list: [Account], _ balances: [UUID: Decimal], _ trends: [UUID: [Double]]) -> some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
             ForEach(list) { account in
-                Button { path.append(AccountsPage.account(account.id)) } label: { AccountTile(account: account, balance: balances[account.id] ?? 0, trend: trends[account.id] ?? []) }
+                Button { page = .account(account.id) } label: { AccountTile(account: account, balance: balances[account.id] ?? 0, trend: trends[account.id] ?? []) }
                     .buttonStyle(PressStyle())
                     .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 22))
                     .contextMenu { menu(account) }
@@ -161,7 +139,7 @@ struct AccountsView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: 12) {
                 ForEach(list) { account in
-                    Button { path.append(AccountsPage.account(account.id)) } label: { WalletCard(account: account, balance: balances[account.id] ?? 0, trend: trends[account.id] ?? []) }
+                    Button { page = .account(account.id) } label: { WalletCard(account: account, balance: balances[account.id] ?? 0, trend: trends[account.id] ?? []) }
                         .buttonStyle(PressStyle())
                         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 20))
                         .contextMenu { menu(account) }

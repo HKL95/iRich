@@ -518,6 +518,18 @@ enum Demo {
         var shared = Account(name: "Family card", type: .allowance, currency: "SGD", color: "pink")
         shared.creditLimit = 500; shared.statementDay = 1; shared.order = 9
         db.accounts.append(shared)
+        // For pictures and tests of a long account list.
+        if ProcessInfo.processInfo.arguments.contains("-manyAccounts") {
+            let more: [(String, String, String, Bool)] = [("OCBC 360", "SGD", "12450", false), ("DBS Multiplier", "SGD", "8300", false), ("UOB One Card", "SGD", "-640", true), ("Maybank", "MYR", "5200", false),
+                                                          ("Touch 'n Go", "MYR", "182", false), ("GrabPay", "SGD", "46", false), ("Wise", "USD", "930", false), ("moomoo", "USD", "7100", false), ("CPF", "SGD", "21000", false)]
+            for (i, item) in more.enumerated() {
+                let guess = AccountGuess(item.0, isRepaid: item.3)
+                var account = Account(name: item.0, type: guess.type ?? .bank, currency: item.1, color: guess.color)
+                (account.icon, account.group, account.openingBalance, account.order) = (guess.icon, guess.group, Decimal(string: item.2)!, 20 + i)
+                if account.type == .creditCard { account.creditLimit = 5000 }
+                db.accounts.append(account)
+            }
+        }
         db.lend(150, isBorrowed: false, person: "Ben", account: bank.id, date: ago(12), settleBy: c.date(byAdding: .day, value: 14, to: c.startOfDay(for: now)))
         return db
     }

@@ -4,7 +4,7 @@ import SwiftUI
 /// How the Accounts page shows the accounts. Kept per device.
 enum AccountsStyle: String, CaseIterable {
     case tiles, wallet, list
-    var title: LocalizedStringKey { switch self { case .tiles: "Tiles"; case .wallet: "Cards"; case .list: "List" } }
+    var title: LocalizedStringKey { switch self { case .tiles: "Tiles"; case .wallet: "Bank cards"; case .list: "List" } }
     var icon: String { switch self { case .tiles: "square.grid.2x2"; case .wallet: "rectangle.stack"; case .list: "list.bullet" } }
 }
 
@@ -63,12 +63,15 @@ struct AccountsBar: View {
     @Binding var style: AccountsStyle
     @Binding var grouping: AssetGrouping
     @Binding var sort: AssetSort
+    var arrange: () -> Void
 
     var body: some View {
         HStack(spacing: 10) {
             Menu {
                 Picker("Group by", selection: $grouping) { ForEach(AssetGrouping.allCases, id: \.self) { Text($0.listTitle).tag($0) } }.pickerStyle(.inline)
                 Picker("Sort by", selection: $sort) { ForEach(AssetSort.allCases, id: \.self) { Text($0.title).tag($0) } }.pickerStyle(.inline)
+                Divider()
+                Button("Types and icons", systemImage: "square.grid.2x2", action: arrange)
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "line.3.horizontal.decrease").font(.subheadline)

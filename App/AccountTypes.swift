@@ -148,7 +148,7 @@ private struct LogoSection: View {
                 Button("Sort by name") { store.change(undo: String(localized: "Accounts sorted")) { $0.sortAccounts() } }
             }
         } header: { Text("Bank and wallet logos") } footer: {
-            Text("iRich knows a bank or wallet by the account's name, and gets its logo from its website or its app in the App Store. Nothing about your accounts is sent.")
+            Text("iRich knows a bank or wallet by the account's name, and gets its logo from its website or its app in the App Store. Only the name of the bank is looked up, never your balances.")
         }
         .task(id: logos.isOn) { await logos.want(brands) }
     }
