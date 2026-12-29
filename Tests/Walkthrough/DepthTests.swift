@@ -44,7 +44,7 @@ final class DepthTests: XCTestCase {
         let accounts = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Account'"))
         accounts.element(boundBy: 1).tap()
         app.buttons["Rainy Day"].firstMatch.tap()
-        app.buttons["Put the rest here"].allElementsBoundByIndex.last?.tap()
+        app.buttons.matching(identifier: "Put the rest here").allElementsBoundByIndex.last?.tap()
         shoot("deep-split")
         app.navigationBars["Split payment"].buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["-$18.00"].firstMatch.waitForExistence(timeout: 5))
