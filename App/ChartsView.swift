@@ -85,7 +85,7 @@ struct ChartCard: View {
             }
             .accessibilityIdentifier("open-\(kind.rawValue)")
             .listRowSeparator(.hidden, edges: .bottom)
-            ChartContent(kind: kind, scope: scope).environment(\.shortChart, true)
+            ChartBody(kind: kind, scope: scope).environment(\.shortChart, true)
         }
     }
 
@@ -222,7 +222,7 @@ struct ChartPage: View {
         List {
             Section { controls }
             // The charts keep their own selection, so touching one never recalculates the figures.
-            ChartContent(kind: kind, scope: scope)
+            ChartBody(kind: kind, scope: scope)
         }
         .listLook()
         .navigationTitle(kind.title)
@@ -256,7 +256,7 @@ struct ChartPage: View {
 }
 
 /// Works out the figures for one chart and draws it.
-struct ChartContent: View {
+struct ChartBody: View {
     @Environment(Store.self) private var store
     var kind: ChartKind
     var scope: ChartScope
