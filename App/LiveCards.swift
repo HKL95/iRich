@@ -8,7 +8,7 @@ import SwiftUI
 extension CardKind {
     static let live: [CardKind] = [clock, stocks, news, weather, rates, rateChart, compare, stockChart, storage, countdown]
 
-    private static let clock = CardKind("live.clock", "Clock", "The time here and in other cities", icon: "clock", group: .everyday, standard: .small) { ClockContent(card: $0) }
+    private static let clock = CardKind("live.clock", "Clock", "The time here and in other cities", icon: "clock", group: .everyday, sizes: [.small, .tall, .medium, .large, .huge], standard: .small) { ClockContent(card: $0) }
         .choices { $card in Toggle("Show seconds", isOn: $card.flag("seconds")) }
         .form { $card in
             ChosenRows(title: "Cities", items: $card.list("zones", Card.usualZones), name: { TimeZone(identifier: $0)?.city ?? $0 }) { ZonePicker(chosen: $card.list("zones", Card.usualZones)) }
@@ -17,7 +17,7 @@ extension CardKind {
             TimelineView(.periodic(from: Calendar.current.startOfDay(for: Date()), by: 60)) { Text($0.date.formatted(date: .omitted, time: .shortened)).monospacedDigit() }
         }
 
-    private static let stocks = CardKind("live.stocks", "Stock prices", "Shares, funds, indexes and coins you follow", icon: "chart.line.uptrend.xyaxis", group: .everyday) { StocksContent(card: $0) }
+    private static let stocks = CardKind("live.stocks", "Stock prices", "Shares, funds, indexes and coins you follow", icon: "chart.line.uptrend.xyaxis", group: .everyday, sizes: [.small, .tall, .medium, .large, .huge]) { StocksContent(card: $0) }
         .choices { $card in QuoteRangePicker(range: $card.choice("range", Quote.Range.day)) }
         .form { $card in
             ChosenRows(title: "Following", items: $card.list("symbols", Card.usualSymbols), name: { LiveCenter.shared.fullName($0) }) { SymbolPicker(chosen: $card.list("symbols", Card.usualSymbols)) }
@@ -26,7 +26,7 @@ extension CardKind {
         .page { StocksPage(card: $0) }
         .figure { StocksFigure(card: $0) }
 
-    private static let news = CardKind("live.news", "News", "Headlines, or news about a topic you choose", icon: "newspaper", group: .everyday, isInteractive: true) { NewsContent(card: $0) }
+    private static let news = CardKind("live.news", "News", "Headlines, or news about a topic you choose", icon: "newspaper", group: .everyday, sizes: [.small, .tall, .medium, .large, .huge], isInteractive: true) { NewsContent(card: $0) }
         .form { $card in
             Section { TextField("Top stories", text: $card.text("topic")).autocorrectionDisabled().submitLabel(.done).accessibilityIdentifier("live-topic") } header: { Text("Topic") } footer: {
                 Text("Leave it empty for the top stories. Headlines come from Google News, which sees only the topic, your region and your language.")
@@ -43,7 +43,7 @@ extension CardKind {
         }
         .figure { WeatherFigure(card: $0) }
 
-    private static let rates = CardKind("live.rates", "Exchange rates", "What other currencies cost today", icon: "dollarsign.arrow.circlepath", group: .everyday) { RatesContent(card: $0) }
+    private static let rates = CardKind("live.rates", "Exchange rates", "What other currencies cost today", icon: "dollarsign.arrow.circlepath", group: .everyday, sizes: [.small, .tall, .medium, .large, .huge]) { RatesContent(card: $0) }
         .form { $card in
             ChosenRows(title: "Currencies", items: $card.list("currencies", Card.usualCurrencies), name: { "\($0)  \(Locale.current.localizedString(forCurrencyCode: $0) ?? "")" }) {
                 CodePicker(chosen: $card.list("currencies", Card.usualCurrencies))
@@ -130,7 +130,7 @@ private struct ClockContent: View {
     var card: Card
 
     var body: some View {
-        let showsSeconds = card.flag("seconds"), zones = card.list("zones", Card.usualZones).prefix(card.isSmall ? 2 : card.size == .medium ? 4 : 30)
+        let showsSeconds = card.flag("seconds"), zones = card.list("zones", Card.usualZones).prefix(card.isTall ? 5 : card.isSmall ? 2 : card.size == .medium ? 4 : 30)
         TimelineView(.periodic(from: Calendar.current.startOfDay(for: Date()), by: showsSeconds ? 1 : 60)) { line in
             let now = line.date, minutes = Date.FormatStyle.dateTime.hour().minute()
             VStack(alignment: .leading, spacing: 10) {
@@ -248,7 +248,7 @@ private struct StocksContent: View {
 
     var body: some View {
         let isSmall = card.isSmall, range = card.range, live = LiveCenter.source(isPreview)
-        let shown = Array(card.symbols.prefix(isSmall ? 3 : card.size == .medium ? 5 : 30))
+        let shown = Array(card.symbols.prefix(card.isTall ? 7 : isSmall ? 3 : card.size == .medium ? 5 : 30))
         VStack(alignment: .leading, spacing: isSmall ? 8 : 10) {
             if shown.isEmpty { Text("Choose what to follow in this card's options.").font(.footnote).foregroundStyle(.secondary) }
             ForEach(shown, id: \.self) { symbol in
@@ -330,7 +330,7 @@ private struct RatesContent: View {
 
     var body: some View {
         let base = isPreview ? "SGD" : store.db.settings.baseCurrency, isSmall = card.isSmall, live = LiveCenter.source(isPreview)
-        let shown = Array(card.list("currencies", Card.usualCurrencies).filter { $0 != base }.prefix(isSmall ? 3 : card.size == .medium ? 5 : 30))
+        let shown = Array(card.list("currencies", Card.usualCurrencies).filter { $0 != base }.prefix(card.isTall ? 7 : isSmall ? 3 : card.size == .medium ? 5 : 30))
         VStack(alignment: .leading, spacing: isSmall ? 8 : 10) {
             if shown.isEmpty { Text("Choose what to follow in this card's options.").font(.footnote).foregroundStyle(.secondary) }
             ForEach(shown, id: \.self) { code in
@@ -351,7 +351,7 @@ private struct NewsContent: View {
     var body: some View {
         let topic = isPreview ? "" : card.topic, live = LiveCenter.source(isPreview), news = live.news(topic) ?? []
         VStack(alignment: .leading, spacing: card.isSmall ? 8 : 12) {
-            ForEach(news.prefix(card.isSmall ? 2 : card.size == .medium ? 3 : 8)) { item in
+            ForEach(news.prefix(card.isTall ? 5 : card.isSmall ? 2 : card.size == .medium ? 3 : card.size == .large ? 8 : 14)) { item in
                 // A small card opens the page with all headlines, so its lines are only text.
                 if card.isSmall { HeadlineText(item: item, isSmall: true) } else { HeadlineLink(item: item) }
             }

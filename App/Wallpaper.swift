@@ -297,7 +297,7 @@ struct WallpaperBackground: View {
         let isArranging = CardBoard.records.isArranging || CardBoard.statistics.isArranging || CardBoard.accounts.isArranging
         let moves = phase == .active && layout.animates && !reducesMotion && !savesPower && !isArranging
         GeometryReader { space in
-            WallpaperArt(backdrop: layout.backdrop, look: layout.wallpaper, isMoving: moves)
+            WallpaperArt(backdrop: layout.backdrop, look: layout.wallpaper, isMoving: moves, isStrip: alignment == .top)
                 .frame(width: space.size.width, height: max(space.size.height, Self.windowHeight))
                 .frame(width: space.size.width, height: space.size.height, alignment: alignment)
                 .clipped()
@@ -322,6 +322,8 @@ struct WallpaperArt: View {
     var isMoving = false
     /// On the page where a wallpaper is chosen, where it is drawn small.
     var isTile = false
+    /// A strip above the page. Only one place can show a video, so the strip shows it blurred and still.
+    var isStrip = false
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -337,7 +339,7 @@ struct WallpaperArt: View {
                 shade(look.dim * 0.7, isDark)
             case .picture:
                 if let item = WallpaperLibrary.shared.item(look.picture) {
-                    PictureArt(item: item, look: look, overlay: look.overlay.map { drawing($0, isDark) }, isMoving: isMoving && look.movement != .still)
+                    PictureArt(item: item, look: look, overlay: look.overlay.map { drawing($0, isDark) }, isMoving: isMoving && look.movement != .still, isStrip: isStrip)
                     let need = Readability.veil(low: item.low, high: item.high, isDark: isDark)
                     shade(need + (1 - need) * look.dim * 0.7, isDark)
                 }
@@ -365,10 +367,11 @@ private struct PictureArt: View {
     var look: Wallpaper
     var overlay: EffectLook?
     var isMoving: Bool
+    var isStrip: Bool
     @State private var loaded: (key: String, image: UIImage)?
 
     var body: some View {
-        let library = WallpaperLibrary.shared, blur = item.isVideo ? 0 : look.blur
+        let library = WallpaperLibrary.shared, blur = item.isVideo ? (isStrip ? 0.6 : 0) : look.blur
         let key = WallpaperLibrary.key(item.id, blur: blur)
         // While another blur is worked out, the last picture stays.
         let shown = library.prepared(key).map { (key: key, image: $0) } ?? loaded
@@ -382,7 +385,7 @@ private struct PictureArt: View {
                     }
                 }
             }
-            .overlay { if item.isVideo { VideoSurface(id: item.id, isPlaying: isMoving) } }
+            .overlay { if item.isVideo, !isStrip { VideoSurface(id: item.id, isPlaying: isMoving) } }
             .clipped()
             .task(id: key) {
                 if let image = await library.prepare(item.id, blur: blur), !Task.isCancelled { loaded = (key, image) }
