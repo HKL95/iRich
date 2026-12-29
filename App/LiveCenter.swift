@@ -64,7 +64,7 @@ final class LiveCenter {
 
     /// What one `code` costs in `base`.
     func rate(_ code: String, _ base: String, _ range: Quote.Range) -> Quote? {
-        let pair = pair(code, base)
+        let pair = self.pair(code, base)
         guard let quote = quote(pair.symbol, range) else { return nil }
         return pair.isTurned ? quote.inverted : quote
     }
@@ -144,10 +144,10 @@ final class LiveCenter {
         func add(_ symbol: String, _ name: String, _ currency: String, _ price: Double, _ share: Double) {
             for range in Quote.Range.allCases {
                 // A longer range moves further.
-                let days = length(range), reach = max(1, days.squareRoot()), before = price / (1 + share * reach)
+                let days = length(range), reach = max(1, days.squareRoot()), before = price / (1 + share * reach), bend = before * 0.003 * reach.squareRoot()
                 let points = (0...60).map { i -> Quote.Point in
                     let x = Double(i) / 60, wave = sin(x * 17) + 0.5 * sin(x * 41 + share * 900)
-                    return Quote.Point(date: now.addingTimeInterval((x - 1) * days * 86400), price: before + (price - before) * x + before * 0.003 * reach.squareRoot() * wave * (1 - x))
+                    return Quote.Point(date: now.addingTimeInterval((x - 1) * days * 86400), price: before + (price - before) * x + bend * wave * (1 - x))
                 }
                 saved.quotes[Self.quoteKey(symbol, range)] = Quote(symbol: symbol, name: name, currency: currency, price: price, before: before, time: now, points: points)
                 saved.times[Self.quoteKey(symbol, range)] = now

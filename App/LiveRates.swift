@@ -10,7 +10,7 @@ final class LiveRates {
     enum Outcome { case updated, missing([String]), failed }
 
     private static let key = "liveRates", bankKey = "bankRatesRead"
-    var isOn = UserDefaults.standard.object(forKey: key) as? Bool ?? true { didSet { UserDefaults.standard.set(isOn, forKey: Self.key) } }
+    var isOn = UserDefaults.standard.object(forKey: LiveRates.key) as? Bool ?? true { didSet { UserDefaults.standard.set(isOn, forKey: Self.key) } }
     private(set) var isBusy = false
     /// Kept a while after the bank couldn't be reached, so it isn't asked every minute.
     @ObservationIgnored private var bankFailed: Date?

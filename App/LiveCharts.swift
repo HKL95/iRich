@@ -224,9 +224,9 @@ private struct RateChartContent: View {
     var card: Card
 
     var body: some View {
-        let live = LiveCenter.source(isPreview), pair = isPreview ? ("USD", "SGD") : card.pair(store.db.settings.baseCurrency), range = card.choice("range", Quote.Range.month)
-        ChartFace(card: card, quote: live.rate(pair.0, pair.1, range), unit: "\(pair.1) / 1 \(pair.0)", key: live.pairKey(pair.0, pair.1, range))
-            .keepsLoading([pair.0, pair.1, range.rawValue], every: 60, unless: isPreview) { await live.loadRates([pair.0], pair.1, range) }
+        let live = LiveCenter.source(isPreview), pair = isPreview ? (from: "USD", to: "SGD") : card.pair(store.db.settings.baseCurrency), range = card.choice("range", Quote.Range.month)
+        ChartFace(card: card, quote: live.rate(pair.from, pair.to, range), unit: "\(pair.to) / 1 \(pair.from)", key: live.pairKey(pair.from, pair.to, range))
+            .keepsLoading([pair.from, pair.to, range.rawValue], every: 60, unless: isPreview) { await live.loadRates([pair.from], pair.to, range) }
     }
 }
 
