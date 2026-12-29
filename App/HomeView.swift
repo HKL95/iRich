@@ -22,6 +22,7 @@ struct HomeView: View {
                 .filter { $0.ledgerID == ledgerID && $0.date >= month.start && $0.date < month.end }
                 .sorted { $0.date > $1.date }
             RecordList(transactions: shown(list)) {
+                PanelRow()
                 Section { monthBar.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
                 CardRows(board: board)
                 if list.isEmpty {
@@ -31,6 +32,7 @@ struct HomeView: View {
                     .listRowBackground(Color.cardRow)
                 }
             }
+            .panelBar()
             .cardBoard(board)
             .environment(\.pickedDay, $chosenDay)
             .onChange(of: offset) { _, _ in chosenDay = nil }

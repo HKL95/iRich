@@ -42,6 +42,7 @@ struct AccountsView: View {
             let trends = style != .tiles && style != .wallet ? [:] : db.accountTrends(months: 6)
             List { Group {
                 if !searching {
+                    PanelRow()
                     if sortedCount > 0 { sortedNote }
                     CardRows(board: .accounts)
                 }
@@ -96,6 +97,7 @@ struct AccountsView: View {
                 }
             }.listRowBackground(Color.cardRow) }
             .listLook()
+            .panelBar()
             .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search accounts")
             .animation(Layout.shared.motion, value: visible.map(\.id))
             .navigationTitle("Accounts")

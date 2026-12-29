@@ -44,6 +44,7 @@ struct StatsView: View {
         NavigationStack {
             let db = store.db, now = interval()
             List { Group {
+                PanelRow()
                 if !db.currenciesMissingRates.isEmpty {
                     Label("No exchange rate for \(db.currenciesMissingRates.joined(separator: ", ")). Those amounts are counted one for one. Add rates under More, Currencies.",
                           systemImage: "exclamationmark.triangle.fill").font(.footnote).listRowBackground(Color.cardRow)
@@ -53,6 +54,7 @@ struct StatsView: View {
                 CardRows(board: .statistics)
             }.listRowBackground(Color.cardRow) }
             .listLook()
+            .panelBar()
             .cardBoard(.statistics)
             .navigationTitle("Statistics")
             .navigationBarTitleDisplayMode(.inline)

@@ -63,3 +63,27 @@ public extension Database {
         }
     }
 }
+
+/// One currency shown in another, either way round.
+public struct RatePair: Hashable, Identifiable, Sendable {
+    public var from: String
+    public var to: String
+    public init(_ from: String, _ to: String) { self.from = from; self.to = to }
+
+    /// "USD>EUR", or "USD" alone for USD in the main currency. nil when both sides are the same.
+    public init?(_ entry: String, base: String) {
+        let parts = entry.split(separator: ">").map(String.init)
+        let from = parts.first ?? "", to = parts.count > 1 ? parts[1] : base
+        guard !from.isEmpty, from != to else { return nil }
+        self.init(from, to)
+    }
+
+    public var id: String { "\(from)>\(to)" }
+    public var turned: RatePair { RatePair(to, from) }
+
+    /// The pairs of a saved list, each once, and all the other way round when `isTurned`.
+    public static func read(_ entries: [String], base: String, isTurned: Bool = false) -> [RatePair] {
+        var seen = Set<RatePair>()
+        return entries.compactMap { RatePair($0, base: base) }.map { isTurned ? $0.turned : $0 }.filter { seen.insert($0).inserted }
+    }
+}

@@ -121,4 +121,11 @@ final class LiveDataTests: XCTestCase {
         db.settings.rates["USD"] = 1.4
         XCTAssertEqual(db.balance(wallet.id), before[wallet.id])
     }
+
+    func testPairsGoEitherWay() {
+        let pairs = RatePair.read(["USD", "SGD", "SGD>USD", "EUR>JPY", "USD>SGD"], base: "SGD")
+        XCTAssertEqual(pairs.map(\.id), ["USD>SGD", "SGD>USD", "EUR>JPY"])
+        XCTAssertEqual(RatePair.read(["USD", "EUR>JPY"], base: "SGD", isTurned: true).map(\.id), ["SGD>USD", "JPY>EUR"])
+        XCTAssertNil(RatePair("", base: "SGD"))
+    }
 }
