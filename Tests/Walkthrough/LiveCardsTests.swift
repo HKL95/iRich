@@ -23,6 +23,8 @@ final class LiveCardsTests: XCTestCase {
     private func find(_ id: String, up: Bool = true) -> XCUIElement {
         let element = app.buttons[id].firstMatch
         for _ in 0..<12 where !element.exists || !element.isHittable || element.frame.maxY > app.frame.height - 110 { if up { app.swipeUp(velocity: .slow) } else { app.swipeDown(velocity: .slow) } }
+        // It can also have gone past: the gallery's two columns are not always in the order asked for.
+        for _ in 0..<12 where !element.exists || !element.isHittable { if up { app.swipeDown(velocity: .slow) } else { app.swipeUp(velocity: .slow) } }
         XCTAssertTrue(element.exists, id)
         return element
     }
@@ -43,29 +45,26 @@ final class LiveCardsTests: XCTestCase {
         shoot("live-gallery")
         add(["clock", "weather", "stocks", "news"])
         app.buttons["Done"].firstMatch.tap()
-        find("menu-live.weather")
+        find("title-live.weather")
         shoot("live-small")
         find("title-live.stocks").tap()
         XCTAssertTrue(app.navigationBars["Stock prices"].waitForExistence(timeout: 5))
         sleep(1)
         shoot("live-stocks-page")
         app.navigationBars.buttons.firstMatch.tap()
-        find("fold-live.stocks").tap()
-        sleep(1)
-        find("menu-live.news").tap()
-        app.buttons["Edit card"].firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["Edit card"].waitForExistence(timeout: 5))
+        app.editCard("live.stocks")
+        app.showOnlyTheTitle()
+        app.finishEditing()
+        app.editCard("live.news")
         sleep(1)
         shoot("live-edit")
-        app.buttons["Done"].firstMatch.tap()
+        app.finishEditing()
         XCTAssertTrue(find("headline").exists)
         shoot("live-folded")
-        find("menu-live.news").tap()
-        app.buttons["Remove"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["menu-live.news"].waitForNonExistence(timeout: 5))
+        app.removeCard("live.news")
         clear()
         app.buttons["Done"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["menu-live.stocks"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["title-live.stocks"].waitForNonExistence(timeout: 5))
     }
 
     func testOtherCardsInDark() {
@@ -74,9 +73,9 @@ final class LiveCardsTests: XCTestCase {
         // In the gallery's order, because find only scrolls one way.
         add(["news", "rates", "storage", "countdown"])
         app.buttons["Done"].firstMatch.tap()
-        find("menu-live.rates")
+        find("title-live.rates")
         shoot("live-news-dark")
-        find("menu-live.countdown")
+        find("title-live.countdown")
         sleep(2)
         shoot("live-others-dark")
         clear()
@@ -96,7 +95,7 @@ final class LiveCardsTests: XCTestCase {
         clear()
         add(["rate", "compare", "stock"])
         app.buttons["Done"].firstMatch.tap()
-        find("menu-live.rate")
+        find("title-live.rate")
         shoot("live-rate-chart")
         find("title-live.rate").tap()
         XCTAssertTrue(app.navigationBars["USD / SGD"].waitForExistence(timeout: 5))
@@ -104,7 +103,7 @@ final class LiveCardsTests: XCTestCase {
         sleep(1)
         shoot("live-rate-page")
         app.navigationBars.buttons.firstMatch.tap()
-        find("menu-live.stock")
+        find("title-live.stock")
         shoot("live-compare")
         clear()
         app.buttons["Done"].firstMatch.tap()

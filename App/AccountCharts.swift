@@ -51,6 +51,18 @@ struct AccountsStylePicker: View {
 
     @ViewBuilder private func picture(_ one: AccountsStyle, _ parts: [AssetPart], _ colors: PartColors, _ balances: [UUID: Decimal], _ base: String) -> some View {
         switch one {
+        case .compact:
+            VStack(spacing: 6) {
+                ForEach([0, 2, 4], id: \.self) { row in
+                    HStack(spacing: 6) {
+                        ForEach(accounts.dropFirst(row).prefix(2)) { account in
+                            HStack(spacing: 5) { IconBadge(icon: account.icon, color: account.color, size: 18); Capsule().fill(.secondary.opacity(0.35)).frame(height: 5) }
+                                .padding(5).background(account.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 9))
+                        }
+                    }
+                }
+            }
+            .padding(12)
         case .tiles:
             let few = Array(accounts.prefix(4))
             Grid(horizontalSpacing: 8, verticalSpacing: 8) {

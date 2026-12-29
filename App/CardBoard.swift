@@ -352,6 +352,8 @@ private struct CardBoardPages: ViewModifier {
                     ActionBar {
                         Button("Add a card", systemImage: "plus") { board.isAdding = true }.accessibilityIdentifier("arrange-add")
                         Spacer()
+                        Text("Tap a card to edit it").font(.caption).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
+                        Spacer()
                         Button("Done") { board.arrange(false) }.fontWeight(.semibold).accessibilityIdentifier("arrange-done")
                     }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -454,73 +456,43 @@ struct CardName: View {
     }
 }
 
+/// The icon and the title, nothing else. A tap opens the card in full. Press and hold to move, resize, edit or remove.
 private struct CardHeader: View {
     var board: CardBoard
     var kind: CardKind
     var card: Card
 
+    private var isFolded: Bool { card.isFolded && card.size != .slim }
+
     var body: some View {
         HStack(spacing: 6) {
-            Button { if kind.pageView != nil { board.open(card) } } label: {
+            Button {
+                if isFolded { Layout.shared.animate { board.change(card) { $0.isFolded = false } } } else if kind.pageView != nil { board.open(card) }
+            } label: {
                 HStack(spacing: 7) {
-                    CardIcon(kind: kind, isHero: kind.isHero(card), size: card.isHalf ? 22 : 26)
+                    CardIcon(kind: kind, isHero: kind.isHero(card), size: card.isHalf ? 20 : 24)
                     CardName(kind: kind, card: card)
                         .font(card.isHalf ? .subheadline.weight(.semibold) : .headline)
                         .lineLimit(card.isHalf ? 2 : 1).minimumScaleFactor(0.8).multilineTextAlignment(.leading)
-                    if kind.pageView != nil, !card.isHalf { Image(systemName: "chevron.right").font(.caption2.bold()).opacity(0.4) }
+                    Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("title-\(kind.id)")
-            Spacer(minLength: 4)
+            // What holding does, for people who can't hold and drag.
+            .accessibilityAction(named: Text("Edit card")) { board.editing = card }
+            .accessibilityAction(named: Text("Move and resize")) { board.arrange(true) }
+            .accessibilityAction(named: Text("Move up")) { board.move(card, by: -1) }
+            .accessibilityAction(named: Text("Move down")) { board.move(card, by: 1) }
+            .accessibilityAction(named: Text("Remove")) { board.remove(card) }
             if card.isLine, let figure = kind.figureView {
                 figure(card).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
             } else if !card.isHalf, let detail = kind.detailView {
                 detail(card).font(.caption).opacity(0.65).lineLimit(1)
             }
-            CardMenu(board: board, kind: kind, card: card)
-            if !card.isHalf, card.size != .slim {
-                Button { board.change(card) { $0.isFolded.toggle() } } label: {
-                    Image(systemName: "chevron.down").font(.caption.bold()).rotationEffect(.degrees(card.isFolded ? -90 : 0))
-                        .frame(width: 30, height: 30).contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .foregroundStyle(kind.isHero(card) ? Color.white : Color.secondary)
-                .accessibilityLabel(card.isFolded ? Text("Unfold") : Text("Fold"))
-                .accessibilityIdentifier("fold-\(kind.id)")
-            }
         }
-    }
-}
-
-private struct CardMenu: View {
-    var board: CardBoard
-    var kind: CardKind
-    var card: Card
-
-    var body: some View {
-        let shown = board.shown, place = shown.firstIndex { $0.id == card.id }, saved = board.binding(card)
-        Menu {
-            Button("Edit card", systemImage: "slider.horizontal.3") { board.editing = card }
-            if let choices = kind.choicesView { choices(saved).pickerStyle(.menu) }
-            if kind.sizes.count > 1 {
-                Picker("Size", selection: saved.size) { ForEach(kind.sizes) { Text($0.title).tag($0) } }.pickerStyle(.menu)
-            }
-            Button("Move and resize", systemImage: "rectangle.3.group") { board.arrange(true) }
-            if card.size != .slim { Button(card.isFolded ? "Unfold" : "Fold", systemImage: card.isFolded ? "chevron.down" : "chevron.right") { board.change(card) { $0.isFolded.toggle() } } }
-            Divider()
-            Button("Move up", systemImage: "arrow.up") { board.move(card, by: -1) }.disabled(place == 0)
-            Button("Move down", systemImage: "arrow.down") { board.move(card, by: 1) }.disabled(place == shown.count - 1)
-            Button("Remove", systemImage: "minus.circle", role: .destructive) { board.remove(card) }
-        } label: {
-            Image(systemName: "ellipsis").frame(width: 30, height: 30).contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
-        .foregroundStyle(kind.isHero(card) ? Color.white : Color.secondary)
-        .accessibilityLabel("Card options")
-        .accessibilityIdentifier("menu-\(kind.id)")
     }
 }
 
@@ -620,6 +592,7 @@ private struct CardEditor: View {
                         if kind.sizes.count > 1 {
                             SizePicker(sizes: kind.sizes, size: saved.size)
                         }
+                        if saved.wrappedValue.size != .slim { Toggle("Show only the title", isOn: saved.isFolded) }
                     } header: { Text("Name and size") }
                     if kind.choicesView != nil || kind.isHero {
                         Section("What it shows") {

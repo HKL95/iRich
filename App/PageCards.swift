@@ -55,10 +55,9 @@ extension CardKind {
             .choices { $card in
                 Picker("Main figure", selection: $card.choice("figure", StatFigure.expense)) { ForEach(StatFigure.allCases, id: \.self) { Text($0.title).tag($0) } }
                 Toggle("Budget", isOn: $card.flag("budget", true))
-                HideAmounts()
+                HideAmountsToggle()
                 PeriodChoice(card: $card)
             }
-            .detail { _ in HideAmounts(isButton: true) }
             .figure { StatFigureText(card: $0, figure: $0.choice("figure", StatFigure.expense)) },
         CardKind("page.trend", "Daily spending", "One bar for each day of the month. On Records, tap a bar to see that day", icon: "chart.bar", group: .spending, isInteractive: true) { DailyCard(card: $0) }
             .figure { StatFigureText(card: $0, figure: .expense) },
@@ -71,17 +70,10 @@ extension CardKind {
     ]
 }
 
-/// Hides or shows every amount in the app.
-private struct HideAmounts: View {
+/// Hides or shows the amounts, with stars in their place.
+struct HideAmountsToggle: View {
     @AppStorage("hideAmounts") private var hidden = false
-    var isButton = false
-    var body: some View {
-        if isButton {
-            Button { hidden.toggle() } label: { Image(systemName: hidden ? "eye.slash" : "eye").font(.footnote).frame(width: 34, height: 30).contentShape(Rectangle()) }
-                .buttonStyle(.borderless)
-                .accessibilityLabel(hidden ? "Show amounts" : "Hide amounts")
-        } else { Toggle("Hide amounts", isOn: $hidden) }
-    }
+    var body: some View { Toggle(isOn: $hidden) { Label("Hide amounts", systemImage: "eye.slash") } }
 }
 
 // MARK: Summary

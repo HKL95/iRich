@@ -71,12 +71,12 @@ private struct SortChoice: View {
 }
 
 private struct AccountChoice: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     @Binding var card: Card
     var body: some View {
         Picker("Account", selection: $card.uuid("account")) {
             Text("First account").tag(UUID?.none)
-            ForEach(store.db.openAccounts()) { IconLabel($0.name, $0.icon).tag(Optional($0.id)) }
+            ForEach(scoped.openAccounts()) { IconLabel($0.name, $0.icon).tag(Optional($0.id)) }
         }
     }
 }
@@ -85,11 +85,11 @@ private func chosenAccount(_ card: Card, _ db: Database) -> Account? { db.accoun
 
 /// One figure for a folded card, read from the data when it is drawn.
 private struct FoldedFigure: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     var isChange = false
     var amount: (Database) -> Decimal
     var body: some View {
-        let db = store.db
+        let db = scoped
         if isChange { ChangeText(amount: amount(db), currency: db.settings.baseCurrency) } else { MoneyText(amount(db), db.settings.baseCurrency) }
     }
 }
@@ -294,13 +294,13 @@ private struct Sparkline: View {
 }
 
 private struct WorthCard: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     var months: Int
     var size: CardSize
 
     var body: some View {
         let isSmall = size.isHalf
-        let db = store.db, base = db.settings.baseCurrency, history = db.worthHistory(months: months), now = db.netWorth()
+        let db = scoped, base = db.settings.baseCurrency, history = db.worthHistory(months: months), now = db.netWorth()
         let points = history.map { WorthPoint(date: $0.date, value: $0.worth.total) }
         let before = history.dropLast().last?.worth.total
         VStack(alignment: .leading, spacing: 10) {
@@ -449,7 +449,7 @@ struct PartsRows: View {
 }
 
 private struct PartsCard: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     var grouping: AssetGrouping
     var side: AssetSide
     var shape: PartsShape
@@ -457,7 +457,7 @@ private struct PartsCard: View {
 
     var body: some View {
         let isSmall = size.isHalf
-        let db = store.db, base = db.settings.baseCurrency
+        let db = scoped, base = db.settings.baseCurrency
         let parts = db.assetParts(by: grouping, side: side, limit: size.pick(shape == .ring ? 5 : 4, tall: shape == .bars ? 8 : 6, 6, large: 8, huge: shape == .bars ? 12 : 8)), colors = PartColors(parts, in: db, by: grouping)
         if parts.isEmpty { WidgetNote(side == .owned ? "Nothing to show yet." : "You owe nothing.") } else {
             switch shape {
@@ -552,7 +552,7 @@ private struct HistoryChart: View {
 }
 
 private struct HistoryCard: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     var grouping: AssetGrouping
     var months: Int
     var shape: HistoryShape
@@ -560,7 +560,7 @@ private struct HistoryCard: View {
 
     var body: some View {
         let isSmall = size.isHalf
-        let db = store.db, history = db.assetHistory(by: grouping, months: months, limit: size.pick(3, tall: 5, 6, large: 6, huge: 8)), colors = PartColors(history.parts, in: db, by: grouping)
+        let db = scoped, history = db.assetHistory(by: grouping, months: months, limit: size.pick(3, tall: 5, 6, large: 6, huge: 8)), colors = PartColors(history.parts, in: db, by: grouping)
         if history.parts.isEmpty { WidgetNote("Nothing to show yet.") } else {
             VStack(alignment: .leading, spacing: 10) {
                 HistoryChart(history: history, colors: colors, shape: shape)
@@ -593,13 +593,13 @@ private struct BalanceChart: View {
 }
 
 private struct BalanceCard: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     var months: Int
     var size: CardSize
 
     var body: some View {
         let isSmall = size.isHalf
-        let db = store.db, base = db.settings.baseCurrency, history = db.worthHistory(months: months), now = history.last?.worth
+        let db = scoped, base = db.settings.baseCurrency, history = db.worthHistory(months: months), now = history.last?.worth
         VStack(alignment: .leading, spacing: 10) {
             BalanceChart(history: history)
                 .chartXAxis(isSmall ? .hidden : .automatic).chartYAxis(isSmall ? .hidden : .automatic)
@@ -645,13 +645,13 @@ private struct ChangeRow: View {
 }
 
 private struct ChangesCard: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     var months: Int
     var size: CardSize
 
     var body: some View {
         let isSmall = size.isHalf
-        let db = store.db, changes = db.accountChanges(months: months)
+        let db = scoped, changes = db.accountChanges(months: months)
         VStack(alignment: .leading, spacing: isSmall ? 8 : 12) {
             Text(rangeTitle(months)).font(.caption).foregroundStyle(.secondary)
             if changes.isEmpty { WidgetNote("No account has moved.") }
@@ -711,12 +711,12 @@ private struct CardBillRow: View {
 }
 
 private struct CardsCard: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     var size: CardSize
 
     var body: some View {
         let isSmall = size.isHalf, limit = size.pick(2, tall: 4, 4, large: 7, huge: 11)
-        let bills = CardBill.all(store.db)
+        let bills = CardBill.all(scoped)
         VStack(alignment: .leading, spacing: isSmall ? 8 : 12) {
             if bills.isEmpty { WidgetNote("No card needs paying.") }
             ForEach(bills.prefix(limit)) { CardBillRow(bill: $0, isSmall: isSmall) }.font(isSmall ? .caption : .subheadline)
@@ -726,11 +726,11 @@ private struct CardsCard: View {
 }
 
 private struct DebtsCard: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     var isSmall: Bool
 
     var body: some View {
-        let db = store.db, base = db.settings.baseCurrency, balances = db.balances()
+        let db = scoped, base = db.settings.baseCurrency, balances = db.balances()
         let people = db.openAccounts().filter { $0.type == .receivable || $0.type == .payable }
         let worth = people.map { db.toBase(balances[$0.id] ?? 0, $0.currency) }
         let layout = isSmall ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 28))
@@ -744,11 +744,11 @@ private struct DebtsCard: View {
 }
 
 private struct OneAccountCard: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     var card: Card
 
     var body: some View {
-        let db = store.db, months = card.number("months", 12), isSmall = card.isSmall
+        let db = scoped, months = card.number("months", 12), isSmall = card.isSmall
         if let account = chosenAccount(card, db) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
@@ -764,13 +764,13 @@ private struct OneAccountCard: View {
 
 /// Balances as bars from one side, with what is owed in the other colour.
 private struct BalanceRows: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     var parts: [AssetPart]
     var grouping: AssetGrouping
     var isSmall = false
 
     var body: some View {
-        let db = store.db, base = db.settings.baseCurrency
+        let db = scoped, base = db.settings.baseCurrency
         VStack(spacing: isSmall ? 6 : 12) {
             ForEach(parts) { part in
                 HStack(spacing: 10) {
@@ -794,14 +794,14 @@ private struct BalanceRows: View {
 
 /// The icon of an account, type, bank or currency in a chart's rows.
 private struct PartIcon: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     var id: String
     var name: String
     var account: UUID?
     var grouping: AssetGrouping
 
     var body: some View {
-        let db = store.db
+        let db = scoped
         switch grouping {
         case .account:
             let account = db.account(account)
@@ -814,13 +814,13 @@ private struct PartIcon: View {
 }
 
 private struct BalancesCard: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     var grouping: AssetGrouping
     var sort: AssetSort
     var size: CardSize
 
     var body: some View {
-        let limit = size.pick(5, tall: 9, 6, large: 9, huge: 14), parts = store.db.assetBalances(by: grouping, sort: sort)
+        let limit = size.pick(5, tall: 9, 6, large: 9, huge: 14), parts = scoped.assetBalances(by: grouping, sort: sort)
         if parts.isEmpty { WidgetNote("Nothing to show yet.") } else {
             BalanceRows(parts: Array(parts.prefix(limit)), grouping: grouping, isSmall: size.isHalf)
             if parts.count > limit, size != .small { Text("\(parts.count - limit) more").font(.caption).foregroundStyle(.secondary) }
@@ -843,12 +843,12 @@ private struct GainsChart: View {
 }
 
 private struct GainsCard: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     var months: Int
     var size: CardSize
 
     var body: some View {
-        let db = store.db, points = db.worthChanges(months: months), isSmall = size.isHalf
+        let db = scoped, points = db.worthChanges(months: months), isSmall = size.isHalf
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 5) {
                 ChangeText(amount: points.last?.value ?? 0, currency: db.settings.baseCurrency).font(isSmall ? .subheadline.weight(.semibold) : .title3.weight(.semibold))
@@ -864,13 +864,13 @@ private struct GainsCard: View {
 
 /// What came in and what went out, as two bars under each name.
 private struct FlowRows: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     var flows: [AssetFlow]
     var grouping: AssetGrouping
     var isSmall = false
 
     var body: some View {
-        let base = store.db.settings.baseCurrency, most = flows.map { max($0.received, $0.spent) }.max() ?? 0
+        let base = scoped.settings.baseCurrency, most = flows.map { max($0.received, $0.spent) }.max() ?? 0
         VStack(alignment: .leading, spacing: isSmall ? 8 : 14) {
             ForEach(flows) { flow in
                 VStack(alignment: .leading, spacing: 4) {
@@ -909,13 +909,13 @@ private struct FlowKey: View {
 }
 
 private struct FlowCard: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     var grouping: AssetGrouping
     var months: Int
     var size: CardSize
 
     var body: some View {
-        let flows = store.db.assetFlows(by: grouping, months: months), limit = size.pick(2, tall: 5, 3, large: 5, huge: 8)
+        let flows = scoped.assetFlows(by: grouping, months: months), limit = size.pick(2, tall: 5, 3, large: 5, huge: 8)
         if flows.isEmpty { WidgetNote("Nothing came in or went out.") } else {
             VStack(alignment: .leading, spacing: 10) {
                 FlowKey()
@@ -926,7 +926,7 @@ private struct FlowCard: View {
 }
 
 private struct LimitRing: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     var use: CreditUse
     var size: CGFloat
 
@@ -934,7 +934,7 @@ private struct LimitRing: View {
         VStack(spacing: 6) {
             // Four fifths of a limit is where it starts to get tight.
             Ring(fraction: use.share, color: use.share >= 0.8 ? .expense : .income, size: size)
-            Text(verbatim: store.db.account(use.id)?.name ?? "").font(.caption2).lineLimit(1)
+            Text(verbatim: scoped.account(use.id)?.name ?? "").font(.caption2).lineLimit(1)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
@@ -942,11 +942,11 @@ private struct LimitRing: View {
 }
 
 private struct LimitsCard: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     var size: CardSize
 
     var body: some View {
-        let list = store.db.creditUse()
+        let list = scoped.creditUse()
         if list.isEmpty { WidgetNote("Set a credit limit on a card to see how much of it is used.") } else if size == .tall {
             VStack(spacing: 14) { ForEach(list.prefix(2)) { LimitRing(use: $0, size: 92) } }
         } else if size == .small {
@@ -982,13 +982,13 @@ private struct GroupingPicker: View {
 }
 
 private struct PartsPage: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     @State var grouping: AssetGrouping
     @State var shape: PartsShape
     @State var side: AssetSide
 
     var body: some View {
-        let db = store.db, base = db.settings.baseCurrency, balances = db.balances(asOf: Date())
+        let db = scoped, base = db.settings.baseCurrency, balances = db.balances(asOf: Date())
         // The ring folds small parts together. The list below names every one.
         let ring = db.assetParts(by: grouping, side: side, limit: 7), all = db.assetParts(by: grouping, side: side, limit: .max), colors = PartColors(ring, in: db, by: grouping)
         List { Group {
@@ -1039,13 +1039,13 @@ private struct PartsPage: View {
 }
 
 private struct HistoryPage: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     @State var grouping: AssetGrouping
     @State var months: Int
     @State var shape: HistoryShape
 
     var body: some View {
-        let db = store.db, history = db.assetHistory(by: grouping, months: months)
+        let db = scoped, history = db.assetHistory(by: grouping, months: months)
         List { Group {
             Section { GroupingPicker(grouping: $grouping); RangePicker(months: $months)
                 Picker("Shape", selection: $shape) { ForEach(HistoryShape.allCases, id: \.self) { Text($0.title).tag($0) } }
@@ -1093,13 +1093,13 @@ private struct HistoryDetail: View {
 }
 
 private struct BalancePage: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     @State var months: Int
 
     var body: some View {
         List { Group {
             Section { RangePicker(months: $months) }
-            BalanceDetail(history: store.db.worthHistory(months: months), currency: store.db.settings.baseCurrency)
+            BalanceDetail(history: scoped.worthHistory(months: months), currency: scoped.settings.baseCurrency)
         }.listRowBackground(Color.cardRow) }
         .listLook()
         .assetPage("Assets and debts")
@@ -1138,11 +1138,11 @@ private struct BalanceDetail: View {
 }
 
 private struct ChangesPage: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     @State var months: Int
 
     var body: some View {
-        let db = store.db, changes = db.accountChanges(months: months), base = db.settings.baseCurrency
+        let db = scoped, changes = db.accountChanges(months: months), base = db.settings.baseCurrency
         List { Group {
             Section {
                 RangePicker(ranges: [1, 3, 12], months: $months)
@@ -1163,10 +1163,10 @@ private struct ChangesPage: View {
 }
 
 private struct CardsPage: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
 
     var body: some View {
-        let bills = CardBill.all(store.db)
+        let bills = CardBill.all(scoped)
         List { Group {
             if bills.isEmpty { WidgetNote("No card needs paying.") }
             ForEach(bills) { bill in
@@ -1187,12 +1187,12 @@ private struct CardsPage: View {
 }
 
 private struct BalancesPage: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     @State var grouping: AssetGrouping
     @State var sort: AssetSort
 
     var body: some View {
-        let parts = store.db.assetBalances(by: grouping, sort: sort)
+        let parts = scoped.assetBalances(by: grouping, sort: sort)
         List { Group {
             Section {
                 GroupingPicker(grouping: $grouping)
@@ -1211,12 +1211,12 @@ private struct BalancesPage: View {
 }
 
 private struct GainsPage: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     @State var months: Int
     @State private var picked: Date?
 
     var body: some View {
-        let points = store.db.worthChanges(months: months), base = store.db.settings.baseCurrency
+        let points = scoped.worthChanges(months: months), base = scoped.settings.baseCurrency
         let chosen = picked.flatMap { date in points.last { $0.date <= date } }, total = points.reduce(Decimal(0)) { $0 + $1.value }
         List { Group {
             Section {
@@ -1238,12 +1238,12 @@ private struct GainsPage: View {
 }
 
 private struct FlowPage: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     @State var grouping: AssetGrouping
     @State var months: Int
 
     var body: some View {
-        let flows = store.db.assetFlows(by: grouping, months: months)
+        let flows = scoped.assetFlows(by: grouping, months: months)
         List { Group {
             Section { GroupingPicker(grouping: $grouping); RangePicker(ranges: [1, 3, 12], months: $months) }
             Section {
@@ -1256,14 +1256,14 @@ private struct FlowPage: View {
 }
 
 private struct LimitsPage: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
 
     var body: some View {
-        let list = store.db.creditUse()
+        let list = scoped.creditUse()
         List { Group {
             if list.isEmpty { WidgetNote("Set a credit limit on a card to see how much of it is used.") }
             ForEach(list) { use in
-                if let account = store.db.account(use.id) {
+                if let account = scoped.account(use.id) {
                     NavigationLink { AccountDetail(id: use.id) } label: {
                         HStack(spacing: 14) {
                             Ring(fraction: use.share, color: use.share >= 0.8 ? .expense : .income)
