@@ -861,7 +861,7 @@ private struct FlowRows: View {
 
     private func bar(_ amount: Decimal, _ most: Decimal, _ color: Color, _ base: String, _ name: LocalizedStringKey) -> some View {
         HStack(spacing: 8) {
-            GeometryReader { space in Capsule().fill(color).frame(width: max(3, space.size.width * (most > 0 ? (amount / most).double : 0))) }.frame(height: isSmall ? 5 : 8)
+            GeometryReader { space in if amount > 0 { Capsule().fill(color).frame(width: max(3, space.size.width * (most > 0 ? (amount / most).double : 0))) } }.frame(height: isSmall ? 5 : 8)
             if !isSmall { MoneyText(amount, base).foregroundStyle(.secondary).frame(width: 96, alignment: .trailing).lineLimit(1).minimumScaleFactor(0.7) }
         }
         .accessibilityElement(children: .combine)

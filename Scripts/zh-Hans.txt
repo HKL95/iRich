@@ -1309,3 +1309,4 @@ Order of accounts=账户顺序
 Find a logo for “%@” in the App Store=在 App Store 查找“%@”的图标
 No app found. You can use a photo instead.=没有找到应用。你可以改用照片。
 Without a bank=没有银行
+Part=部分
