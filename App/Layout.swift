@@ -39,7 +39,7 @@ final class Layout {
         var badge: CGFloat { self == .compact ? 28 : self == .regular ? 36 : 42 }
         var padding: CGFloat { self == .roomy ? 5 : 0 }
         var rowHeight: CGFloat { self == .compact ? 34 : 44 }
-        var spacing: ListSectionSpacing { self == .compact ? .compact : .default }
+        var spacing: ListSectionSpacing { self == .compact ? .custom(8) : self == .regular ? .custom(14) : .default }
     }
     enum Icons: String, Codable, CaseIterable {
         case soft, solid, round, plain
@@ -162,6 +162,7 @@ private struct ListLook: ViewModifier {
         content
             .environment(\.defaultMinListRowHeight, layout.density.rowHeight)
             .listSectionSpacing(layout.density.spacing)
+            .contentMargins(.top, 6, for: .scrollContent)
             .scrollContentBackground(layout.backdrop == .standard ? .automatic : .hidden)
             .background { if layout.backdrop != .standard { Wash(backdrop: layout.backdrop, color: layout.accentColor).ignoresSafeArea() } }
     }

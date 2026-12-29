@@ -1097,3 +1097,5 @@ Exchange rates could not be loaded, so records in another currency may be off. C
 left=剩余
 1 category=1 个分类
 1 account=1 个账户
+Previous year=上一年
+Next year=下一年
