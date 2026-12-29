@@ -233,10 +233,9 @@ struct MoreView: View {
             HStack(spacing: 10) {
                 IconBadge(icon: page.icon, color: page.color, size: 36)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(page.title).font(.subheadline.weight(.semibold)).minimumScaleFactor(0.8)
-                    if let status { Text(status).font(.caption).foregroundStyle(.secondary) }
+                    Text(page.title).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.85)
+                    if let status { Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 }
-                .lineLimit(1)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 12)

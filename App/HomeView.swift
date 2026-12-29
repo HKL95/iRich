@@ -315,7 +315,7 @@ struct RecordList<Header: View>: View {
                     Spacer()
                     Button("Delete", role: .destructive) {
                         let ids = selection
-                        store.change(undo: String(localized: "Deleted \(ids.count) records")) { $0.delete(ids) }
+                        store.change(undo: ids.count == 1 ? String(localized: "Record deleted") : String(localized: "Deleted \(ids.count) records")) { $0.delete(ids) }
                         selection = []
                         mode = .inactive
                     }

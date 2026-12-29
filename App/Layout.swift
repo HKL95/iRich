@@ -286,7 +286,10 @@ struct DailyCard: View {
     var body: some View {
         let db = store.db, c = db.periods.calendar, base = db.settings.baseCurrency
         let points = db.trend(db.entries(ledgerID: db.settings.defaultLedgerID, in: month), in: month, by: .day)
-        let top = max(points.map(\.expense.double).max() ?? 0, 1)
+        // One very large day, such as rent, would flatten all the others. It is cut off, and drawn with a gap to show that.
+        let sizes = points.map(\.expense.double).filter { $0 > 0 }.sorted()
+        let usual = sizes.isEmpty ? 0 : sizes[sizes.count / 2]
+        let top = max(min(sizes.last ?? 0, usual * 5), 1)
         let picked = points.first { p in chosen.map { c.isDate($0, inSameDayAs: p.date) } ?? false }
         VStack(alignment: .leading, spacing: 10) {
             CardTitle("Daily spending") {
@@ -305,10 +308,11 @@ struct DailyCard: View {
             GeometryReader { space in
                 HStack(alignment: .bottom, spacing: 3) {
                     ForEach(points) { point in
-                        let share = max(0, point.expense.double) / top
+                        let share = min(1, max(0, point.expense.double) / top), isCut = point.expense.double > top
                         RoundedRectangle(cornerRadius: 3)
                             .fill(point.expense > 0 ? Color.expense.opacity(picked == nil || picked?.id == point.id ? 1 : 0.35) : Color(.tertiarySystemFill))
                             .frame(height: point.expense > 0 ? max(4, share * space.size.height) : 3)
+                            .overlay(alignment: .top) { if isCut { Rectangle().fill(Color(.secondarySystemGroupedBackground)).frame(height: 2).padding(.top, 7) } }
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     }
                 }
@@ -322,6 +326,7 @@ struct DailyCard: View {
             .frame(height: 48)
             .accessibilityElement()
             .accessibilityLabel("Daily spending")
+            .accessibilityIdentifier("daily-bars")
             HStack {
                 if let first = points.first, let last = points.last {
                     Text(first.date.formatted(.dateTime.day().month()))

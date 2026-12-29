@@ -84,6 +84,27 @@ final class WalkthroughTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No records this month"].waitForNonExistence(timeout: 5))
     }
 
+    func testFoldADayAndPickABar() {
+        open("home")
+        let record = app.staticTexts["-$32.60"].firstMatch
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+        let day = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Today'")).firstMatch
+        day.tap()
+        XCTAssertTrue(record.waitForNonExistence(timeout: 5), "Tapping a day's heading folds it")
+        shoot("home-folded")
+        day.tap()
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+        // The first day of the month has no records in the sample data.
+        app.descendants(matching: .any)["daily-bars"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["Show the whole month"].waitForExistence(timeout: 5))
+        shoot("home-one-day")
+        app.buttons["Show the whole month"].tap()
+        XCTAssertTrue(app.buttons["Show the whole month"].waitForNonExistence(timeout: 5))
+        app.buttons["Add record"].firstMatch.tap()
+        app.buttons["To claim"].firstMatch.tap()
+        shoot("entry-claim")
+    }
+
     func testFindAnUpdate() {
         open("more")
         row("About").tap()

@@ -60,6 +60,7 @@ The lists come from each app's App Store page and iCost's help site.
 | Your own layout: colours, row size, icons, lettering, movable cards, favourite pages and tab order | Not listed | Not listed |
 | New record button on every page, as a round button in the tab bar | Yes | Not listed |
 | Bars for each day's spending that filter the records when tapped | Not listed | Not listed |
+| Fold away a day's records | Yes | Not listed |
 | Search for any page or setting | Not listed | Not listed |
 | One expense paid from several accounts | Yes | Not listed |
 | Map of where you spent, and filling in the place automatically | Yes | Not listed |
