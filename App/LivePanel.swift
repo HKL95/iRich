@@ -289,7 +289,7 @@ private struct SlideFace: View {
                 if let bill = slide.bill { icon; Text(verbatim: bill.name); MoneyText(bill.amount, bill.currency).fontWeight(.semibold); DaysText(date: bill.date).opacity(0.65) }
             case .rates:
                 if let quote = live.rate(slide.value, base, .day) {
-                    Text(verbatim: "1 \(slide.value) = "); Text(verbatim: "\(quote.priceText) \(base)").fontWeight(.semibold).monospacedDigit()
+                    Text(verbatim: "1 \(slide.value) ="); Text(verbatim: "\(quote.priceText) \(base)").fontWeight(.semibold).monospacedDigit()
                     if let share = quote.share { ShareText(share: share, isPlain: isSolid) }
                 }
             case .stocks:
@@ -325,26 +325,26 @@ private struct SlideFace: View {
 
 // MARK: Settings page
 
-struct PanelView: View {
+/// Keeps its own place, so its turns don't draw the whole settings page again.
+private struct PanelExample: View {
     @State private var place = 0
+    var body: some View { PanelStrip(place: $place) }
+}
 
+struct PanelView: View {
     var body: some View {
         @Bindable var panel = TopPanel.shared
         List {
             Section {
                 Toggle("Show the panel", isOn: $panel.isOn.animation(Layout.shared.motion)).accessibilityIdentifier("panel-on")
-                PanelStrip(place: $place).listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+                PanelExample().listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
             } footer: { Text("Tap the panel for the next one, or swipe it either way. Touch and hold it for its options.") }
             Section {
                 ForEach(panel.items) { item in
                     if let kind = item.panelKind { row(item, kind) }
                 }
                 .onMove { panel.items.move(fromOffsets: $0, toOffset: $1) }
-                Menu {
-                    ForEach(PanelKind.allCases) { kind in
-                        Button { Layout.shared.animate { panel.items.append(Card(kind.rawValue)) } } label: { Label(kind.title, systemImage: kind.icon) }
-                    }
-                } label: { Label("Add", systemImage: "plus") }
+                NavigationLink { PanelKinds() } label: { Label("Add", systemImage: "plus") }
                     .accessibilityIdentifier("panel-add")
             } header: { Text("What it shows") } footer: { Text("Touch and hold a row, then drag it to change the order.") }
             Section("How it moves") {
@@ -393,6 +393,30 @@ struct PanelView: View {
         case .countdown: item.name.isEmpty ? item.day.formatted(date: .abbreviated, time: .omitted) : item.name
         default: nil
         }
+    }
+}
+
+/// Everything the panel can show. Each tap adds one.
+private struct PanelKinds: View {
+    var body: some View {
+        let panel = TopPanel.shared
+        List(PanelKind.allCases) { kind in
+            let count = panel.items.filter { $0.kind == kind.rawValue }.count
+            Button { Layout.shared.animate { panel.items.append(Card(kind.rawValue)) } } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: kind.icon).foregroundStyle(.tint).frame(width: 26)
+                    Text(kind.title).foregroundStyle(Color.primary)
+                    Spacer()
+                    if count > 0 { Image(systemName: "checkmark").foregroundStyle(.secondary).accessibilityLabel("On the panel") }
+                    Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(.green).accessibilityHidden(true)
+                }
+            }
+            .accessibilityIdentifier("panel-add-\(kind.rawValue)")
+        }
+        .listLook()
+        .sensoryFeedback(.success, trigger: panel.items.count)
+        .navigationTitle("Add to the panel")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

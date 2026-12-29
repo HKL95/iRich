@@ -58,29 +58,43 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: ipa, path: "*.ipa" }
 
+  # The app tests run in two halves next to each other. All of them together take about an hour.
   screens:
     runs-on: macos-26
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2] }
+    env: { PART: "${{ matrix.part }}" }
     steps:
       - uses: actions/checkout@v5
       - name: Make the Xcode project
         run: brew install xcodegen && xcodegen
       - name: Take screenshots and use the app
         run: bash Scripts/screenshots.sh
-      - name: Collect the screenshots
-        if: always()
-        run: zip -qj screenshots.zip shots/*.png
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: screens, path: screenshots.zip }
+        with: { name: "shots-${{ matrix.part }}", path: shots, retention-days: 5 }
       - name: List text without a Chinese translation
+        if: matrix.part == 1
         continue-on-error: true
         run: |
           xcodebuild -exportLocalizations -project iRich.xcodeproj -localizationPath loc -exportLanguage zh-Hans CODE_SIGNING_ALLOWED=NO > loc.log 2>&1 || tail -20 loc.log
           python3 Scripts/strings.py loc
 
+  pictures:
+    needs: screens
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: "shots-*", merge-multiple: true, path: shots }
+      - run: zip -qj screenshots.zip shots/*.png
+      - uses: actions/upload-artifact@v4
+        with: { name: screens, path: screenshots.zip }
+
   publish:
-    needs: [test, ipa, screens]
+    needs: [test, ipa, screens, pictures]
     # Other branches are only built and tested.
     # The IPA is still published when the walkthrough fails, so its pictures can be looked at.
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.test.result == 'success' && needs.ipa.result == 'success' }}

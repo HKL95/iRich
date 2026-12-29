@@ -47,7 +47,8 @@ struct ArrangedCards: View {
         .background(CardSpot(board: board, card: nil))
         .overlay(alignment: .topLeading) { LiftedCard(board: board) }
         .buttonStyle(.borderless)
-        .padding(.vertical, 8)
+        // The list cuts off what is outside its rows, so the cards draw in to leave room for the minus signs.
+        .padding(.top, 12).padding(.bottom, 8).padding(.horizontal, 8)
     }
 }
 
@@ -61,7 +62,7 @@ private struct ArrangedCard: View {
         CardPortrait(kind: kind, card: card)
             .opacity(isLifted ? 0.25 : 1)
             .overlay { Color.clear.contentShape(Rectangle()).onTapGesture { board.editing = card } }
-            .overlay(alignment: .bottomTrailing) { if kind.sizes.count > 1 { CardCorner().accessibilityElement().accessibilityLabel("Resize").accessibilityIdentifier("resize-\(kind.id)") } }
+            .overlay(alignment: .bottomTrailing) { if kind.sizes.count > 1 { CardCorner(color: kind.isHero(card) ? .white : Layout.shared.accentColor).accessibilityElement().accessibilityLabel("Resize").accessibilityIdentifier("resize-\(kind.id)") } }
             .background(CardSpot(board: board, card: card.id))
             .overlay(alignment: .topLeading) { StretchFrame(board: board, card: card.id) }
             .accessibilityElement(children: .contain)
@@ -81,11 +82,12 @@ private struct ArrangedCard: View {
 
 /// The handle in the bottom corner.
 private struct CardCorner: View {
+    var color: Color
     var body: some View {
         Path { path in
             path.addArc(center: CGPoint(x: 18, y: 18), radius: 18, startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
         }
-        .stroke(Layout.shared.accentColor, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+        .stroke(color, style: StrokeStyle(lineWidth: 5, lineCap: .round))
         .frame(width: 38, height: 38)
         .contentShape(Rectangle())
     }

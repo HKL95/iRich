@@ -16,6 +16,21 @@ enum HistoryShape: String, CaseIterable {
     var title: LocalizedStringKey { self == .stacked ? "Stacked bars" : self == .lines ? "Lines" : "Share of the total" }
 }
 
+extension CardSize {
+    static let full: [CardSize] = [.small, .tall, .medium, .large, .huge]
+
+    /// The value for this size. Slim cards draw no content.
+    func pick<Value>(_ small: Value, tall: Value, _ medium: Value, large: Value, huge: Value) -> Value {
+        switch self {
+        case .slim, .medium: medium
+        case .small: small
+        case .tall: tall
+        case .large: large
+        case .huge: huge
+        }
+    }
+}
+
 extension CardBoard {
     static let accounts = CardBoard("cards.accounts", groups: [.assets, .spending, .everyday], standard: [
         Card("assets.worth"), Card("assets.parts", .small, options: ["shape": "ring"]), Card("assets.changes", .small, options: ["months": "1"]), Card("assets.history", options: ["shape": "stacked"]),
@@ -81,14 +96,14 @@ private struct FoldedFigure: View {
 
 extension CardKind {
     static let assets: [CardKind] = [
-        CardKind("assets.worth", "Net worth", "Everything you own minus what you owe, and how it grew", icon: "chart.line.uptrend.xyaxis", group: .assets, isHero: true) {
+        CardKind("assets.worth", "Net worth", "Everything you own minus what you owe, and how it grew", icon: "chart.line.uptrend.xyaxis", group: .assets, sizes: CardSize.full, isHero: true) {
             WorthCard(months: $0.number("months", 12), size: $0.size)
         }
         .choices { MonthsChoice(card: $0) }
         .figure { _ in FoldedFigure { $0.netWorth().total } }
         .page { NetWorthView(count: $0.number("months", 12)).listLook() },
 
-        CardKind("assets.parts", "What you own", "How your money is divided, as a ring, bars or blocks", icon: "chart.pie", group: .assets) {
+        CardKind("assets.parts", "What you own", "How your money is divided, as a ring, bars or blocks", icon: "chart.pie", group: .assets, sizes: CardSize.full) {
             PartsCard(grouping: $0.choice("grouping", .heading), side: $0.choice("side", .owned), shape: $0.choice("shape", .ring), size: $0.size)
         }
         .choices { card in
@@ -100,7 +115,7 @@ extension CardKind {
         .named { card, _ in card.choice("side", AssetSide.owned) == .owed ? String(localized: "What you owe") : nil }
         .page { PartsPage(grouping: $0.choice("grouping", .heading), shape: $0.choice("shape", .ring), side: $0.choice("side", .owned)) },
 
-        CardKind("assets.history", "Growth by type", "How each part of your money grew, month by month", icon: "chart.bar.xaxis", group: .assets) {
+        CardKind("assets.history", "Growth by type", "How each part of your money grew, month by month", icon: "chart.bar.xaxis", group: .assets, sizes: CardSize.full) {
             HistoryCard(grouping: $0.choice("grouping", .heading), months: $0.number("months", 12), shape: $0.choice("shape", .stacked), size: $0.size)
         }
         .choices { card in
@@ -118,47 +133,47 @@ extension CardKind {
         }
         .page { HistoryPage(grouping: $0.choice("grouping", .heading), months: $0.number("months", 12), shape: $0.choice("shape", .stacked)) },
 
-        CardKind("assets.balances", "Balances compared", "Every balance as a bar, by account, type, bank or currency", icon: "chart.bar.doc.horizontal", group: .assets) {
+        CardKind("assets.balances", "Balances compared", "Every balance as a bar, by account, type, bank or currency", icon: "chart.bar.doc.horizontal", group: .assets, sizes: CardSize.full) {
             BalancesCard(grouping: $0.choice("grouping", .account), sort: $0.choice("sort", .amount), size: $0.size)
         }
         .choices { GroupingChoice(card: $0, usual: .account); SortChoice(card: $0) }
         .page { BalancesPage(grouping: $0.choice("grouping", .account), sort: $0.choice("sort", .amount)) },
 
-        CardKind("assets.gains", "Gain each month", "How much your net worth rose or fell in each month", icon: "plus.forwardslash.minus", group: .assets) {
+        CardKind("assets.gains", "Gain each month", "How much your net worth rose or fell in each month", icon: "plus.forwardslash.minus", group: .assets, sizes: CardSize.full) {
             GainsCard(months: $0.number("months", 12), size: $0.size)
         }
         .choices { MonthsChoice(card: $0) }
         .figure { _ in FoldedFigure(isChange: true) { $0.worthChanges(months: 1).last?.value ?? 0 } }
         .page { GainsPage(months: $0.number("months", 12)) },
 
-        CardKind("assets.flow", "Money in and out", "What came into each account, type or bank, and what went out", icon: "arrow.left.arrow.right", group: .assets) {
+        CardKind("assets.flow", "Money in and out", "What came into each account, type or bank, and what went out", icon: "arrow.left.arrow.right", group: .assets, sizes: CardSize.full) {
             FlowCard(grouping: $0.choice("grouping", .account), months: $0.number("months", 1), size: $0.size)
         }
         .choices { GroupingChoice(card: $0, usual: .account); MonthsChoice(card: $0, ranges: [1, 3, 12], usual: 1) }
         .page { FlowPage(grouping: $0.choice("grouping", .account), months: $0.number("months", 1)) },
 
-        CardKind("assets.balance", "Assets and debts", "What you own against what you owe, month by month", icon: "scalemass", group: .assets) {
+        CardKind("assets.balance", "Assets and debts", "What you own against what you owe, month by month", icon: "scalemass", group: .assets, sizes: CardSize.full) {
             BalanceCard(months: $0.number("months", 12), size: $0.size)
         }
         .choices { MonthsChoice(card: $0) }
         .page { BalancePage(months: $0.number("months", 12)) },
 
-        CardKind("assets.changes", "What moved", "The accounts that rose or fell the most", icon: "arrow.up.arrow.down", group: .assets, options: ["months": "1"]) {
+        CardKind("assets.changes", "What moved", "The accounts that rose or fell the most", icon: "arrow.up.arrow.down", group: .assets, sizes: CardSize.full, options: ["months": "1"]) {
             ChangesCard(months: $0.number("months", 1), size: $0.size)
         }
         .choices { MonthsChoice(card: $0, ranges: [1, 3, 12], usual: 1) }
         .page { ChangesPage(months: $0.number("months", 1)) },
 
-        CardKind("assets.limits", "Credit used", "How much of each card's limit is used", icon: "gauge.with.dots.needle.50percent", group: .assets) { LimitsCard(size: $0.size) }
+        CardKind("assets.limits", "Credit used", "How much of each card's limit is used", icon: "gauge.with.dots.needle.50percent", group: .assets, sizes: CardSize.full) { LimitsCard(size: $0.size) }
             .page { _ in LimitsPage() },
 
-        CardKind("assets.cards", "Cards to pay", "What each credit card needs, and by when", icon: "creditcard", group: .assets) { CardsCard(size: $0.size) }
+        CardKind("assets.cards", "Cards to pay", "What each credit card needs, and by when", icon: "creditcard", group: .assets, sizes: CardSize.full) { CardsCard(size: $0.size) }
             .page { _ in CardsPage() },
 
         CardKind("assets.debts", "Lent and borrowed", "What others owe you, and what you owe them", icon: "person.2", group: .assets, sizes: [.small, .medium]) { DebtsCard(isSmall: $0.isSmall) }
             .page { _ in DebtsView().listLook().navigationTitle("Lent and borrowed").navigationBarTitleDisplayMode(.inline) },
 
-        CardKind("assets.account", "One account", "The balance of an account you choose, over time", icon: "building.columns", group: .assets) { OneAccountCard(card: $0) }
+        CardKind("assets.account", "One account", "The balance of an account you choose, over time", icon: "building.columns", group: .assets, sizes: CardSize.full) { OneAccountCard(card: $0) }
             .choices { AccountChoice(card: $0); MonthsChoice(card: $0) }
             .named { card, db in chosenAccount(card, db)?.name }
             .page { card in if let account = chosenAccount(card, Store.shared.db) { AccountDetail(id: account.id) } },
@@ -284,7 +299,7 @@ private struct WorthCard: View {
     var size: CardSize
 
     var body: some View {
-        let isSmall = size == .small
+        let isSmall = size.isHalf
         let db = store.db, base = db.settings.baseCurrency, history = db.worthHistory(months: months), now = db.netWorth()
         let points = history.map { WorthPoint(date: $0.date, value: $0.worth.total) }
         let before = history.dropLast().last?.worth.total
@@ -297,8 +312,10 @@ private struct WorthCard: View {
                 }
                 .font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
             }
-            Sparkline(points: points, color: .white).frame(height: isSmall ? 44 : size == .large ? 150 : 72)
-            if !isSmall {
+            Sparkline(points: points, color: .white).frame(height: size.pick(44, tall: 150, 72, large: 150, huge: 290))
+            if size == .tall {
+                VStack(alignment: .leading, spacing: 6) { Figure("Assets", now.assets, base); Figure("Debts", now.debts, base) }
+            } else if !isSmall {
                 HStack(spacing: 28) { Figure("Assets", now.assets, base); Figure("Debts", now.debts, base) }
             }
         }
@@ -439,21 +456,23 @@ private struct PartsCard: View {
     var size: CardSize
 
     var body: some View {
-        let isSmall = size == .small
+        let isSmall = size.isHalf
         let db = store.db, base = db.settings.baseCurrency
-        let parts = db.assetParts(by: grouping, side: side, limit: isSmall ? (shape == .ring ? 5 : 4) : size == .large ? 8 : 6), colors = PartColors(parts, in: db, by: grouping)
+        let parts = db.assetParts(by: grouping, side: side, limit: size.pick(shape == .ring ? 5 : 4, tall: shape == .bars ? 8 : 6, 6, large: 8, huge: shape == .bars ? 12 : 8)), colors = PartColors(parts, in: db, by: grouping)
         if parts.isEmpty { WidgetNote(side == .owned ? "Nothing to show yet." : "You owe nothing.") } else {
             switch shape {
             case .bars: PartsRows(parts: parts, colors: colors, currency: base, isSmall: isSmall)
-            case .blocks: PartsBlocks(parts: parts, colors: colors, currency: base).frame(height: isSmall ? 108 : size == .large ? 270 : 170)
+            case .blocks: PartsBlocks(parts: parts, colors: colors, currency: base).frame(height: size.pick(108, tall: 240, 170, large: 270, huge: 430))
             case .ring:
-                if isSmall {
+                if size == .tall {
+                    VStack(spacing: 12) { ring(parts, colors, base).frame(height: 126); names(parts, colors) }
+                } else if isSmall {
                     VStack(spacing: 6) {
                         PartsRing(parts: parts, colors: colors).frame(height: 86)
                         if let first = parts.first { PartName(part: first, color: colors.color(first)).font(.caption) }
                     }
-                } else if size == .large {
-                    VStack(spacing: 14) { ring(parts, colors, base).frame(height: 200); names(parts, colors) }
+                } else if size == .large || size == .huge {
+                    VStack(spacing: 14) { ring(parts, colors, base).frame(height: size == .huge ? 310 : 200); names(parts, colors) }
                 } else {
                     HStack(spacing: 18) { ring(parts, colors, base).frame(width: 128, height: 128); names(parts, colors) }
                 }
@@ -466,14 +485,14 @@ private struct PartsCard: View {
             PartsRing(parts: parts, colors: colors)
             VStack(spacing: 1) {
                 Text(side == .owned ? "Assets" : "Debts").font(.caption2).foregroundStyle(.secondary)
-                MoneyText(parts.reduce(0) { $0 + $1.amount }, base).font(size == .large ? .title3.weight(.semibold) : .caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.5)
+                MoneyText(parts.reduce(0) { $0 + $1.amount }, base).font(size == .large || size == .huge ? .title3.weight(.semibold) : .caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.5)
             }
             .padding(24)
         }
     }
 
     private func names(_ parts: [AssetPart], _ colors: PartColors) -> some View {
-        VStack(spacing: 7) { ForEach(parts) { PartName(part: $0, color: colors.color($0)) } }.font(.footnote)
+        VStack(spacing: 7) { ForEach(parts) { PartName(part: $0, color: colors.color($0)) } }.font(size == .tall ? .caption : .footnote)
     }
 }
 
@@ -540,13 +559,13 @@ private struct HistoryCard: View {
     var size: CardSize
 
     var body: some View {
-        let isSmall = size == .small
-        let db = store.db, history = db.assetHistory(by: grouping, months: months, limit: isSmall ? 3 : 6), colors = PartColors(history.parts, in: db, by: grouping)
+        let isSmall = size.isHalf
+        let db = store.db, history = db.assetHistory(by: grouping, months: months, limit: size.pick(3, tall: 5, 6, large: 6, huge: 8)), colors = PartColors(history.parts, in: db, by: grouping)
         if history.parts.isEmpty { WidgetNote("Nothing to show yet.") } else {
             VStack(alignment: .leading, spacing: 10) {
                 HistoryChart(history: history, colors: colors, shape: shape)
                     .chartXAxis(isSmall ? .hidden : .automatic).chartYAxis(isSmall ? .hidden : .automatic)
-                    .frame(height: isSmall ? 84 : size == .large ? 270 : 160)
+                    .frame(height: size.pick(84, tall: 170, 160, large: 270, huge: 420))
                 PartsKey(parts: history.parts, colors: colors)
             }
         }
@@ -579,12 +598,12 @@ private struct BalanceCard: View {
     var size: CardSize
 
     var body: some View {
-        let isSmall = size == .small
+        let isSmall = size.isHalf
         let db = store.db, base = db.settings.baseCurrency, history = db.worthHistory(months: months), now = history.last?.worth
         VStack(alignment: .leading, spacing: 10) {
             BalanceChart(history: history)
                 .chartXAxis(isSmall ? .hidden : .automatic).chartYAxis(isSmall ? .hidden : .automatic)
-                .frame(height: isSmall ? 60 : size == .large ? 250 : 150)
+                .frame(height: size.pick(60, tall: 160, 150, large: 250, huge: 410))
             let figures = Group {
                 KeyFigure(name: "Assets", color: .income, amount: now?.assets, currency: base)
                 KeyFigure(name: "Debts", color: .expense, amount: now?.debts, currency: base)
@@ -631,12 +650,12 @@ private struct ChangesCard: View {
     var size: CardSize
 
     var body: some View {
-        let isSmall = size == .small
+        let isSmall = size.isHalf
         let db = store.db, changes = db.accountChanges(months: months)
         VStack(alignment: .leading, spacing: isSmall ? 8 : 12) {
             Text(rangeTitle(months)).font(.caption).foregroundStyle(.secondary)
             if changes.isEmpty { WidgetNote("No account has moved.") }
-            ForEach(changes.prefix(isSmall ? 2 : size == .large ? 10 : 5)) { change in
+            ForEach(changes.prefix(size.pick(2, tall: 5, 5, large: 8, huge: 12))) { change in
                 if let account = db.account(change.id) {
                     ChangeRow(account: account, change: change, most: abs(changes[0].amount), currency: db.settings.baseCurrency, showsBar: !isSmall)
                 }
@@ -696,7 +715,7 @@ private struct CardsCard: View {
     var size: CardSize
 
     var body: some View {
-        let isSmall = size == .small, limit = isSmall ? 2 : size == .large ? 8 : 4
+        let isSmall = size.isHalf, limit = size.pick(2, tall: 4, 4, large: 7, huge: 11)
         let bills = CardBill.all(store.db)
         VStack(alignment: .leading, spacing: isSmall ? 8 : 12) {
             if bills.isEmpty { WidgetNote("No card needs paying.") }
@@ -736,7 +755,7 @@ private struct OneAccountCard: View {
                     IconBadge(icon: account.icon, color: account.color, size: isSmall ? 24 : 36)
                     MoneyText(db.balance(account.id), account.currency).font(.system(isSmall ? .subheadline : .title2, design: .rounded).weight(.semibold)).lineLimit(1).minimumScaleFactor(0.5)
                 }
-                Sparkline(points: db.balanceHistory(account.id, months: months), color: .income).frame(height: isSmall ? 50 : card.size == .large ? 180 : 90)
+                Sparkline(points: db.balanceHistory(account.id, months: months), color: .income).frame(height: card.size.pick(50, tall: 170, 90, large: 180, huge: 360))
                 Text(rangeTitle(months)).font(.caption2).foregroundStyle(.secondary)
             }
         } else { WidgetNote("Add an account first.") }
@@ -801,9 +820,9 @@ private struct BalancesCard: View {
     var size: CardSize
 
     var body: some View {
-        let limit = size == .small ? 5 : size == .large ? 12 : 6, parts = store.db.assetBalances(by: grouping, sort: sort)
+        let limit = size.pick(5, tall: 9, 6, large: 9, huge: 14), parts = store.db.assetBalances(by: grouping, sort: sort)
         if parts.isEmpty { WidgetNote("Nothing to show yet.") } else {
-            BalanceRows(parts: Array(parts.prefix(limit)), grouping: grouping, isSmall: size == .small)
+            BalanceRows(parts: Array(parts.prefix(limit)), grouping: grouping, isSmall: size.isHalf)
             if parts.count > limit, size != .small { Text("\(parts.count - limit) more").font(.caption).foregroundStyle(.secondary) }
         }
     }
@@ -829,7 +848,7 @@ private struct GainsCard: View {
     var size: CardSize
 
     var body: some View {
-        let db = store.db, points = db.worthChanges(months: months), isSmall = size == .small
+        let db = store.db, points = db.worthChanges(months: months), isSmall = size.isHalf
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 5) {
                 ChangeText(amount: points.last?.value ?? 0, currency: db.settings.baseCurrency).font(isSmall ? .subheadline.weight(.semibold) : .title3.weight(.semibold))
@@ -838,7 +857,7 @@ private struct GainsCard: View {
             .lineLimit(1).minimumScaleFactor(0.6)
             GainsChart(points: points)
                 .chartXAxis(isSmall ? .hidden : .automatic).chartYAxis(isSmall ? .hidden : .automatic)
-                .frame(height: isSmall ? 74 : size == .large ? 250 : 140)
+                .frame(height: size.pick(74, tall: 190, 140, large: 250, huge: 410))
         }
     }
 }
@@ -896,11 +915,11 @@ private struct FlowCard: View {
     var size: CardSize
 
     var body: some View {
-        let flows = store.db.assetFlows(by: grouping, months: months), limit = size == .small ? 2 : size == .large ? 7 : 3
+        let flows = store.db.assetFlows(by: grouping, months: months), limit = size.pick(2, tall: 5, 3, large: 5, huge: 8)
         if flows.isEmpty { WidgetNote("Nothing came in or went out.") } else {
             VStack(alignment: .leading, spacing: 10) {
                 FlowKey()
-                FlowRows(flows: Array(flows.prefix(limit)), grouping: grouping, isSmall: size == .small)
+                FlowRows(flows: Array(flows.prefix(limit)), grouping: grouping, isSmall: size.isHalf)
             }
         }
     }
@@ -928,11 +947,13 @@ private struct LimitsCard: View {
 
     var body: some View {
         let list = store.db.creditUse()
-        if list.isEmpty { WidgetNote("Set a credit limit on a card to see how much of it is used.") } else if size == .small {
+        if list.isEmpty { WidgetNote("Set a credit limit on a card to see how much of it is used.") } else if size == .tall {
+            VStack(spacing: 14) { ForEach(list.prefix(2)) { LimitRing(use: $0, size: 92) } }
+        } else if size == .small {
             HStack(spacing: 8) { ForEach(list.prefix(2)) { LimitRing(use: $0, size: list.count == 1 ? 84 : 58) } }
         } else {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: min(max(list.count, 1), 4)), spacing: 14) {
-                ForEach(list.prefix(size == .large ? 12 : 4)) { LimitRing(use: $0, size: 66) }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: min(max(list.count, 1), size.pick(4, tall: 4, 4, large: 3, huge: 3))), spacing: 14) {
+                ForEach(list.prefix(size.pick(4, tall: 4, 4, large: 9, huge: 12))) { LimitRing(use: $0, size: size.pick(66, tall: 66, 66, large: 84, huge: 100)) }
             }
         }
     }

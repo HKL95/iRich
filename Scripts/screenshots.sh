@@ -16,9 +16,11 @@ shoot() { # look, language, name ending
     xcrun simctl io "$device" screenshot "shots/$screen-$3.png" >/dev/null
   done
 }
-shoot light en light
-shoot dark en dark
-shoot light zh-Hans chinese
+if [ "${PART:-1}" = 1 ]; then
+  shoot light en light
+  shoot dark en dark
+  shoot light zh-Hans chinese
+fi
 
 # Gives the simulator a face to recognise, for the unlock test.
 xcrun simctl spawn "$device" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
@@ -26,10 +28,28 @@ xcrun simctl spawn "$device" notifyutil -p com.apple.BiometricKit.enrollmentChan
 
 # Then use the app like a person would. A failed step fails the build, after its pictures are saved.
 xcrun simctl ui "$device" appearance light
+# GitHub runs two halves at once: part 2 has the classes named here, and part 1 has all others. Without PART, everything runs.
+second=" AccountsTests LiveCardsTests WalkthroughTests "
+half() { # whether this part runs the test, by the name of its class
+  [ -z "${PART:-}" ] && return 0
+  local class; class=$(cut -d/ -f2 <<<"$1")
+  if [[ "$second" == *" $class "* ]]; then [ "$PART" = 2 ]; else [ "$PART" = 1 ]; fi
+}
 # On a branch, a line such as "Only-tests: iRichTests/DepthTests/testLending" in the commit message runs just that test.
-only=()
+names=()
 if [ "${GITHUB_REF:-}" != refs/heads/main ]; then
-  while read -r name; do only+=("-only-testing:$name"); done < <(git log -1 --format=%B | sed -n 's/^Only-tests: *//p')
+  while read -r name; do names+=("$name"); done < <(git log -1 --format=%B | sed -n 's/^Only-tests: *//p')
+fi
+only=()
+if [ ${#names[@]} -gt 0 ]; then
+  for name in "${names[@]}"; do if half "$name"; then only+=("-only-testing:$name"); fi; done
+  if [ ${#only[@]} = 0 ]; then echo "No tests in this part."; exit 0; fi
+elif [ -n "${PART:-}" ]; then
+  for class in $second; do
+    if [ "$PART" = 2 ]; then only+=("-only-testing:iRichTests/$class"); else only+=("-skip-testing:iRichTests/$class"); fi
+  done
 fi
 TEST_RUNNER_SHOTS="$PWD/shots" xcodebuild test-without-building -project iRich.xcodeproj -scheme iRich \
-  -destination "id=$device" -derivedDataPath build-sim ${only[@]+"${only[@]}"} 2>&1 | grep -E "error:|Test Case .*(passed|failed)|\*\*"
+  -destination "id=$device" -derivedDataPath build-sim ${only[@]+"${only[@]}"} 2>&1 | grep -E "error:|Test Case .*(passed|failed)|\*\*" | tee tests.log
+# A run without a single test must not count as passed.
+grep -q "Test Case .* passed" tests.log

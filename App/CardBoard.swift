@@ -466,7 +466,7 @@ private struct CardHeader: View {
                     CardIcon(kind: kind, isHero: kind.isHero(card), size: card.isHalf ? 22 : 26)
                     CardName(kind: kind, card: card)
                         .font(card.isHalf ? .subheadline.weight(.semibold) : .headline)
-                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .lineLimit(card.isHalf ? 2 : 1).minimumScaleFactor(0.8).multilineTextAlignment(.leading)
                     if kind.pageView != nil, !card.isHalf { Image(systemName: "chevron.right").font(.caption2.bold()).opacity(0.4) }
                 }
                 .contentShape(Rectangle())
@@ -549,10 +549,10 @@ struct CardPortrait: View {
     var card: Card
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: card.isHalf ? 10 : 16) {
             HStack(spacing: 7) {
                 CardIcon(kind: kind, isHero: kind.isHero(card), size: card.isHalf ? 22 : 26)
-                CardName(kind: kind, card: card).font(card.isHalf ? .subheadline.weight(.semibold) : .headline).lineLimit(1).minimumScaleFactor(0.8)
+                CardName(kind: kind, card: card).font(card.isHalf ? .subheadline.weight(.semibold) : .headline).lineLimit(card.isHalf ? 2 : 1).minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
                 if card.isLine, let figure = kind.figureView { figure(card).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7) }
             }

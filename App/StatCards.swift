@@ -452,7 +452,7 @@ private struct GlanceChart: View {
         case .bars:
             let points = db.trend(entries, in: now, by: now.bucket).filter { $0.date <= Date() }, sums = db.totals(entries)
             two("Income", sums.income, .income, "Expense", sums.expense, .expense)
-            GlanceBars(values: points.map(\.expense.double), color: .expense).chartHeight(44)
+            GlanceBars(values: points.map(\.expense.double), color: .expense).chartHeight(isTall ? 84 : 44)
         case .pace:
             let pace = db.spendingPace(ledgerID: scope.ledger, accountID: scope.account, unit: scope.step(kind), containing: now.start)
             let spent = pace.days.compactMap(\.spent).map(\.double), before = pace.days.compactMap(\.before).map(\.double), high = max(spent.max() ?? 0, before.max() ?? 0)
@@ -462,20 +462,20 @@ private struct GlanceChart: View {
                 GlanceLine(values: before, low: 0, high: high, count: pace.days.count).stroke(Color.gray.opacity(0.6), lineWidth: 1.5)
                 GlanceLine(values: spent, low: 0, high: high, count: pace.days.count).stroke(Color.expense, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
             }
-            .chartHeight(48).padding(.vertical, 2)
+            .chartHeight(isTall ? 65 : 48).padding(.vertical, 2)
         case .balance:
             let values = db.runningBalance(entries, in: now, by: now.duration > 100 * 86400 ? now.bucket : .day).map(\.value.double)
             head("Balance left", db.totals(entries).balance)
             GlanceLine(values: values, low: min(values.min() ?? 0, 0), high: max(values.max() ?? 0, 0), count: values.count)
-                .stroke(Color.income, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round)).chartHeight(56).padding(.vertical, 2)
+                .stroke(Color.income, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round)).chartHeight(isTall ? 73 : 56).padding(.vertical, 2)
         case .steps:
             let steps = db.balanceSteps(entries, limit: 4)
             head("Balance left", steps.last?.amount ?? 0)
-            StepBars(steps: steps).chartHeight(66)
+            StepBars(steps: steps).chartHeight(isTall ? 73 : 66)
         case .flow:
             let sums = db.totals(entries)
             two("Money in", sums.income, .income, "Money out", sums.expense, .expense)
-            FlowPicture(flow: db.moneyFlow(entries, limit: 6), currency: base, showsNames: false, picked: .constant(nil)).chartHeight(72)
+            FlowPicture(flow: db.moneyFlow(entries, limit: 6), currency: base, showsNames: false, picked: .constant(nil)).chartHeight(isTall ? 78 : 72)
         case .shape:
             RadarPlot(parts: db.spendingShape(entries, before: []), showsNames: false).chartHeight(104)
         case .map:
@@ -493,12 +493,12 @@ private struct GlanceChart: View {
             let months = db.yearOnYear(ledgerID: scope.ledger, accountID: scope.account, containing: now.start), past = months.filter { $0.now != nil }
             head("Spent", past.reduce(0) { $0 + ($1.now ?? 0) })
             Change(now: past.reduce(0) { $0 + ($1.now ?? 0) }, before: past.reduce(0) { $0 + $1.before }, yearAgo: true, isShort: true)
-            GlanceBars(values: months.map { $0.now?.double ?? 0 }, color: .expense, behind: months.map(\.before.double)).chartHeight(48)
+            GlanceBars(values: months.map { $0.now?.double ?? 0 }, color: .expense, behind: months.map(\.before.double)).chartHeight(isTall ? 75 : 48)
         case .rhythm:
             let used = DateInterval(start: min(max(now.start, db.firstDay(ledgerID: scope.ledger, accountID: scope.account)), now.end), end: now.end)
             let days = db.spendingRhythm(entries, in: used).weekdays, names = db.periods.calendar.veryShortStandaloneWeekdaySymbols
             if let top = days.max(by: { $0.average < $1.average }) { note(db.periods.calendar.standaloneWeekdaySymbols[top.weekday - 1], nil) }
-            GlanceBars(values: days.map(\.average.double), color: .expense).chartHeight(62)
+            GlanceBars(values: days.map(\.average.double), color: .expense).chartHeight(isTall ? 76 : 62)
             HStack(spacing: 0) { ForEach(days) { Text(verbatim: names[$0.weekday - 1]).frame(maxWidth: .infinity) } }.font(.caption2).foregroundStyle(.secondary)
         case .trend:
             let trend = db.categoryTrend(ledgerID: scope.ledger, accountID: scope.account, months: 6, top: 4)
@@ -522,11 +522,11 @@ private struct GlanceChart: View {
         case .kept:
             let range = db.recentMonths(scope.months), points = db.trend(db.entries(ledgerID: scope.ledger, accountID: scope.account, in: range), in: range, by: .month), sums = points.reduce(into: Totals()) { $0.income += $1.income; $0.expense += $1.expense }
             Text(sums.income > 0 ? (sums.balance / sums.income).double.formatted(.percent.precision(.fractionLength(0))) : "–").font(.system(.title2, design: .rounded).weight(.bold))
-            GlanceBars(values: points.map { $0.income > 0 ? max(-1, (($0.income - $0.expense) / $0.income).double) : 0 }, color: .income).chartHeight(62)
+            GlanceBars(values: points.map { $0.income > 0 ? max(-1, (($0.income - $0.expense) / $0.income).double) : 0 }, color: .income).chartHeight(isTall ? 82 : 62)
         case .sizes:
             if let sizes = db.purchaseSizes(entries) {
                 head("Average purchase", sizes.average.rounded())
-                GlanceBars(values: sizes.bins.map { Double($0.count) }, color: .expense).chartHeight(56)
+                GlanceBars(values: sizes.bins.map { Double($0.count) }, color: .expense).chartHeight(isTall ? 76 : 56)
             } else { GlanceNote() }
         case .largest:
             let top = db.largest(entries, limit: isTall ? 6 : 3)
