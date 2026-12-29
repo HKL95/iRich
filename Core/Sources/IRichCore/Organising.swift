@@ -8,6 +8,26 @@ public extension Category {
     func isOffered(in ledger: UUID?) -> Bool { ledger == nil || ledgerIDs == nil || ledgerIDs!.contains(ledger!) }
 }
 
+public extension Database {
+    /// The same data with only the accounts that `ledger` shows, for that ledger's totals. nil keeps them all.
+    func scoped(to ledger: UUID?) -> Database {
+        guard let ledger else { return self }
+        var copy = self
+        copy.accounts.removeAll { !$0.isOffered(in: ledger) }
+        return copy
+    }
+
+    /// Shows or hides one account in one ledger.
+    mutating func show(account id: UUID, in ledger: UUID, _ isShown: Bool) {
+        guard let i = accounts.firstIndex(where: { $0.id == id }), accounts[i].isOffered(in: ledger) != isShown else { return }
+        let all = ledgers.filter { !$0.archived }.map(\.id)
+        var list = accounts[i].ledgerIDs ?? all
+        if isShown { list.append(ledger) } else { list.removeAll { $0 == ledger } }
+        // Shown everywhere again, including ledgers made later.
+        accounts[i].ledgerIDs = Set(all).isSubset(of: list) ? nil : list
+    }
+}
+
 extension Optional where Wrapped == [UUID] {
     /// Leaves out one ledger. Once none are left, the item is offered everywhere again rather than nowhere.
     func without(_ id: UUID) -> [UUID]? {

@@ -2,6 +2,8 @@ import Charts
 import IRichCore
 import SwiftUI
 
+private struct LedgerPick: Identifiable { var id: UUID }
+
 private enum AccountsPage: Hashable { case account(UUID), group(String, [UUID]), types }
 
 struct AccountsView: View {
@@ -16,15 +18,23 @@ struct AccountsView: View {
     @AppStorage("foldedGroups") private var folded = ""
     /// How many accounts iRich sorted by itself, until the user has seen it.
     @AppStorage("sortedCount") private var sortedCount = 0
-    @AppStorage("accountsStyle") private var style = AccountsStyle.tiles
+    @AppStorage("accountsStyle") private var style = AccountsStyle.compact
     @AppStorage("accountsGroupedBy") private var grouping = AssetGrouping.heading
     @AppStorage("accountsSortedBy") private var sort = AssetSort.own
     @State private var problem: String?
     @State private var choosingStyle = false
+    @AppStorage("accountsAllLedgers") private var allLedgers = false
+    /// The ledger whose tick list is open. The sheet is built from it, so it is never empty.
+    @State private var choosing: LedgerPick?
+
+    /// The page follows the ledger chosen for records, unless the user asked for all. With one ledger there is nothing to choose.
+    private var ledger: UUID? {
+        allLedgers || store.db.ledgers.filter { !$0.archived }.count < 2 ? nil : store.db.settings.defaultLedgerID
+    }
 
     var body: some View {
         NavigationStack {
-            let db = store.db, base = db.settings.baseCurrency
+            let db = store.db.scoped(to: ledger), base = db.settings.baseCurrency
             let balances = db.balances()
             let searching = !text.isEmpty
             let visible = db.accounts.filter { !$0.archived && (showHidden || searching || !$0.hidden) && (!searching || $0.name.localizedCaseInsensitiveContains(text) || $0.heading.localizedCaseInsensitiveContains(text) || $0.note.localizedCaseInsensitiveContains(text)) }.sorted { $0.order < $1.order }
@@ -45,7 +55,13 @@ struct AccountsView: View {
                 }
                 if style == .pies, !visible.isEmpty { pies(groups, visible, balances) }
                 let most = style != .bars ? 0 : visible.map { $0.type == .allowance || db.rate($0.currency) == nil ? 0 : abs(db.toBase(balances[$0.id] ?? 0, $0.currency)) }.max() ?? 0
-                ForEach(style.isOnePicture ? [] : groups) { group in
+                ForEach(style == .compact ? groups : []) { group in
+                    Section {
+                        CompactGroup(group: group, balances: balances, isClosed: closed.contains(group.name) && !searching, fold: { fold(group.name, closed) },
+                                     open: { page = .account($0) }) { menu($0) }
+                    }
+                }
+                ForEach(style.isOnePicture || style == .compact ? [] : groups) { group in
                     let isRows = style == .list || style == .bars
                     let isClosed = closed.contains(group.name) && !searching
                     Section {
@@ -64,6 +80,11 @@ struct AccountsView: View {
                             }
                         }
                     }
+                }
+                if let ledger, db.accounts.allSatisfy(\.archived), !searching {
+                    ContentUnavailableView {
+                        Label("No accounts in this ledger", systemImage: "book.closed")
+                    } actions: { Button("Choose accounts") { choosing = LedgerPick(id: ledger) } }
                 }
                 if visible.isEmpty, searching { ContentUnavailableView.search(text: text) }
                 if db.accounts.contains(where: { $0.hidden && !$0.archived }) { Toggle("Show hidden accounts", isOn: $showHidden).listRowBackground(Color.cardRow) }
@@ -90,6 +111,7 @@ struct AccountsView: View {
                 }
             }
             .toolbar {
+                if store.db.ledgers.filter({ !$0.archived }).count > 1 { ToolbarItem(placement: .principal) { ledgerMenu } }
                 ToolbarItem(placement: .topBarLeading) {
                     Button(hidesAmounts ? "Show amounts" : "Hide amounts", systemImage: hidesAmounts ? "eye.slash" : "eye") { hidesAmounts.toggle() }
                 }
@@ -98,12 +120,39 @@ struct AccountsView: View {
                     Button("Add account", systemImage: "plus") { adding = true }
                 }
             }
+            .sheet(item: $choosing) { LedgerAccountsView(ledger: $0.id) }
             .sheet(isPresented: $choosingStyle) { AccountsStylePicker(style: $style, accounts: visible, grouping: grouping) }
             .sheet(isPresented: $adding) { AccountEditor(account: nil) }
             .sheet(item: $editing) { AccountEditor(account: $0) }
             .alert("Not moved", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) { Button("OK") {} } message: { Text(problem ?? "") }
             .task(id: db.brandsInUse) { await Logos.shared.want(db.brandsInUse) }
         }
+        .environment(\.accountLedger, ledger)
+    }
+
+    private var ledgerMenu: some View {
+        let current = store.db.ledger(ledger)
+        return Menu {
+            Picker("Ledger", selection: Binding(get: { ledger }, set: { id in
+                allLedgers = id == nil
+                if let id { store.change { $0.settings.defaultLedgerID = id } }
+            })) {
+                Label("All ledgers", systemImage: "books.vertical").tag(UUID?.none)
+                ForEach(store.db.ledgers.filter { !$0.archived }) { IconLabel($0.name, $0.icon).tag(Optional($0.id)) }
+            }
+            if let ledger {
+                Divider()
+                Button("Choose accounts", systemImage: "checklist") { choosing = LedgerPick(id: ledger) }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                IconImage(icon: current?.icon ?? "books.vertical").frame(maxWidth: 20, maxHeight: 20)
+                Text(verbatim: current?.name ?? String(localized: "All ledgers")).fontWeight(.semibold).lineLimit(1).frame(maxWidth: 140)
+                Image(systemName: "chevron.down").font(.caption2.bold())
+            }
+            .fixedSize()
+        }
+        .accessibilityIdentifier("accounts-ledger")
     }
 
     private var sortedNote: some View {
@@ -270,12 +319,12 @@ struct AccountAmount: View {
 }
 
 struct NetWorthView: View {
-    @Environment(Store.self) private var store
+    @ScopedData private var scoped
     @State var count = 12
     @State private var picked: Date?
 
     var body: some View {
-        let history = store.db.netWorthHistory(.month, count: count), base = store.db.settings.baseCurrency
+        let history = scoped.netWorthHistory(.month, count: count), base = scoped.settings.baseCurrency
         let chosen = picked.flatMap { p in history.last { $0.date <= p } } ?? history.last
         List {
             Section {

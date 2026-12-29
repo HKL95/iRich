@@ -73,13 +73,13 @@ The lists come from each app's App Store page and iCost's help site.
 | Subcategories with icons of their own, found from the name, shown in groups on a new record | Not listed | Not listed |
 | Account search and folding groups | Yes | Not listed |
 | Accounts page made of cards: net worth, what you own as a ring, bars or blocks, growth over time, balances compared, gain each month, money in and out, assets and debts, what moved, credit used, cards to pay, lent and borrowed, one account. Add, fold, resize and reorder them | Not listed | Not listed |
-| Accounts as tiles, bank cards, a list, one pie, a pie for each group, blocks or bars, converted to the main currency, grouped by type, bank or currency, and sorted by name, amount or last use | Not listed | Not listed |
+| Accounts as compact group cards, tiles, bank cards, a list, one pie, a pie for each group, blocks or bars, converted to the main currency, grouped by type, bank or currency, and sorted by name, amount or last use | Not listed | Not listed |
 | Account types of your own, and moving several accounts at once | Not listed | Not listed |
 | Imported accounts sorted by name, with the logos of about 110 banks, brokers and wallets fetched automatically, and a logo search in the App Store for any other | Not listed | Not listed |
 | Cards for the time, stock prices, news, weather, exchange rates, storage and countdowns on the Records page. Add, remove, resize, fold, reorder and edit them | Not listed | Not listed |
 | Exchange rates either way round, with charts of a rate, a stock price, or several currencies compared, from one day to five years | Not listed | Not listed |
 | A live panel on each main page, scrolling with it or staying at the top, that turns through the time, budget, rates, stock prices, news and more | Not listed | Not listed |
-| Accounts and categories shown only in chosen ledgers | Yes | Not listed |
+| Accounts and categories shown only in chosen ledgers, and an Accounts page with each ledger's own list and totals | Yes | Not listed |
 | Cards someone else pays, with a monthly limit | Yes | Not listed |
 | Paying a card bill in installments | Yes | Not listed |
 | Lending and borrowing, with repayments and forgiven amounts | Yes | Not listed |

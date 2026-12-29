@@ -8,6 +8,8 @@ final class LockModel {
 
     private(set) var state: State = Passcode.isSet ? .locked : .open
     private(set) var misses = 0
+    /// Face ID was tried and did not let the user in, so the keys are offered.
+    private(set) var faceFailed = false
     @ObservationIgnored private var phase = ScenePhase.inactive
     @ObservationIgnored private var leftAt: Date?
     @ObservationIgnored private var asked = false
@@ -42,22 +44,28 @@ final class LockModel {
         guard let left = leftAt else { return }
         leftAt = nil
         // Coming back to the lock page offers Face ID again.
-        if state == .locked { return asked = false }
+        if state == .locked {
+            faceFailed = false
+            return asked = false
+        }
         guard Passcode.isSet, Date().timeIntervalSince(left) >= UserDefaults.standard.double(forKey: "lockDelay") else { return }
         asked = false
+        faceFailed = false
         state = .locked
     }
+
+    static var hasBiometrics: Bool { LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) }
 
     func askForFace() {
         guard !asking else { return }
         asked = true
         let context = LAContext()
-        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else { return }
+        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else { return faceFailed = true }
         asking = true
         context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Unlock iRich") { ok, _ in
             Task { @MainActor in
                 self.asking = false
-                if ok { self.unlock() }
+                if ok { self.unlock() } else { self.faceFailed = true }
             }
         }
     }
@@ -164,34 +172,77 @@ struct LockCover: UIViewRepresentable {
     }
 }
 
-/// The same page covers the app in the app switcher and asks for the passcode, so nothing jumps between the two.
+/// The same page covers the app in the app switcher and asks to unlock, so nothing jumps between the two.
+/// With Face ID it is one button. The keys come only when they are needed.
 struct LockView: View {
     var model: LockModel
     @State private var code = ""
+    @State private var wantsKeys = false
+    @State private var canUseFace = false
     @AppStorage("useBiometrics") private var biometrics = true
 
+    private var showsKeys: Bool { !(biometrics && canUseFace) || wantsKeys || model.faceFailed || model.misses > 0 }
+
     var body: some View {
-        VStack(spacing: 28) {
-            Spacer()
-            Image(systemName: "lock.fill").font(.largeTitle).foregroundStyle(.tint)
-            VStack(spacing: 28) {
-                Text(model.misses == 0 ? "Enter your passcode" : "Wrong passcode").font(.headline)
-                PinPad(code: $code, misses: model.misses) {
-                    let entered = code
-                    Task {
-                        await model.check(entered)
-                        code = ""
+        let accent = Layout.shared.accentColor
+        VStack(spacing: 0) {
+            Spacer(minLength: 16)
+            VStack(spacing: 12) {
+                AppIcon(size: showsKeys ? 56 : 92).shadow(color: accent.opacity(0.3), radius: 18, y: 8)
+                Text(verbatim: "iRich").font(showsKeys ? .title3.weight(.bold) : .largeTitle.weight(.bold))
+            }
+            Spacer(minLength: 16)
+            Group {
+                if showsKeys {
+                    VStack(spacing: 22) {
+                        Text(model.misses == 0 ? "Enter your passcode" : "Wrong passcode")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(model.misses == 0 ? Color.secondary : Color.red)
+                        PinPad(code: $code, misses: model.misses, face: biometrics && canUseFace ? { model.askForFace() } : nil) {
+                            let entered = code
+                            Task {
+                                await model.check(entered)
+                                code = ""
+                            }
+                        }
                     }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else {
+                    VStack(spacing: 18) {
+                        Button { model.askForFace() } label: {
+                            Image(systemName: "faceid").font(.system(size: 44))
+                                .frame(width: 92, height: 92)
+                                .foregroundStyle(.white)
+                                .background(accent.gradient, in: Circle())
+                        }
+                        .buttonStyle(PressStyle())
+                        .accessibilityLabel("Use Face ID or Touch ID")
+                        Button("Use passcode") { wantsKeys = true }.font(.subheadline.weight(.semibold))
+                    }
+                    .transition(.opacity)
                 }
-                if biometrics { Button("Use Face ID or Touch ID") { model.askForFace() } }
             }
             .opacity(model.state == .covered ? 0 : 1)
-            Spacer()
+            Spacer(minLength: 24)
         }
+        .animation(Layout.shared.motion, value: showsKeys)
+        .animation(Layout.shared.motion, value: model.state)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(.systemBackground))
-        .tint(Layout.shared.accentColor)
-        .onChange(of: model.state) { _, state in if state == .locked { code = "" } }
+        .background {
+            ZStack {
+                Color(.systemBackground)
+                LinearGradient(colors: [accent.opacity(0.22), accent.opacity(0.04), .clear], startPoint: .top, endPoint: .bottom)
+            }
+            .ignoresSafeArea()
+        }
+        .tint(accent)
+        .onAppear { canUseFace = LockModel.hasBiometrics }
+        .onChange(of: model.state) { _, state in
+            guard state == .locked else { return }
+            code = ""
+            wantsKeys = false
+            canUseFace = LockModel.hasBiometrics
+        }
     }
 }
 
@@ -200,6 +251,8 @@ struct PinPad: View {
     var length = 6
     /// Counts wrong tries, so the dots shake each time it goes up.
     var misses = 0
+    /// Shown as a key of its own, left of 0.
+    var face: (() -> Void)?
     var done: () -> Void
 
     var body: some View {
@@ -228,7 +281,10 @@ struct PinPad: View {
                     GridRow { ForEach(1..<4, id: \.self) { digit(String(row * 3 + $0)) } }
                 }
                 GridRow {
-                    Color.clear.frame(width: 72, height: 72)
+                    if let face {
+                        Button(action: face) { Image(systemName: "faceid").font(.title).frame(width: 72, height: 72) }
+                            .accessibilityLabel("Use Face ID or Touch ID")
+                    } else { Color.clear.frame(width: 72, height: 72) }
                     digit("0")
                     Button { if !code.isEmpty { code.removeLast() } } label: {
                         Image(systemName: "delete.left").font(.title2).frame(width: 72, height: 72)
@@ -248,7 +304,7 @@ struct PinPad: View {
             // Let the last dot fill in before the answer is checked.
             if code.count == length { DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { done() } }
         } label: {
-            Text(value).font(.title).frame(width: 72, height: 72).background(Color(.secondarySystemFill), in: Circle())
+            Text(value).font(.title).frame(width: 72, height: 72).background(.regularMaterial, in: Circle())
         }
     }
 }

@@ -259,7 +259,7 @@ private struct RateChartContent: View {
             ChartFace(card: card, quote: live.rate(pair.from, pair.to, range), unit: "\(pair.to) / 1 \(pair.from)", key: live.pairKey(pair.from, pair.to, range))
             if !card.isSmall, !isPreview, let board {
                 Button { board.change(card) { $0.swapPair(store.db.settings.baseCurrency) } } label: {
-                    Label("Show 1 \(pair.to) in \(pair.from)", systemImage: "arrow.left.arrow.right").font(.footnote.weight(.medium))
+                    Text("Show 1 \(pair.to) in \(pair.from)").font(.footnote.weight(.medium))
                 }
                 .buttonStyle(.borderless)
                 .accessibilityIdentifier("swap-rate")

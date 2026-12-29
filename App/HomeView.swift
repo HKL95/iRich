@@ -25,12 +25,6 @@ struct HomeView: View {
                 PanelRow()
                 Section { monthBar.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
                 CardRows(board: board)
-                if !board.isArranging {
-                    Section {
-                        AddCardButton(board: board).font(.footnote.weight(.medium)).buttonStyle(.borderless).frame(maxWidth: .infinity)
-                            .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
-                    }
-                }
                 if list.isEmpty {
                     Section {
                         EmptyNote(title: "No records this month", icon: "tray", text: "Tap + to add your first expense, income or transfer.")
@@ -57,6 +51,7 @@ struct HomeView: View {
                         }
                         chosenDay = nil
                     }
+                    AddCardButton(board: board)
                     Button("Search", systemImage: "magnifyingglass") { searching = true }
                 }
             }
@@ -105,12 +100,13 @@ struct HomeView: View {
                 ForEach(store.db.ledgers.filter { !$0.archived }) { IconLabel($0.name, $0.icon).tag($0.id) }
             }
             Divider()
+            HideAmountsToggle()
             Button("Move and resize cards", systemImage: "rectangle.3.group") { CardBoard.records.arrange(true) }
             Button("Layout and look", systemImage: "paintpalette") { customizing = true }
         } label: {
             HStack(spacing: 6) {
                 IconImage(icon: store.db.ledger(ledgerID)?.icon ?? "book.closed").frame(maxWidth: 22, maxHeight: 22)
-                Text(store.db.ledger(ledgerID)?.name ?? "").fontWeight(.semibold).lineLimit(1).frame(maxWidth: 150)
+                Text(store.db.ledger(ledgerID)?.name ?? "").fontWeight(.semibold).lineLimit(1).frame(maxWidth: 100)
                 Image(systemName: "chevron.down").font(.caption2.bold())
             }
             .fixedSize()
