@@ -62,7 +62,7 @@ private struct ArrangedCard: View {
         CardPortrait(kind: kind, card: card)
             .opacity(isLifted ? 0.25 : 1)
             .overlay { Color.clear.contentShape(Rectangle()).onTapGesture { board.editing = card } }
-            .overlay(alignment: .bottomTrailing) { if kind.sizes.count > 1 { CardCorner(color: kind.isHero(card) ? .white : Layout.shared.accentColor).accessibilityElement().accessibilityLabel("Resize").accessibilityIdentifier("resize-\(kind.id)") } }
+            .overlay(alignment: .bottomTrailing) { if kind.sizes.count > 1 { CardCorner(color: kind.isHero(card) ? .white : Layout.shared.accentColor).accessibilityElement().accessibilityLabel("Resize").accessibilityIdentifier("resize-\(kind.id)").padding(kind.isHero(card) ? 5 : 0) } }
             .background(CardSpot(board: board, card: card.id))
             .overlay(alignment: .topLeading) { StretchFrame(board: board, card: card.id) }
             .accessibilityElement(children: .contain)
