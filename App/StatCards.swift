@@ -189,7 +189,7 @@ private struct BreakdownCard: View {
         let scale: CGFloat = card.size == .large ? 1.35 : 1
         switch card.choice("style", BreakdownStyle.ring) {
         case .ring: CategoryDonut(slices: slices, colors: colors, currency: store.db.settings.baseCurrency).environment(\.chartScale, scale)
-        case .blocks: Blocks(slices: slices, colors: colors).frame(height: 190 * scale).padding(.vertical, 6)
+        case .blocks: SliceBlocks(slices: slices, colors: colors).frame(height: 190 * scale).padding(.vertical, 6)
         case .list: EmptyView()
         }
     }
@@ -261,7 +261,7 @@ private struct BreakdownPage: View {
 }
 
 /// Tiles sized by amount, with names where they fit.
-struct Blocks: View {
+struct SliceBlocks: View {
     var slices: [Slice]
     var colors: [String: Color]
     var showsNames = true
@@ -472,7 +472,7 @@ private struct GlanceChart: View {
             RadarPlot(parts: db.spendingShape(entries, before: []), showsNames: false).frame(height: 104)
         case .map:
             let slices = db.slices(entries, income: false, by: .category)
-            Blocks(slices: slices, colors: sliceColors(slices, db), showsNames: false).frame(height: 84)
+            SliceBlocks(slices: slices, colors: sliceColors(slices, db), showsNames: false).frame(height: 84)
             if let top = slices.first { note(top.name, top.share.formatted(.percent.precision(.fractionLength(0)))) }
         case .days:
             let points = db.trend(entries, in: now, by: .day)
