@@ -106,6 +106,7 @@ struct EntryView: View {
                 .focused($noteFocused)
                 .submitLabel(.done)
                 .frame(minHeight: 44)
+                .frame(maxWidth: .infinity)
                 .accessibilityIdentifier("note")
             VStack(alignment: .trailing, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -121,7 +122,7 @@ struct EntryView: View {
                     Text("= \(value.money(t.currency))").font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            .layoutPriority(1)
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal)
     }
@@ -136,10 +137,11 @@ struct EntryView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         if t.kind != .transfer { accountButton }
-                        DatePicker("Date", selection: $t.date).labelsHidden().fixedSize()
+                        DatePicker("Date", selection: $t.date, displayedComponents: .date).labelsHidden().fixedSize()
                         if t.kind == .expense, t.claim != .settled {
                             chip("To claim", "person.badge.clock", Binding(get: { t.claim == .pending }, set: { t.claim = $0 ? .pending : .none }))
                         }
+                        DatePicker("Time", selection: $t.date, displayedComponents: .hourAndMinute).labelsHidden().fixedSize()
                         if t.kind == .expense { chip("Exclude from budget", "gauge.with.needle", $t.excludeFromBudget) }
                     }
                     .padding(.leading)
@@ -287,7 +289,7 @@ struct CategoryGrid: View {
                 }
                 .padding(.horizontal)
             }
-            .padding(.top, 6)
+            .padding(.vertical, 8)
         }
     }
 }
