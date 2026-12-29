@@ -90,7 +90,8 @@ final class ChartsTests: XCTestCase {
         shoot("stats-shape")
         app.removeCard("stats.shape")
         let pace = app.buttons["title-stats.pace"].firstMatch
-        for _ in 0..<4 where !pace.exists || !pace.isHittable { app.swipeDown(velocity: .slow) }
+        for _ in 0..<8 where !pace.exists || !pace.isHittable { app.swipeDown(velocity: .slow) }
+        find(pace)
         pace.tap()
         XCTAssertTrue(app.navigationBars["Spending pace"].waitForExistence(timeout: 5))
     }

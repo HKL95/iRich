@@ -23,6 +23,8 @@ final class LiveCardsTests: XCTestCase {
     private func find(_ id: String, up: Bool = true) -> XCUIElement {
         let element = app.buttons[id].firstMatch
         for _ in 0..<12 where !element.exists || !element.isHittable || element.frame.maxY > app.frame.height - 110 { if up { app.swipeUp(velocity: .slow) } else { app.swipeDown(velocity: .slow) } }
+        // It can also have gone past: the gallery's two columns are not always in the order asked for.
+        for _ in 0..<12 where !element.exists || !element.isHittable { if up { app.swipeDown(velocity: .slow) } else { app.swipeUp(velocity: .slow) } }
         XCTAssertTrue(element.exists, id)
         return element
     }
