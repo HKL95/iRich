@@ -127,6 +127,7 @@ final class ChartsTests: XCTestCase {
             let home = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Home'")).firstMatch
             XCTAssertTrue(home.waitForExistence(timeout: 5))
             home.tap()
+            if !app.buttons["Show records"].waitForExistence(timeout: 3) { app.swipeUp() }
             XCTAssertTrue(app.buttons["Show records"].waitForExistence(timeout: 5), "Tapping a stream shows its details")
             sleep(1)
             shoot("chart-flow")

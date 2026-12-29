@@ -121,9 +121,10 @@ struct FlowSection: View {
                             KeyFigure(name: "Money in", amount: sum(flow.sources, except: .fromSavings), currency: currency)
                             KeyFigure(name: "Money out", amount: sum(flow.uses, except: .leftOver), currency: currency)
                         }
-                        legend(flow.sources)
+                        // One source says no more than the figure above it.
+                        if flow.sources.count > 1 { legend(flow.sources) }
                     }
-                    FlowPicture(flow: flow, currency: currency, picked: $picked).frame(height: max(short ? 200 * scale : 340, CGFloat(flow.uses.count) * 38))
+                    FlowPicture(flow: flow, currency: currency, picked: $picked).frame(height: max(short ? 200 * scale : 280, CGFloat(flow.uses.count) * 38))
                     if picked == nil, !short { Text("Tap a stream or a name to follow it.").font(.caption).foregroundStyle(.secondary) }
                 }
                 .chartPadding()
