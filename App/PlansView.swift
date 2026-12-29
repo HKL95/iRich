@@ -437,7 +437,6 @@ struct SavingsView: View {
                 }
             }
         }
-        }
     }
 }
 
