@@ -285,7 +285,7 @@ struct CompactGroup<Menu: View>: View {
             }
         }
         .padding(12)
-        .background(Color.cardRow, in: RoundedRectangle(cornerRadius: 22))
+        .background(Color.cardRow ?? Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22))
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
