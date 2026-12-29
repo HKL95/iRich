@@ -14,8 +14,8 @@ final class ChartsTests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-demo", "-screen", "stats", "-appearance", look, "-AppleLanguages", "(\(language))"]
         app.launch()
-        let link = app.buttons[language == "en" ? "More charts" : "更多图表"].firstMatch
-        for _ in 0..<4 where !link.exists || link.frame.maxY > app.frame.height - 110 { app.swipeUp(velocity: .slow) }
+        let link = app.navigationBars.buttons[language == "en" ? "Add a chart" : "添加图表"].firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 10))
         link.tap()
         XCTAssertTrue(chart("pace").waitForExistence(timeout: 5))
     }
@@ -23,6 +23,7 @@ final class ChartsTests: XCTestCase {
     private func chart(_ id: String) -> XCUIElement { app.buttons["chart-\(id)"].firstMatch }
 
     private func visit(_ id: String, _ use: () -> Void = {}) {
+        for _ in 0..<4 where !chart(id).exists || chart(id).frame.maxY > app.frame.height - 110 { app.swipeUp(velocity: .slow) }
         chart(id).tap()
         XCTAssertTrue(chart(id).waitForNonExistence(timeout: 5), "\(id) did not open")
         sleep(2)
@@ -37,6 +38,30 @@ final class ChartsTests: XCTestCase {
         for id in ["pace", "flow", "map", "heat", "rhythm", "trend", "changes", "kept", "sizes"] { visit(id) { shoot("chart-\(id)-dark") } }
         openCharts("light", "zh-Hans")
         for id in ["flow", "rhythm"] { visit(id) { shoot("chart-\(id)-chinese") } }
+    }
+
+    func testKeepAChartOnTheStatisticsPage() {
+        openCharts("light")
+        let pin = app.buttons["pin-flow"].firstMatch
+        XCTAssertEqual(pin.label, "Add to the Statistics page")
+        pin.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'pin-flow' AND label BEGINSWITH 'Remove'")).firstMatch.waitForExistence(timeout: 5))
+        shoot("charts-list")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Statistics"].waitForExistence(timeout: 5))
+        sleep(1)
+        shoot("stats-top")
+        let options = app.buttons["options-flow"].firstMatch
+        for _ in 0..<8 where !options.exists || options.frame.maxY > app.frame.height - 400 { app.swipeUp(velocity: .slow) }
+        sleep(1)
+        shoot("stats-pinned")
+        options.tap()
+        app.buttons["Remove"].firstMatch.tap()
+        XCTAssertTrue(options.waitForNonExistence(timeout: 5))
+        let pace = app.buttons["open-pace"].firstMatch
+        for _ in 0..<4 where !pace.exists { app.swipeDown(velocity: .slow) }
+        pace.tap()
+        XCTAssertTrue(app.navigationBars["Spending pace"].waitForExistence(timeout: 5))
     }
 
     func testChartsRespondToTouch() {

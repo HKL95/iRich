@@ -2,54 +2,314 @@ import IRichCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-struct MoreView: View {
-    @AppStorage("hideAmounts") private var hidden = false
+/// Every page that opens from More.
+enum MorePage: String, CaseIterable, Identifiable {
+    case budgets, recurring, claims, savings, installments, debts
+    case categories, tags, payees, ledgers, templates, currencies, map, computer
+    case importing, exporting, backups, sync
+    case look, passcode, reminders, preferences, shortcuts, about
 
-    var body: some View {
-        NavigationStack {
-            List {
-                Section { link("Edit on a computer", "desktopcomputer") { DeskView() } }
-                Section("Plan") {
-                    link("Budgets", "gauge.with.needle") { BudgetsView() }
-                    link("Recurring", "repeat") { RecurringView() }
-                    link("Installments", "square.stack.3d.up") { InstallmentsView() }
-                    link("Savings", "star") { SavingsView() }
-                    link("Lent and borrowed", "person.2") { DebtsView() }
-                    link("Claims", "person.badge.clock") { ClaimsView() }
-                }
-                Section("Organise") {
-                    link("Categories", "square.grid.2x2") { CategoriesView() }
-                    link("Tags", "tag") { TagsView() }
-                    link("Payees", "storefront") { PayeesView() }
-                    link("Ledgers", "books.vertical") { LedgersView() }
-                    link("Templates", "bolt") { TemplatesView() }
-                    link("Currencies", "dollarsign.arrow.circlepath") { CurrenciesView() }
-                }
-                Section { link("Map", "map") { RecordsMap() } }
-                Section("Data") {
-                    link("Import", "square.and.arrow.down") { ImportView() }
-                    link("Export", "square.and.arrow.up") { ExportView() }
-                    link("Backups", "icloud") { BackupsView() }
-                    link("Sync and family", "arrow.triangle.2.circlepath.icloud") { SyncView() }
-                }
-                Section("App") {
-                    Toggle(isOn: $hidden) { Label("Hide amounts", systemImage: "eye.slash") }
-                    link("Layout and look", "paintbrush") { LayoutView() }
-                    link("Passcode", "lock") { SecurityView() }
-                    link("Reminders", "bell") { RemindersView() }
-                    link("Preferences", "slider.horizontal.3") { PreferencesView() }
-                    link("Shortcuts and links", "link") { ShortcutsHelp() }
-                    link("About", "info.circle") { AboutView() }
-                }
-            }
-            .listLook()
-            .navigationTitle("More")
-            .navigationBarTitleDisplayMode(.inline)
+    static let planning: [MorePage] = [.budgets, .recurring, .claims, .savings, .installments, .debts]
+    static let organising: [MorePage] = [.categories, .tags, .payees, .ledgers, .templates, .currencies, .map, .computer]
+    static let data: [MorePage] = [.importing, .exporting, .backups, .sync]
+    static let app: [MorePage] = [.look, .passcode, .reminders, .preferences, .shortcuts, .about]
+
+    var id: String { rawValue }
+
+    /// The English name, which is also the key of its translation.
+    var name: String {
+        switch self {
+        case .budgets: "Budgets"
+        case .recurring: "Recurring"
+        case .claims: "Claims"
+        case .savings: "Savings"
+        case .installments: "Installments"
+        case .debts: "Lent and borrowed"
+        case .categories: "Categories"
+        case .tags: "Tags"
+        case .payees: "Payees"
+        case .ledgers: "Ledgers"
+        case .templates: "Templates"
+        case .currencies: "Currencies"
+        case .map: "Map"
+        case .computer: "Edit on a computer"
+        case .importing: "Import"
+        case .exporting: "Export"
+        case .backups: "Backups"
+        case .sync: "Sync and family"
+        case .look: "Layout and look"
+        case .passcode: "Passcode"
+        case .reminders: "Reminders"
+        case .preferences: "Preferences"
+        case .shortcuts: "Shortcuts and links"
+        case .about: "About"
+        }
+    }
+    var title: LocalizedStringKey { LocalizedStringKey(name) }
+
+    var icon: String {
+        switch self {
+        case .budgets: "gauge.with.needle"
+        case .recurring: "repeat"
+        case .claims: "person.badge.clock"
+        case .savings: "star"
+        case .installments: "square.stack.3d.up"
+        case .debts: "person.2"
+        case .categories: "square.grid.2x2"
+        case .tags: "tag"
+        case .payees: "storefront"
+        case .ledgers: "books.vertical"
+        case .templates: "bolt"
+        case .currencies: "dollarsign.arrow.circlepath"
+        case .map: "map"
+        case .computer: "desktopcomputer"
+        case .importing: "square.and.arrow.down"
+        case .exporting: "square.and.arrow.up"
+        case .backups: "icloud"
+        case .sync: "arrow.triangle.2.circlepath.icloud"
+        case .look: "paintbrush"
+        case .passcode: "lock"
+        case .reminders: "bell"
+        case .preferences: "slider.horizontal.3"
+        case .shortcuts: "link"
+        case .about: "info.circle"
         }
     }
 
-    private func link<V: View>(_ title: LocalizedStringKey, _ icon: String, @ViewBuilder _ view: @escaping () -> V) -> some View {
-        NavigationLink { view().navigationBarTitleDisplayMode(.inline) } label: { Label(title, systemImage: icon) }
+    var color: String {
+        switch self {
+        case .budgets, .map, .importing: "blue"
+        case .recurring, .currencies, .exporting: "green"
+        case .claims, .templates, .reminders: "orange"
+        case .savings, .look: "pink"
+        case .installments, .categories, .shortcuts: "purple"
+        case .debts, .ledgers, .sync: "teal"
+        case .tags, .computer: "indigo"
+        case .payees: "brown"
+        case .backups: "cyan"
+        case .passcode, .preferences, .about: "gray"
+        }
+    }
+
+    /// Other words someone may search for, in both languages.
+    private var hints: String {
+        switch self {
+        case .budgets: "limit spending 限额"
+        case .recurring: "repeat subscription rent salary coming up 订阅 周期"
+        case .claims: "reimbursement paid back 报销"
+        case .savings: "goal 52 weeks challenge 目标"
+        case .installments: "loan monthly 贷款"
+        case .debts: "loan debt owe repay 借 欠"
+        case .categories: "subcategory icon colour 图标"
+        case .tags: "label"
+        case .payees: "merchant shop store 商店"
+        case .ledgers: "book 账簿"
+        case .templates: "quick add 快捷"
+        case .currencies: "exchange rate money 汇率"
+        case .map: "place location 地点"
+        case .computer: "pc mac browser wifi 网页"
+        case .importing: "icost excel csv wechat alipay match balances 微信 支付宝"
+        case .exporting: "excel csv share"
+        case .backups: "icloud restore 恢复"
+        case .sync: "icloud devices share 共享"
+        case .look: "theme colour font tab bar cards row size icons 主题 颜色 字体"
+        case .passcode: "face id touch lock security 面容 安全"
+        case .reminders: "notification card due 通知"
+        case .preferences: "settings dark mode appearance month start week default account delete 设置 深色"
+        case .shortcuts: "siri automation apple pay url 自动化"
+        case .about: "version update sidestore 版本 更新"
+        }
+    }
+
+    func matches(_ text: String) -> Bool {
+        let words = text.split(separator: " ")
+        let all = "\(name) \(tr(name)) \(hints)"
+        return words.allSatisfy { all.localizedCaseInsensitiveContains($0) }
+    }
+
+    /// Where things stand, in a few words and without amounts.
+    @MainActor func status(_ db: Database) -> String? {
+        switch self {
+        case .budgets:
+            guard let budget = db.monthBudget(db.periods.interval(.month, containing: Date())) else { return nil }
+            return String(localized: "\(budget.fraction.formatted(.percent.precision(.fractionLength(0)))) used")
+        case .recurring:
+            let next = db.recurring.filter { !$0.paused && !$0.isFinished(db.periods) }.map { ($0.date(at: $0.nextIndex, db.periods), $0.name) }.min { $0.0 < $1.0 }
+            return next.map { "\($0.0.formatted(.dateTime.day().month())) · \($0.1)" }
+        case .claims: return db.pendingClaims.isEmpty ? nil : String(localized: "\(db.pendingClaims.count) to claim")
+        case .savings: return count(db.savings.filter { $0.archived != true }.count)
+        case .installments: return count(db.installments.filter { max($0.nextIndex, $0.postedPeriods) < $0.periods }.count)
+        case .debts:
+            let people = db.accounts.filter { ($0.type == .receivable || $0.type == .payable) && !$0.archived }
+            guard !people.isEmpty else { return nil }
+            let balances = db.balances()
+            return count(people.filter { balances[$0.id] != 0 }.count)
+        default: return nil
+        }
+    }
+
+    private func count(_ n: Int) -> String? { n == 0 ? nil : String(localized: "\(n) in progress") }
+
+    @MainActor @ViewBuilder var page: some View {
+        switch self {
+        case .budgets: BudgetsView()
+        case .recurring: RecurringView()
+        case .claims: ClaimsView()
+        case .savings: SavingsView()
+        case .installments: InstallmentsView()
+        case .debts: DebtsView()
+        case .categories: CategoriesView()
+        case .tags: TagsView()
+        case .payees: PayeesView()
+        case .ledgers: LedgersView()
+        case .templates: TemplatesView()
+        case .currencies: CurrenciesView()
+        case .map: RecordsMap()
+        case .computer: DeskView()
+        case .importing: ImportView()
+        case .exporting: ExportView()
+        case .backups: BackupsView()
+        case .sync: SyncView()
+        case .look: LayoutView()
+        case .passcode: SecurityView()
+        case .reminders: RemindersView()
+        case .preferences: PreferencesView()
+        case .shortcuts: ShortcutsHelp()
+        case .about: AboutView()
+        }
+    }
+}
+
+struct MoreView: View {
+    @Environment(Store.self) private var store
+    @AppStorage("hideAmounts") private var hidden = false
+    @State private var path: [MorePage] = []
+    @State private var text = ""
+    @State private var choosing = false
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            List {
+                if text.trimmingCharacters(in: .whitespaces).isEmpty { sections } else { results }
+            }
+            .listLook()
+            .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a page or setting")
+            .navigationTitle("More")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Favourites", systemImage: "star") { choosing = true } }
+            .navigationDestination(for: MorePage.self) { $0.page.navigationBarTitleDisplayMode(.inline) }
+            .sheet(isPresented: $choosing) { FavouritePages() }
+        }
+    }
+
+    @ViewBuilder private var results: some View {
+        let found = MorePage.allCases.filter { $0.matches(text) }
+        if found.isEmpty { ContentUnavailableView.search(text: text) }
+        ForEach(found) { row($0) }
+    }
+
+    @ViewBuilder private var sections: some View {
+        let pins = Layout.shared.pins
+        if !pins.isEmpty { Section { grid("Favourites", pins) } }
+        Section {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                ForEach(MorePage.planning) { tile($0) }
+            }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+        }
+        Section { grid("Organise", MorePage.organising) }
+        Section { grid("Your data", MorePage.data) }
+        Section {
+            Toggle(isOn: $hidden) { label("Hide amounts", "eye.slash", "gray") }
+            ForEach(MorePage.app) { row($0) }
+        }
+    }
+
+    /// A planning page with how it stands now.
+    private func tile(_ page: MorePage) -> some View {
+        let status = page.status(store.db)
+        return Button { path.append(page) } label: {
+            HStack(spacing: 10) {
+                IconBadge(icon: page.icon, color: page.color, size: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(page.title).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.85)
+                    if let status { Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 64)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(page.title)
+        .accessibilityValue(status ?? "")
+    }
+
+    private func grid(_ title: LocalizedStringKey, _ pages: [MorePage]) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            CardTitle(title)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6, alignment: .top), count: 4), spacing: 14) {
+                ForEach(pages) { page in
+                    Button { path.append(page) } label: {
+                        VStack(spacing: 6) {
+                            IconBadge(icon: page.icon, color: page.color, size: 44)
+                            Text(page.title).font(.caption).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.85)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(PressStyle())
+                    .accessibilityLabel(page.title)
+                }
+            }
+        }
+        .padding(.vertical, 6)
+    }
+
+    private func row(_ page: MorePage) -> some View {
+        NavigationLink(value: page) { label(page.title, page.icon, page.color) }
+    }
+
+    private func label(_ title: LocalizedStringKey, _ icon: String, _ color: String) -> some View {
+        HStack(spacing: 12) { IconBadge(icon: icon, color: color, size: 30); Text(title) }
+    }
+}
+
+/// Chooses which pages stay at the top of More, and in what order.
+private struct FavouritePages: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let layout = Layout.shared
+        NavigationStack {
+            List {
+                if !layout.pins.isEmpty {
+                    Section {
+                        ForEach(layout.pins) { page in row(page, "minus.circle.fill", .red) { layout.pins.removeAll { $0 == page } } }
+                            .onMove { layout.pins.move(fromOffsets: $0, toOffset: $1) }
+                    } footer: { Text("Touch and hold a row, then drag it to change the order.") }
+                }
+                Section("Add to favourites") {
+                    ForEach(MorePage.allCases.filter { !layout.pins.contains($0) }) { page in row(page, "plus.circle.fill", .green) { layout.pins.append(page) } }
+                }
+            }
+            .listLook()
+            .navigationTitle("Favourites")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+
+    private func row(_ page: MorePage, _ symbol: String, _ tint: Color, _ act: @escaping () -> Void) -> some View {
+        Button { Layout.shared.animate(act) } label: {
+            HStack(spacing: 12) {
+                IconBadge(icon: page.icon, color: page.color, size: 30)
+                Text(page.title).foregroundStyle(Color.primary)
+                Spacer()
+                Image(systemName: symbol).foregroundStyle(tint)
+            }
+        }
     }
 }
 
@@ -491,7 +751,7 @@ struct PreferencesView: View {
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("quickOpen") private var quickOpen = false
     @AppStorage(Locator.key) private var findsPlace = false
-    @AppStorage("rowTime") private var showsTime = false
+    @AppStorage("rowTime") private var showsTime = true
     @AppStorage("rowPlace") private var showsPlace = false
     @AppStorage("rowNoteFirst") private var noteFirst = false
     @AppStorage("keepFilters") private var keepsFilters = false

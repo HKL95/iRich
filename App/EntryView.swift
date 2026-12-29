@@ -35,22 +35,36 @@ struct EntryView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 if !isLinked {
-                    Picker("Type", selection: $t.kind) {
-                        Text("Expense").tag(TransactionKind.expense)
-                        Text("Income").tag(TransactionKind.income)
-                        Text("Transfer").tag(TransactionKind.transfer)
+                    HStack(spacing: 10) {
+                        Picker("Type", selection: $t.kind) {
+                            Text("Expense").tag(TransactionKind.expense)
+                            Text("Income").tag(TransactionKind.income)
+                            Text("Transfer").tag(TransactionKind.transfer)
+                        }
+                        .pickerStyle(.segmented)
+                        if isNew, onDone == nil {
+                            Group {
+                                TemplateMenu { fill(from: $0) }
+                                Button("Smart entry", systemImage: "wand.and.stars", action: openSmartEntry)
+                            }
+                            .labelStyle(.iconOnly).buttonStyle(.bordered).buttonBorderShape(.circle)
+                        }
                     }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal)
+                    .padding(.horizontal).padding(.bottom, 10)
                 }
-                amount
                 if t.kind == .transfer {
                     TransferPanel(t: $t)
                 } else {
                     CategoryGrid(kind: t.kind == .income ? .income : .expense, ledger: t.ledgerID, selection: $t.categoryID)
                 }
-                controls
-                if !noteFocused { Keypad(calculator: $calculator, save: save, next: isNew && onDone == nil ? saveAndStartNext : nil) }
+                VStack(spacing: 12) {
+                    amount
+                    controls
+                    if !noteFocused { Keypad(calculator: $calculator, save: save, next: isNew && onDone == nil ? saveAndStartNext : nil) }
+                }
+                .padding(.top, 14).padding(.bottom, 8)
+                .background(Color(.secondarySystemGroupedBackground), in: UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26))
+                .background(Color(.secondarySystemGroupedBackground).ignoresSafeArea(edges: .bottom).padding(.top, 40))
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle(isNew ? "New record" : "Edit record")
@@ -59,7 +73,10 @@ struct EntryView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).bold() }
             }
-            .onChange(of: t.kind) { _, _ in t.categoryID = nil }
+            .onChange(of: t.kind) { _, kind in
+                // A category of the other type no longer fits. One that came with a template does.
+                if kind == .transfer || store.db.category(t.categoryID)?.kind != (kind == .income ? .income : .expense) { t.categoryID = nil }
+            }
             // A typed amount for the account belongs to that account and currency only.
             .onChange(of: t.accountID) { _, _ in t.accountAmount = nil }
             .onChange(of: t.currency) { _, _ in t.accountAmount = nil }
@@ -82,49 +99,78 @@ struct EntryView: View {
         .interactiveDismissDisabled(!calculator.text.isEmpty && isNew)
     }
 
+    /// What it was for on the left and how much on the right, right above the keys.
     private var amount: some View {
-        VStack(spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(t.currency).font(.title3).foregroundStyle(.secondary)
-                Text(calculator.text.isEmpty ? "0" : calculator.text)
-                    .font(.system(size: 44, weight: .semibold, design: .rounded))
-                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.4)
-                    .contentTransition(.numericText())
-                    .animation(Layout.shared.motion, value: calculator.text)
+        HStack(alignment: .center, spacing: 12) {
+            TextField("Note", text: $t.note)
+                .focused($noteFocused)
+                .submitLabel(.done)
+                .frame(minHeight: 44)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("note")
+            VStack(alignment: .trailing, spacing: 0) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(t.currency).font(.subheadline).foregroundStyle(.secondary)
+                    Text(calculator.text.isEmpty ? "0" : calculator.text)
+                        .font(.system(size: 38, weight: .semibold, design: .rounded))
+                        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.4)
+                        .foregroundStyle(t.kind == .income ? Color.income : Color.primary)
+                        .contentTransition(.numericText())
+                        .animation(Layout.shared.motion, value: calculator.text)
+                }
+                if calculator.hasOperator, let value = calculator.value {
+                    Text("= \(value.money(t.currency))").font(.footnote).foregroundStyle(.secondary)
+                }
             }
-            if calculator.hasOperator, let value = calculator.value {
-                Text("= \(value.money(t.currency))").font(.callout).foregroundStyle(.secondary)
-            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .padding(.vertical, 14)
         .padding(.horizontal)
     }
 
     private var controls: some View {
         VStack(spacing: 10) {
+            if noteFocused { Suggestions(options: store.db.noteSuggestions(for: t.categoryID, matching: t.note), text: t.note) { t.note = $0; noteFocused = false }.padding(.horizontal) }
+            if let account = store.db.account(t.accountID), t.kind != .transfer, account.currency != t.currency, let value = calculator.value, value > 0 {
+                ChargedRow(t: $t, amount: value.rounded(4), account: account).padding(.horizontal)
+            }
             HStack(spacing: 8) {
-                TextField("Note", text: $t.note)
-                    .focused($noteFocused)
-                    .submitLabel(.done)
-                    .padding(.horizontal, 12).padding(.vertical, 9)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
-                    .accessibilityIdentifier("note")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        if t.kind != .transfer { accountButton }
+                        DatePicker("Date", selection: $t.date, displayedComponents: .date).labelsHidden().fixedSize()
+                        if t.kind == .expense, t.claim != .settled {
+                            chip("To claim", "person.badge.clock", Binding(get: { t.claim == .pending }, set: { t.claim = $0 ? .pending : .none }))
+                        }
+                        DatePicker("Time", selection: $t.date, displayedComponents: .hourAndMinute).labelsHidden().fixedSize()
+                        if t.kind == .expense { chip("Exclude from budget", "gauge.with.needle", $t.excludeFromBudget) }
+                    }
+                    .padding(.leading)
+                }
                 Button { details = true } label: { Label("Details", systemImage: "slider.horizontal.3") }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.bordered)
-            }
-            if noteFocused { Suggestions(options: store.db.noteSuggestions(for: t.categoryID, matching: t.note), text: t.note) { t.note = $0; noteFocused = false } }
-            if let account = store.db.account(t.accountID), t.kind != .transfer, account.currency != t.currency, let value = calculator.value, value > 0 {
-                ChargedRow(t: $t, amount: value.rounded(4), account: account)
-            }
-            HStack(spacing: 8) {
-                if t.kind != .transfer { accountButton }
-                Spacer(minLength: 0)
-                DatePicker("Date", selection: $t.date).labelsHidden().fixedSize()
+                    .padding(.trailing)
             }
         }
-        .padding(.horizontal)
-        .padding(.vertical, 10)
+    }
+
+    private func chip(_ title: LocalizedStringKey, _ icon: String, _ isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) { Label(title, systemImage: icon).font(.subheadline) }.toggleStyle(.button).buttonStyle(.bordered)
+    }
+
+    /// Fills the page in from a template, keeping the date.
+    private func fill(from template: Template) {
+        var filled = template.transaction
+        filled.id = UUID()
+        filled.date = t.date
+        t = filled
+        calculator = Calculator(value: filled.amount)
+    }
+
+    private func openSmartEntry() {
+        dismiss()
+        // This page has to close before another one can open.
+        Task { @MainActor in try? await Task.sleep(for: .milliseconds(600)); store.pendingLink = .smart }
     }
 
     private var accountButton: some View {
@@ -243,7 +289,7 @@ struct CategoryGrid: View {
                 }
                 .padding(.horizontal)
             }
-            .padding(.top, 6)
+            .padding(.vertical, 8)
         }
     }
 }
@@ -303,7 +349,6 @@ struct Keypad: View {
             }
         }
         .padding(.horizontal)
-        .padding(.bottom, 8)
     }
 
     private func key(_ k: Character) -> some View {
@@ -313,7 +358,7 @@ struct Keypad: View {
             }
             .font(.title2)
             .frame(maxWidth: .infinity, minHeight: 46)
-            .background(Color("+−×÷⌫".contains(k) ? UIColor.tertiarySystemFill : UIColor.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+            .background(Color("+−×÷⌫".contains(k) ? UIColor.secondarySystemFill : UIColor.quaternarySystemFill), in: RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel(k == "⌫" ? "Delete" : k == "×" ? "Times" : k == "÷" ? "Divided by" : k == "−" ? "Minus" : String(k))

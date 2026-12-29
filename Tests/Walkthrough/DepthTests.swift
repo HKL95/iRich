@@ -159,6 +159,7 @@ final class DepthTests: XCTestCase {
 
     func testAllTimeAndCategoryPage() {
         open("stats")
+        app.buttons["period"].firstMatch.tap()
         app.buttons["All"].firstMatch.tap()
         shoot("deep-all-time")
         find(containing("Food")).tap()
