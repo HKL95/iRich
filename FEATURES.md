@@ -70,7 +70,7 @@ The lists come from each app's App Store page and iCost's help site.
 | Emoji and photos as icons | Yes | Not listed |
 | Account search and folding groups | Yes | Not listed |
 | Accounts page made of cards: net worth, what you own as a ring, bars or blocks, growth over time, balances compared, gain each month, money in and out, assets and debts, what moved, credit used, cards to pay, lent and borrowed, one account. Add, fold, resize and reorder them | Not listed | Not listed |
-| Accounts as tiles, bank cards or a list, grouped by type, bank or currency, and sorted by name, amount or last use | Not listed | Not listed |
+| Accounts as tiles, bank cards, a list, one pie, a pie for each group, blocks or bars, converted to the main currency, grouped by type, bank or currency, and sorted by name, amount or last use | Not listed | Not listed |
 | Account types of your own, and moving several accounts at once | Not listed | Not listed |
 | Imported accounts sorted by name, with the logos of about 110 banks, brokers and wallets fetched automatically, and a logo search in the App Store for any other | Not listed | Not listed |
 | Cards for the time, stock prices, news, weather, exchange rates, storage and countdowns on the Records page. Add, remove, resize, fold, reorder and edit them | Not listed | Not listed |

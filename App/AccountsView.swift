@@ -2,7 +2,7 @@ import Charts
 import IRichCore
 import SwiftUI
 
-private enum AccountsPage: Hashable { case account(UUID), types }
+private enum AccountsPage: Hashable { case account(UUID), group(String, [UUID]), types }
 
 struct AccountsView: View {
     @Environment(Store.self) private var store
@@ -20,6 +20,7 @@ struct AccountsView: View {
     @AppStorage("accountsGroupedBy") private var grouping = AssetGrouping.heading
     @AppStorage("accountsSortedBy") private var sort = AssetSort.own
     @State private var problem: String?
+    @State private var choosingStyle = false
 
     var body: some View {
         NavigationStack {
@@ -28,28 +29,35 @@ struct AccountsView: View {
             let searching = !text.isEmpty
             let visible = db.accounts.filter { !$0.archived && (showHidden || searching || !$0.hidden) && (!searching || $0.name.localizedCaseInsensitiveContains(text) || $0.heading.localizedCaseInsensitiveContains(text) || $0.note.localizedCaseInsensitiveContains(text)) }.sorted { $0.order < $1.order }
             let groups = AccountGroup.all(visible, by: grouping, sort: sort, balances, in: db), closed = Set(folded.split(separator: "\n").map(String.init))
-            let trends = style == .list ? [:] : db.accountTrends(months: 6)
+            let trends = style != .tiles && style != .wallet ? [:] : db.accountTrends(months: 6)
             List {
                 if !searching {
                     if sortedCount > 0 { sortedNote }
                     CardRows(board: .accounts)
                 }
                 if !visible.isEmpty {
-                    Section { AccountsBar(style: $style, grouping: $grouping, sort: $sort) { page = .types }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
+                    Section { AccountsBar(style: style, grouping: $grouping, sort: $sort, chooseStyle: { choosingStyle = true }, arrange: { page = .types }).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
                 }
-                ForEach(groups) { group in
+                if style == .pie || style == .blocks, !visible.isEmpty {
+                    AccountsSplitSection(accounts: visible, grouping: grouping, balances: balances, isPie: style == .pie) { page = .account($0) }
+                }
+                if style == .pies, !visible.isEmpty { pies(groups, visible, balances) }
+                let most = style != .bars ? 0 : visible.map { $0.type == .allowance || db.rate($0.currency) == nil ? 0 : abs(db.toBase(balances[$0.id] ?? 0, $0.currency)) }.max() ?? 0
+                ForEach(style.isOnePicture ? [] : groups) { group in
+                    let isRows = style == .list || style == .bars
                     let isClosed = closed.contains(group.name) && !searching
                     Section {
                         GroupHeader(group: group, currency: base, isClosed: isClosed) { fold(group.name, closed) }
-                            .listRowBackground(style == .list ? nil : Color.clear)
-                            .listRowInsets(style == .list ? nil : EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
-                            .listRowSeparator(style == .list ? .automatic : .hidden)
+                            .listRowBackground(isRows ? nil : Color.clear)
+                            .listRowInsets(isRows ? nil : EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+                            .listRowSeparator(isRows ? .automatic : .hidden)
                         if !isClosed {
                             Group {
                                 switch style {
                                 case .tiles: tiles(group.accounts, balances, trends)
                                 case .wallet: wallet(group.accounts, balances, trends)
-                                case .list: rows(group.accounts, balances)
+                                case .bars: bars(group.accounts, balances, most)
+                                default: rows(group.accounts, balances)
                                 }
                             }
                         }
@@ -73,6 +81,7 @@ struct AccountsView: View {
             .navigationDestination(item: $page) { page in
                 switch page {
                 case .account(let id): AccountDetail(id: id)
+                case .group(let name, let ids): AccountGroupPage(name: name, ids: ids)
                 case .types: AccountTypesView().onDisappear { sortedCount = 0 }
                 }
             }
@@ -85,6 +94,7 @@ struct AccountsView: View {
                     Button("Add account", systemImage: "plus") { adding = true }
                 }
             }
+            .sheet(isPresented: $choosingStyle) { AccountsStylePicker(style: $style, accounts: visible, grouping: grouping) }
             .sheet(isPresented: $adding) { AccountEditor(account: nil) }
             .sheet(item: $editing) { AccountEditor(account: $0) }
             .alert("Not moved", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) { Button("OK") {} } message: { Text(problem ?? "") }
@@ -119,6 +129,33 @@ struct AccountsView: View {
                 .contextMenu { menu(account) }
         }
         .onMove(perform: reorder)
+    }
+
+    private func bars(_ list: [Account], _ balances: [UUID: Decimal], _ most: Decimal) -> some View {
+        ForEach(list) { account in
+            NavigationLink { AccountDetail(id: account.id) } label: { AccountBar(account: account, balance: balances[account.id] ?? 0, most: most) }
+                .accessibilityIdentifier("account-\(account.name)")
+                .swipeActions(edge: .trailing) { actions(account) }
+                .contextMenu { menu(account) }
+        }
+    }
+
+    private func pies(_ groups: [AccountGroup], _ visible: [Account], _ balances: [UUID: Decimal]) -> some View {
+        Section {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+                // Cards someone else pays hold no money of the user's own.
+                ForEach(groups.filter { !$0.accounts.allSatisfy { $0.type == .allowance } }) { group in
+                    Button { page = .group(group.name, group.accounts.map(\.id)) } label: { GroupPie(group: group, balances: balances) }
+                        .buttonStyle(PressStyle())
+                        .accessibilityIdentifier("pie-\(group.name)")
+                }
+            }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+        } footer: {
+            let db = store.db, owned = db.split(visible, by: .account, balances: balances), owed = db.split(visible, by: .account, side: .owed, balances: balances)
+            SplitNote(split: AccountSplit(parts: owned.parts + owed.parts, unrated: owned.unrated + owed.unrated, uncounted: owned.uncounted + owed.uncounted))
+        }
     }
 
     private func tiles(_ list: [Account], _ balances: [UUID: Decimal], _ trends: [UUID: [Double]]) -> some View {
