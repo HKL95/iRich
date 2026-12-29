@@ -2,236 +2,105 @@ import Charts
 import IRichCore
 import SwiftUI
 
-// What the cards with outside information show: the time, shares, news, weather, exchange rates, storage and countdowns.
-// The frame around them, with its title, menu, size and fold, belongs to the page.
+// The cards with outside information: the time, shares, news, weather, exchange rates, storage and countdowns.
+// The frame around them, with its title, menu, size and fold, is in CardBoard.swift.
 
-enum LiveKind: String, Codable, CaseIterable, Identifiable {
-    case clock, stocks, news, weather, rates, storage, countdown
-    var id: String { rawValue }
+extension CardKind {
+    static let live: [CardKind] = [clock, stocks, news, weather, rates, storage, countdown]
 
-    var title: LocalizedStringKey {
-        switch self {
-        case .clock: "Clock"
-        case .stocks: "Stock prices"
-        case .news: "News"
-        case .weather: "Weather"
-        case .rates: "Exchange rates"
-        case .storage: "Storage"
-        case .countdown: "Countdown"
+    private static let clock = CardKind("live.clock", "Clock", "The time here and in other cities", icon: "clock", group: .everyday, standard: .small) { ClockContent(card: $0) }
+        .choices { $card in Toggle("Show seconds", isOn: $card.flag("seconds")) }
+        .form { $card in
+            ChosenRows(title: "Cities", items: $card.list("zones", Card.usualZones), name: { TimeZone(identifier: $0)?.city ?? $0 }) { ZonePicker(chosen: $card.list("zones", Card.usualZones)) }
         }
-    }
-    var summary: LocalizedStringKey {
-        switch self {
-        case .clock: "The time here and in other cities"
-        case .stocks: "Shares, funds, indexes and coins you follow"
-        case .news: "Headlines, or news about a topic you choose"
-        case .weather: "Now and the next days, in a town you choose"
-        case .rates: "What other currencies cost today"
-        case .storage: "Free space on this device, and what iRich uses"
-        case .countdown: "Days until a date, such as payday or a trip"
+        .figure { _ in
+            TimelineView(.periodic(from: Calendar.current.startOfDay(for: Date()), by: 60)) { Text($0.date.formatted(date: .omitted, time: .shortened)).monospacedDigit() }
         }
-    }
-    var icon: String {
-        switch self {
-        case .clock: "clock"
-        case .stocks: "chart.line.uptrend.xyaxis"
-        case .news: "newspaper"
-        case .weather: "cloud.sun"
-        case .rates: "dollarsign.arrow.circlepath"
-        case .storage: "internaldrive"
-        case .countdown: "hourglass"
+
+    private static let stocks = CardKind("live.stocks", "Stock prices", "Shares, funds, indexes and coins you follow", icon: "chart.line.uptrend.xyaxis", group: .everyday) { StocksContent(card: $0) }
+        .choices { $card in RangePicker(range: $card.choice("range", Quote.Range.day)) }
+        .form { $card in
+            ChosenRows(title: "Following", items: $card.list("symbols", Card.usualSymbols), name: { LiveCenter.shared.fullName($0) }) { SymbolPicker(chosen: $card.list("symbols", Card.usualSymbols)) }
+            Section {} footer: { Text("Prices come from Yahoo Finance and can be 15 minutes late or more, depending on the exchange. Only the symbols you follow are sent, never your accounts or amounts.") }
         }
-    }
-    var hasOptions: Bool { self != .storage }
+        .page { StocksPage(card: $0) }
+        .figure { StocksFigure(card: $0) }
+
+    private static let news = CardKind("live.news", "News", "Headlines, or news about a topic you choose", icon: "newspaper", group: .everyday, isInteractive: true) { NewsContent(card: $0) }
+        .form { $card in
+            Section { TextField("Top stories", text: $card.text("topic")).autocorrectionDisabled().submitLabel(.done).accessibilityIdentifier("live-topic") } header: { Text("Topic") } footer: {
+                Text("Leave it empty for the top stories. Headlines come from Google News, which sees only the topic, your region and your language.")
+            }
+        }
+        .page { NewsPage(card: $0) }
+        .named { card, _ in card.topic.isEmpty ? nil : card.topic }
+
+    private static let weather = CardKind("live.weather", "Weather", "Now and the next days, in a town you choose", icon: "cloud.sun", group: .everyday, sizes: [.small, .medium], standard: .small) { WeatherContent(card: $0) }
+        .form { $card in
+            Section { NavigationLink { TownPicker(town: $card.town) } label: { LabeledContent("Town", value: card.town.name) } } footer: {
+                Text("Weather data by Open-Meteo.com. Your location isn't used, only the town you choose.")
+            }
+        }
+        .figure { WeatherFigure(card: $0) }
+
+    private static let rates = CardKind("live.rates", "Exchange rates", "What other currencies cost today", icon: "dollarsign.arrow.circlepath", group: .everyday) { RatesContent(card: $0) }
+        .form { $card in
+            ChosenRows(title: "Currencies", items: $card.list("currencies", Card.usualCurrencies), name: { "\($0)  \(Locale.current.localizedString(forCurrencyCode: $0) ?? "")" }) {
+                CodePicker(chosen: $card.list("currencies", Card.usualCurrencies))
+            }
+            Section {} footer: { Text("Rates come from Yahoo Finance. They are only shown here and don't change the rates your records use.") }
+        }
+
+    private static let storage = CardKind("live.storage", "Storage", "Free space on this device, and what iRich uses", icon: "internaldrive", group: .everyday, sizes: [.small, .medium], standard: .small) { StorageContent(isSmall: $0.isSmall) }
+
+    private static let countdown = CardKind("live.countdown", "Countdown", "Days until a date, such as payday or a trip", icon: "hourglass", group: .everyday, sizes: [.small, .medium], standard: .small) { CountdownContent(card: $0) }
+        .form { $card in
+            Section { DatePicker("Date", selection: $card.day, displayedComponents: .date) } footer: { Text("Give the card a name above, such as Payday.") }
+        }
+        .figure { DaysText(date: $0.day) }
 }
 
-/// What each card was set to show. Kept on this device, not with the records.
-struct LiveOptions: Codable, Hashable {
-    var zones = ["Europe/London", "America/New_York", "Asia/Tokyo"]
-    var showsSeconds = false
-    var symbols = ["^STI", "^GSPC", "AAPL", "BTC-USD"]
-    var range = Quote.Range.day
-    var topic = ""
-    var town = Town.singapore
-    var currencies = ["USD", "EUR", "MYR"]
-    var name = ""
-    var date = Calendar.current.date(byAdding: .month, value: 1, to: Calendar.current.startOfDay(for: Date())) ?? Date()
+/// What a live card was set to show, read from its saved options.
+extension Card {
+    static let usualZones = ["Europe/London", "America/New_York", "Asia/Tokyo"]
+    static let usualSymbols = ["^STI", "^GSPC", "AAPL", "BTC-USD"]
+    static let usualCurrencies = ["USD", "EUR", "MYR"]
+    private static let dayStyle = Date.ISO8601FormatStyle(timeZone: .current).year().month().day()
 
-    init() {}
-    /// Reads each choice by itself, so one that is missing or unknown doesn't lose the others.
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        func read<T: Decodable>(_ key: CodingKeys, _ standard: T) -> T { (try? c.decodeIfPresent(T.self, forKey: key)) ?? standard }
-        zones = read(.zones, zones); showsSeconds = read(.showsSeconds, showsSeconds)
-        symbols = read(.symbols, symbols); range = read(.range, range)
-        topic = read(.topic, topic); town = read(.town, town); currencies = read(.currencies, currencies)
-        name = read(.name, name); date = read(.date, date)
+    func list(_ key: String, _ fallback: [String]) -> [String] { options[key].map { $0.split(separator: "\n").map(String.init) } ?? fallback }
+
+    var topic: String { text("topic").trimmingCharacters(in: .whitespaces) }
+    var symbols: [String] { list("symbols", Card.usualSymbols) }
+    var range: Quote.Range { choice("range", .day) }
+
+    var town: Town {
+        get { options["town"].flatMap { try? JSONDecoder().decode(Town.self, from: Data($0.utf8)) } ?? .singapore }
+        set { options["town"] = (try? JSONEncoder().encode(newValue)).map { String(decoding: $0, as: UTF8.self) } }
+    }
+
+    /// The date a countdown runs to. A month from now until one is chosen.
+    var day: Date {
+        get {
+            let c = Calendar.current
+            return options["day"].flatMap { try? Date($0, strategy: Card.dayStyle) } ?? c.date(byAdding: .month, value: 1, to: c.startOfDay(for: Date())) ?? Date()
+        }
+        set { options["day"] = newValue.formatted(Card.dayStyle) }
     }
 }
 
-// MARK: Reading from the internet
-
-/// Keeps the last answer of each source, so a card has something to show at once and without a connection.
-@MainActor @Observable
-final class LiveCenter {
-    static let shared = LiveCenter()
-
-    private struct Saved: Codable {
-        var quotes: [String: Quote] = [:]
-        var news: [String: [Headline]] = [:]
-        var weather: [String: Weather] = [:]
-        var times: [String: Date] = [:]
-    }
-    private var saved: Saved
-    private(set) var failed: Set<String> = []
-    @ObservationIgnored private var loading: Set<String> = []
-    private let isDemo: Bool
-
-    private static let file = URL.cachesDirectory.appending(path: "live.json")
-    private nonisolated static let session: URLSession = {
-        // Nothing is kept between visits, so the sources can't follow the user with cookies.
-        let settings = URLSessionConfiguration.ephemeral
-        settings.timeoutIntervalForRequest = 15
-        // Yahoo turns away requests without a browser's name.
-        settings.httpAdditionalHeaders = ["User-Agent": "Mozilla/5.0"]
-        return URLSession(configuration: settings)
-    }()
-
-    private init() {
-        let isDemo = ProcessInfo.processInfo.arguments.contains("-demo")
-        self.isDemo = isDemo
-        saved = isDemo ? Saved() : (try? Data(contentsOf: Self.file)).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) } ?? Saved()
-        // Old answers for things no longer followed would pile up.
-        for (key, time) in saved.times where time < Date().addingTimeInterval(-14 * 86400) {
-            saved.times[key] = nil; saved.quotes[key] = nil; saved.news[key] = nil; saved.weather[key] = nil
-        }
-        if isDemo { fillDemo() }
-    }
-
-    nonisolated static func quoteKey(_ symbol: String, _ range: Quote.Range) -> String { "quote|\(symbol)|\(range.rawValue)" }
-    nonisolated static func newsKey(_ topic: String) -> String { "news|\(topic)" }
-
-    func quote(_ symbol: String, _ range: Quote.Range) -> Quote? { saved.quotes[Self.quoteKey(symbol, range)] }
-    func news(_ topic: String) -> [Headline]? { saved.news[Self.newsKey(topic)] }
-    func weather(_ town: Town) -> Weather? { saved.weather["weather|" + town.id] }
-    func time(_ key: String) -> Date? { saved.times[key] }
-
-    func loadQuotes(_ symbols: [String], _ range: Quote.Range) async {
-        await withTaskGroup(of: Void.self) { group in
-            for symbol in symbols {
-                group.addTask { await self.load(Self.quoteKey(symbol, range), Quote.link(symbol, range), age: 50, into: \.quotes, Quote.read) }
-            }
-        }
-    }
-
-    func loadNews(_ topic: String) async {
-        let region = Locale.current.region?.identifier ?? "SG"
-        await load(Self.newsKey(topic), Headline.feed(topic: topic, region: region, chinese: isChinese), age: 590, into: \.news) { Array(try Headline.read($0).prefix(30)) }
-    }
-
-    func loadWeather(_ town: Town) async { await load("weather|" + town.id, Weather.link(town), age: 1700, into: \.weather, Weather.read) }
-
-    var isChinese: Bool { Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true }
-
-    func search(_ text: String) async throws -> [SymbolMatch] {
-        guard let url = SymbolMatch.link(text) else { return [] }
-        return try SymbolMatch.read(await Self.fetch(url))
-    }
-
-    func towns(_ text: String) async throws -> [Town] {
-        guard let url = Town.link(text, chinese: isChinese) else { return [] }
-        return try Town.read(await Self.fetch(url))
-    }
-
-    private nonisolated static func fetch(_ url: URL) async throws -> Data {
-        let (data, response) = try await session.data(from: url)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-        return data
-    }
-
-    /// Asks again only when the last answer is older than `age` seconds. A failure keeps the last answer.
-    private func load<Value>(_ key: String, _ url: URL?, age: TimeInterval, into place: WritableKeyPath<Saved, [String: Value]>, _ read: @Sendable (Data) throws -> Value) async {
-        guard !isDemo, !loading.contains(key) else { return }
-        if !failed.contains(key), let last = saved.times[key], abs(last.timeIntervalSinceNow) < age { return }
-        guard let url else { failed.insert(key); return }
-        loading.insert(key)
-        defer { loading.remove(key) }
-        do {
-            let value = try read(await Self.fetch(url))
-            saved[keyPath: place][key] = value
-            saved.times[key] = Date()
-            failed.remove(key)
-            try? JSONEncoder().encode(saved).write(to: Self.file, options: .atomic)
-        } catch {
-            // A card that left the screen stops its request, which is not a failure.
-            if !Task.isCancelled { failed.insert(key) }
-        }
-    }
-
-    /// Made-up answers for the pictures and tests, which must not depend on a connection.
-    private func fillDemo() {
-        let now = Date()
-        func add(_ symbol: String, _ name: String, _ currency: String, _ price: Double, _ share: Double) {
-            let before = price / (1 + share)
-            let points = (0...40).map { i -> Quote.Point in
-                let x = Double(i) / 40
-                return Quote.Point(date: now.addingTimeInterval((x - 1) * 21600), price: before + (price - before) * x + before * 0.004 * sin(x * 17) * (1 - x))
-            }
-            for range in Quote.Range.allCases {
-                saved.quotes[Self.quoteKey(symbol, range)] = Quote(symbol: symbol, name: name, currency: currency, price: price, before: before, time: now, points: points)
-                saved.times[Self.quoteKey(symbol, range)] = now
-            }
-        }
-        add("^STI", "Sample Index", "SGD", 4100.2, 0.0042)
-        add("^GSPC", "Sample 500", "USD", 7000.5, -0.0031)
-        add("AAPL", "Sample Fruit Inc.", "USD", 250.1, 0.0127)
-        add("BTC-USD", "Sample Coin", "USD", 100_250, -0.0214)
-        add("USDSGD=X", "USD/SGD", "SGD", 1.2904, 0.0011)
-        add("EURSGD=X", "EUR/SGD", "SGD", 1.5012, -0.0023)
-        add("MYRSGD=X", "MYR/SGD", "SGD", 0.3105, 0.0008)
-        saved.news[Self.newsKey("")] = ["Sample headline about interest rates and savings", "Sample headline about train fares next year", "Sample headline about a new hawker centre", "Sample headline about travel in the holidays", "Sample headline about shares"].enumerated().map {
-            Headline(title: $1, source: "Sample News", link: URL(string: "https://example.com/\($0)")!, date: now.addingTimeInterval(Double($0) * -2700 - 600))
-        }
-        saved.times[Self.newsKey("")] = now
-        let c = Calendar.current, format = DateFormatter()
-        format.locale = Locale(identifier: "en_US_POSIX"); format.dateFormat = "yyyy-MM-dd"
-        saved.weather["weather|" + Town.singapore.id] = Weather(now: 29, code: 2, isDay: true, days: [2, 61, 95, 3, 0].enumerated().map {
-            Weather.Day(date: format.string(from: c.date(byAdding: .day, value: $0, to: now)!), code: $1, high: 32 - Double($0 % 3), low: 25)
-        })
-        saved.times["weather|" + Town.singapore.id] = now
+extension Binding where Value == Card {
+    func list(_ key: String, _ fallback: [String]) -> Binding<[String]> {
+        Binding<[String]>(get: { wrappedValue.list(key, fallback) }, set: { wrappedValue.options[key] = $0.joined(separator: "\n") })
     }
 }
 
 // MARK: Card contents
 
-/// The inside of a card. `isSmall` is a card of half the page's width.
-struct LiveContent: View {
-    var kind: LiveKind
-    var options: LiveOptions
-    var isSmall = false
-
-    var body: some View {
-        Group {
-            switch kind {
-            case .clock: ClockContent(options: options, isSmall: isSmall)
-            case .stocks: StocksContent(symbols: options.symbols, range: options.range, isSmall: isSmall)
-            case .news: NewsContent(topic: options.topic, isSmall: isSmall)
-            case .weather: WeatherContent(town: options.town, isSmall: isSmall)
-            case .rates: RatesContent(currencies: options.currencies, isSmall: isSmall)
-            case .storage: StorageContent(isSmall: isSmall)
-            case .countdown: CountdownContent(options: options, isSmall: isSmall)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityIdentifier("live-\(kind.rawValue)")
-    }
-}
-
 private extension View {
-    /// Loads now, and again every so often while the card is on the screen.
-    func keepsLoading<ID: Equatable>(_ id: ID, every seconds: Double, _ load: @escaping @MainActor () async -> Void) -> some View {
+    /// Loads now, and again every so often while the card is on the screen. A card in the gallery never loads.
+    func keepsLoading<ID: Equatable>(_ id: ID, every seconds: Double, unless isPreview: Bool = false, _ load: @escaping @MainActor () async -> Void) -> some View {
         task(id: id) {
-            while !Task.isCancelled {
+            while !Task.isCancelled, !isPreview {
                 await load()
                 try? await Task.sleep(for: .seconds(seconds))
             }
@@ -241,13 +110,14 @@ private extension View {
 
 /// Says when the figures are from, and when the last try to renew them failed.
 private struct LiveStatus: View {
+    @Environment(\.isCardPreview) private var isPreview
     var keys: [String]
 
     var body: some View {
-        let live = LiveCenter.shared, oldest = keys.compactMap(live.time).min(), hasFailed = keys.contains(where: live.failed.contains)
+        let live = LiveCenter.shared, oldest = keys.compactMap(live.time).min(), hasFailed = !isPreview && keys.contains(where: live.failed.contains)
         HStack(spacing: 4) {
             if hasFailed { Image(systemName: "wifi.exclamationmark") }
-            if let oldest {
+            if isPreview { Text("Example") } else if let oldest {
                 let time = Calendar.current.isDateInToday(oldest) ? oldest.formatted(date: .omitted, time: .shortened) : oldest.formatted(.dateTime.day().month().hour().minute())
                 if hasFailed { Text("Couldn't update since \(time)") } else { Text("Updated \(time)") }
             } else if hasFailed { Text("Couldn't connect") } else { Text("Loading") }
@@ -257,30 +127,28 @@ private struct LiveStatus: View {
 }
 
 private struct ClockContent: View {
-    var options: LiveOptions
-    var isSmall: Bool
+    var card: Card
 
     var body: some View {
-        TimelineView(.periodic(from: Calendar.current.startOfDay(for: Date()), by: options.showsSeconds ? 1 : 60)) { line in
-            let now = line.date, here = TimeZone.current, minutes = Date.FormatStyle.dateTime.hour().minute()
+        let showsSeconds = card.flag("seconds"), zones = card.list("zones", Card.usualZones).prefix(card.isSmall ? 2 : card.size == .medium ? 4 : 30)
+        TimelineView(.periodic(from: Calendar.current.startOfDay(for: Date()), by: showsSeconds ? 1 : 60)) { line in
+            let now = line.date, minutes = Date.FormatStyle.dateTime.hour().minute()
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(now.formatted(options.showsSeconds ? minutes.second() : minutes))
-                        .font(.system(isSmall ? .title2 : .largeTitle, design: .rounded).weight(.bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                    Text(now.formatted(showsSeconds ? minutes.second() : minutes))
+                        .font(.system(card.isSmall ? .title2 : .largeTitle, design: .rounded).weight(.bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                     Text(now.formatted(.dateTime.weekday(.wide).day().month())).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .accessibilityElement(children: .combine)
-                ForEach(options.zones.prefix(isSmall ? 2 : 6), id: \.self) { id in
-                    if let zone = TimeZone(identifier: id) { row(zone, now, here) }
-                }
+                ForEach(zones, id: \.self) { id in if let zone = TimeZone(identifier: id) { row(zone, now) } }
             }
         }
     }
 
-    private func row(_ zone: TimeZone, _ now: Date, _ here: TimeZone) -> some View {
+    private func row(_ zone: TimeZone, _ now: Date) -> some View {
         var style = Date.FormatStyle.dateTime.hour().minute()
         style.timeZone = zone
-        let hours = Clock.ahead(zone, of: here, at: now), shift = Clock.dayShift(zone, from: here, at: now)
+        let hours = Clock.ahead(zone, of: .current, at: now), shift = Clock.dayShift(zone, from: .current, at: now)
         let day = shift > 0 ? String(localized: "Tomorrow") : shift < 0 ? String(localized: "Yesterday") : String(localized: "Today")
         let gap = (hours < 0 ? "-" : "+") + abs(hours).formatted(.number.precision(.fractionLength(0...2)))
         return HStack {
@@ -291,7 +159,7 @@ private struct ClockContent: View {
             Spacer(minLength: 4)
             Text(now.formatted(style)).fontWeight(.medium).monospacedDigit()
         }
-        .font(isSmall ? .caption : .subheadline)
+        .font(card.isSmall ? .caption : .subheadline)
         .accessibilityElement(children: .combine)
     }
 }
@@ -323,7 +191,9 @@ private struct PriceLine: View {
 
 private extension Quote {
     var tint: Color { change ?? 0 < 0 ? .expense : .income }
-    var priceText: String { price.formatted(.number.precision(.fractionLength(abs(price) < 10 ? 4 : 2))) }
+    var priceText: String { text(price) }
+    /// With as many decimals as the price needs.
+    func text(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(abs(price) < 10 ? 4 : 2))) }
 }
 
 /// A percentage with an arrow, so a rise and a fall differ by more than their colour.
@@ -367,12 +237,12 @@ private struct QuoteRow: View {
 }
 
 private struct StocksContent: View {
-    var symbols: [String]
-    var range: Quote.Range
-    var isSmall: Bool
+    @Environment(\.isCardPreview) private var isPreview
+    var card: Card
 
     var body: some View {
-        let shown = Array(symbols.prefix(isSmall ? 3 : 12)), live = LiveCenter.shared
+        let isSmall = card.isSmall, range = card.range, live = LiveCenter.source(isPreview)
+        let shown = Array(card.symbols.prefix(isSmall ? 3 : card.size == .medium ? 5 : 30))
         VStack(alignment: .leading, spacing: isSmall ? 8 : 10) {
             if shown.isEmpty { Text("Choose what to follow in this card's options.").font(.footnote).foregroundStyle(.secondary) }
             ForEach(shown, id: \.self) { symbol in
@@ -381,67 +251,187 @@ private struct StocksContent: View {
             }
             if !shown.isEmpty { LiveStatus(keys: shown.map { LiveCenter.quoteKey($0, range) }) }
         }
-        .keepsLoading(shown + [range.rawValue], every: 60) { await live.loadQuotes(shown, range) }
+        .keepsLoading(shown + [range.rawValue], every: 60, unless: isPreview) { await live.loadQuotes(shown, range) }
+    }
+}
+
+private struct StocksFigure: View {
+    var card: Card
+
+    var body: some View {
+        let live = LiveCenter.shared, range = card.range, first = Array(card.symbols.prefix(1))
+        HStack(spacing: 5) {
+            if let symbol = first.first, let share = live.quote(symbol, range)?.share { Text(verbatim: symbol); ShareText(share: share) }
+        }
+        .keepsLoading(first + [range.rawValue], every: 60) { await live.loadQuotes(first, range) }
+    }
+}
+
+/// Everything the card follows, with larger charts and any range.
+private struct StocksPage: View {
+    var card: Card
+    @State private var range: Quote.Range
+
+    init(card: Card) {
+        self.card = card
+        _range = State(initialValue: card.range)
+    }
+
+    var body: some View {
+        let symbols = card.symbols, live = LiveCenter.shared
+        List {
+            Section { RangePicker(range: $range).pickerStyle(.segmented) }
+            ForEach(symbols, id: \.self) { symbol in Section { StockDetail(symbol: symbol, quote: live.quote(symbol, range)) } }
+            if !symbols.isEmpty { Section {} footer: { LiveStatus(keys: symbols.map { LiveCenter.quoteKey($0, range) }) } }
+        }
+        .listLook()
+        .refreshable { await live.loadQuotes(symbols, range, isAsked: true) }
+        .keepsLoading(symbols + [range.rawValue], every: 60) { await live.loadQuotes(symbols, range) }
+        .navigationTitle("Stock prices").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct StockDetail: View {
+    var symbol: String
+    var quote: Quote?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: quote?.name ?? symbol).font(.headline).lineLimit(1)
+                    Text(verbatim: [symbol, quote?.currency ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text(verbatim: quote?.priceText ?? "–").font(.title3.weight(.semibold)).monospacedDigit()
+                    if let share = quote?.share { ShareText(share: share).font(.caption.weight(.medium)) }
+                }
+            }
+            if let quote, quote.points.count > 1, let low = quote.points.map(\.price).min(), let high = quote.points.map(\.price).max() {
+                PriceLine(quote: quote).frame(height: 110)
+                HStack { Text("Low \(quote.text(low))"); Spacer(); Text("High \(quote.text(high))") }.font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
 private struct RatesContent: View {
     @Environment(Store.self) private var store
-    var currencies: [String]
-    var isSmall: Bool
+    @Environment(\.isCardPreview) private var isPreview
+    var card: Card
 
     var body: some View {
-        let base = store.db.settings.baseCurrency, live = LiveCenter.shared
-        let shown = Array(currencies.filter { $0 != base }.prefix(isSmall ? 3 : 12)), pairs = shown.map { "\($0)\(base)=X" }
+        let base = store.db.settings.baseCurrency, isSmall = card.isSmall, live = LiveCenter.source(isPreview)
+        let shown = Array(card.list("currencies", Card.usualCurrencies).filter { $0 != base }.prefix(isSmall ? 3 : card.size == .medium ? 5 : 30)), pairs = shown.map { "\($0)\(base)=X" }
         VStack(alignment: .leading, spacing: isSmall ? 8 : 10) {
             if shown.isEmpty { Text("Choose what to follow in this card's options.").font(.footnote).foregroundStyle(.secondary) }
-            ForEach(Array(zip(shown, pairs)), id: \.0) { code, pair in
-                QuoteRow(title: "1 \(code)", detail: Locale.current.localizedString(forCurrencyCode: code) ?? code, quote: live.quote(pair, .day), isSmall: isSmall)
+            ForEach(shown, id: \.self) { code in
+                QuoteRow(title: "1 \(code)", detail: Locale.current.localizedString(forCurrencyCode: code) ?? code, quote: live.quote("\(code)\(base)=X", .day), isSmall: isSmall)
             }
             if !shown.isEmpty {
-                HStack(spacing: 4) { Text(verbatim: "\(base) ·"); LiveStatus(keys: pairs.map { LiveCenter.quoteKey($0, .day) }) }.font(.caption2).foregroundStyle(.secondary)
+                HStack(spacing: 4) { Text(verbatim: "\(base) ·").font(.caption2).foregroundStyle(.secondary); LiveStatus(keys: pairs.map { LiveCenter.quoteKey($0, .day) }) }
             }
         }
-        .keepsLoading(pairs, every: 60) { await live.loadQuotes(pairs, .day) }
+        .keepsLoading(pairs, every: 60, unless: isPreview) { await live.loadQuotes(pairs, .day) }
     }
 }
 
 private struct NewsContent: View {
-    @Environment(\.openURL) private var openURL
-    var topic: String
-    var isSmall: Bool
+    @Environment(\.isCardPreview) private var isPreview
+    var card: Card
 
     var body: some View {
-        let live = LiveCenter.shared, news = live.news(topic) ?? []
-        VStack(alignment: .leading, spacing: isSmall ? 8 : 12) {
-            ForEach(news.prefix(isSmall ? 2 : 5)) { item in
-                Button { openURL(item.link) } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: item.title).font(isSmall ? .caption : .subheadline).lineLimit(isSmall ? 3 : 2).multilineTextAlignment(.leading).foregroundStyle(Color.primary)
-                        HStack(spacing: 4) {
-                            Text(verbatim: item.source).lineLimit(1)
-                            if let date = item.date { Text(verbatim: "· " + date.formatted(.relative(presentation: .numeric, unitsStyle: .narrow))).lineLimit(1).layoutPriority(1) }
-                        }
-                        .font(.caption2).foregroundStyle(Color.secondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                }
-                .buttonStyle(PressStyle())
-                .accessibilityHint("Opens in your browser")
+        let topic = isPreview ? "" : card.topic, live = LiveCenter.source(isPreview), news = live.news(topic) ?? []
+        VStack(alignment: .leading, spacing: card.isSmall ? 8 : 12) {
+            ForEach(news.prefix(card.isSmall ? 2 : card.size == .medium ? 3 : 8)) { item in
+                // A small card opens the page with all headlines, so its lines are only text.
+                if card.isSmall { HeadlineText(item: item, isSmall: true) } else { HeadlineLink(item: item) }
             }
             if news.isEmpty, live.time(LiveCenter.newsKey(topic)) != nil { Text("No news about this topic.").font(.footnote).foregroundStyle(.secondary) }
             LiveStatus(keys: [LiveCenter.newsKey(topic)])
         }
+        .keepsLoading(topic, every: 600, unless: isPreview) {
+            // Waits until typing a new topic pauses.
+            try? await Task.sleep(for: .milliseconds(400))
+            if !Task.isCancelled { await live.loadNews(topic) }
+        }
+    }
+}
+
+private struct HeadlineText: View {
+    var item: Headline
+    var isSmall = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: item.title).font(isSmall ? .caption : .subheadline).lineLimit(isSmall ? 2 : 3).multilineTextAlignment(.leading).foregroundStyle(Color.primary)
+            HStack(spacing: 4) {
+                Text(verbatim: item.source).lineLimit(1)
+                if let date = item.date { Text(verbatim: "· " + date.formatted(.relative(presentation: .numeric, unitsStyle: .narrow))).lineLimit(1).layoutPriority(1) }
+            }
+            .font(.caption2).foregroundStyle(Color.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+}
+
+private struct HeadlineLink: View {
+    @Environment(\.openURL) private var openURL
+    var item: Headline
+
+    var body: some View {
+        Button { openURL(item.link) } label: { HeadlineText(item: item) }
+            .buttonStyle(PressStyle())
+            .accessibilityHint("Opens in your browser")
+            .accessibilityIdentifier("headline")
+    }
+}
+
+private struct NewsPage: View {
+    var card: Card
+
+    var body: some View {
+        let topic = card.topic, live = LiveCenter.shared
+        List {
+            Section { ForEach(live.news(topic) ?? []) { HeadlineLink(item: $0) } } footer: { LiveStatus(keys: [LiveCenter.newsKey(topic)]) }
+        }
+        .listLook()
+        .refreshable { await live.loadNews(topic, isAsked: true) }
         .keepsLoading(topic, every: 600) { await live.loadNews(topic) }
+        .navigationTitle(topic.isEmpty ? String(localized: "News") : topic).navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// In the units the iPhone uses.
+private func degrees(_ celsius: Double) -> String {
+    Measurement(value: celsius, unit: UnitTemperature.celsius)
+        .formatted(.measurement(width: .narrow, usage: .weather, numberFormatStyle: FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0))))
+}
+
+private struct WeatherFigure: View {
+    var card: Card
+
+    var body: some View {
+        let live = LiveCenter.shared, town = card.town
+        HStack(spacing: 5) {
+            if let weather = live.weather(town) {
+                Image(systemName: Weather.icon(weather.code, isDay: weather.isDay)).symbolRenderingMode(.multicolor)
+                Text(verbatim: degrees(weather.now))
+            }
+        }
+        .keepsLoading(town, every: 1800) { await live.loadWeather(town) }
     }
 }
 
 private struct WeatherContent: View {
-    var town: Town
-    var isSmall: Bool
+    @Environment(\.isCardPreview) private var isPreview
+    var card: Card
 
     var body: some View {
-        let live = LiveCenter.shared
+        let isSmall = card.isSmall, live = LiveCenter.source(isPreview), town = isPreview ? .singapore : card.town
         VStack(alignment: .leading, spacing: 10) {
             Text(verbatim: town.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             if let weather = live.weather(town) {
@@ -475,12 +465,7 @@ private struct WeatherContent: View {
             }
             LiveStatus(keys: ["weather|" + town.id])
         }
-        .keepsLoading(town, every: 1800) { await live.loadWeather(town) }
-    }
-
-    /// In the units the iPhone uses.
-    private func degrees(_ celsius: Double) -> String {
-        Measurement(value: celsius, unit: UnitTemperature.celsius).formatted(.measurement(width: .narrow, usage: .weather, numberFormatStyle: FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0))))
+        .keepsLoading(town, every: 1800, unless: isPreview) { await live.loadWeather(town) }
     }
 
     private func weekday(_ day: String) -> String {
@@ -528,63 +513,38 @@ private struct StorageContent: View {
     private func size(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file)) }
 }
 
-private struct CountdownContent: View {
-    var options: LiveOptions
-    var isSmall: Bool
+/// Checked every minute, so the count changes at midnight.
+private struct DaysText: View {
+    var date: Date
 
     var body: some View {
-        // Checked every minute, so the count changes at midnight.
         TimelineView(.periodic(from: Calendar.current.startOfDay(for: Date()), by: 60)) { line in
-            let days = Clock.daysUntil(options.date, now: line.date, .current)
-            VStack(alignment: .leading, spacing: 2) {
-                if !options.name.isEmpty { Text(verbatim: options.name).font(.subheadline.weight(.medium)).lineLimit(1) }
-                Group {
-                    if days == 0 { Text("Today") } else if days == 1 { Text("Tomorrow") } else if days == -1 { Text("Yesterday") } else if days > 0 { Text("In \(days) days") } else { Text("\(-days) days ago") }
-                }
-                .font(.system(isSmall ? .title2 : .largeTitle, design: .rounded).weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
-                Text(options.date.formatted(date: .complete, time: .omitted)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-            }
-            .accessibilityElement(children: .combine)
+            let days = Clock.daysUntil(date, now: line.date, .current)
+            if days == 0 { Text("Today") } else if days == 1 { Text("Tomorrow") } else if days == -1 { Text("Yesterday") } else if days > 0 { Text("In \(days) days") } else { Text("\(-days) days ago") }
         }
+    }
+}
+
+private struct CountdownContent: View {
+    var card: Card
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            DaysText(date: card.day).font(.system(card.isSmall ? .title2 : .largeTitle, design: .rounded).weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
+            Text(card.day.formatted(date: .complete, time: .omitted)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
 // MARK: Options
 
-/// The rows that change what a card shows, for a Form or List.
-struct LiveOptionRows: View {
-    var kind: LiveKind
-    @Binding var options: LiveOptions
+private struct RangePicker: View {
+    @Binding var range: Quote.Range
 
     var body: some View {
-        switch kind {
-        case .clock:
-            Section { Toggle("Show seconds", isOn: $options.showsSeconds) }
-            ChosenRows(title: "Cities", items: $options.zones, name: { TimeZone(identifier: $0)?.city ?? $0 }) { ZonePicker(chosen: $options.zones) }
-        case .stocks:
-            Section {
-                Picker("Range", selection: $options.range) {
-                    Text("1 day").tag(Quote.Range.day); Text("5 days").tag(Quote.Range.week); Text("1 month").tag(Quote.Range.month); Text("1 year").tag(Quote.Range.year)
-                }
-            }
-            ChosenRows(title: "Following", items: $options.symbols, name: { symbol in
-                LiveCenter.shared.quote(symbol, options.range).map { "\(symbol)  \($0.name)" } ?? symbol
-            }) { SymbolPicker(chosen: $options.symbols) }
-            Section {} footer: { Text("Prices come from Yahoo Finance and can be 15 minutes late or more, depending on the exchange. Only the symbols you follow are sent, never your accounts or amounts.") }
-        case .news:
-            Section { TextField("Top stories", text: $options.topic).autocorrectionDisabled().submitLabel(.done) } header: { Text("Topic") } footer: {
-                Text("Leave it empty for the top stories. Headlines come from Google News, which sees only the topic, your region and your language.")
-            }
-        case .weather:
-            Section { NavigationLink { TownPicker(town: $options.town) } label: { LabeledContent("Town", value: options.town.name) } } footer: {
-                Text("Weather data by Open-Meteo.com. Your location isn't used, only the town you choose.")
-            }
-        case .rates:
-            ChosenRows(title: "Currencies", items: $options.currencies, name: { "\($0)  \(Locale.current.localizedString(forCurrencyCode: $0) ?? "")" }) { CodePicker(chosen: $options.currencies) }
-            Section {} footer: { Text("Rates come from Yahoo Finance. They are only shown here and don't change the rates your records use.") }
-        case .countdown:
-            Section { TextField("Name", text: $options.name); DatePicker("Date", selection: $options.date, displayedComponents: .date) }
-        case .storage: EmptyView()
+        Picker("Range", selection: $range) {
+            Text("1 day").tag(Quote.Range.day); Text("5 days").tag(Quote.Range.week); Text("1 month").tag(Quote.Range.month); Text("1 year").tag(Quote.Range.year)
         }
     }
 }

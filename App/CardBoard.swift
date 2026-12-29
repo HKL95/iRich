@@ -132,6 +132,7 @@ enum CardCatalog {
     /// One line for each file that brings kinds.
     static let all: [CardKind] = [
         CardKind.statistics,
+        CardKind.live,
     ].flatMap { $0 }
 
     private static let byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })

@@ -1272,3 +1272,7 @@ Fold all=全部收起
 Unfold all=全部展开
 Back to the standard cards=恢复标准卡片
 Arrange cards=排列卡片
+Example=示例
+Low %@=最低 %@
+High %@=最高 %@
+Give the card a name above, such as Payday.=在上方为卡片命名，例如“发薪日”。
