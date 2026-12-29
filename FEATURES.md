@@ -34,7 +34,7 @@ The lists come from each app's App Store page and iCost's help site.
 | Installment purchases with interest | Yes | Not listed |
 | Loans with four repayment methods and rate changes | Yes | Not listed |
 | Savings: fixed, flexible, 52 weeks and 365 days | Yes | Not listed |
-| Reimbursements, including part payments | Yes | Not listed |
+| Claims for money someone will pay back, including part payments | Yes | Not listed |
 | Refunds linked to the original expense | Yes | Not listed |
 | Tags, payees, places, notes and photos | Yes | Yes |
 | Search with filters | Yes | Yes |
@@ -70,7 +70,7 @@ Checked against iCost's App Store page and update history on 2026-12-28. Those n
 - **When you spend:** average for each weekday, and a grid of weekdays and hours
 - **Categories over time:** your biggest categories month by month, together or alone
 - **What changed:** the categories that rose or fell most, over the same number of days
-- **Share of income kept:** month by month
+- **Savings rate:** the share of income you did not spend, month by month
 - **Purchase sizes:** how many purchases fall in each price range
 
 All of them answer to touch, and most lead to the records behind a part.

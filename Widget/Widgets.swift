@@ -123,7 +123,7 @@ struct PayableWidgetView: View {
     var body: some View {
         let rows = (entry.data?.payables ?? []).filter { $0.due >= Calendar.current.startOfDay(for: entry.date) }
         VStack(alignment: .leading, spacing: 8) {
-            Text("Cards to pay").font(.caption).foregroundStyle(.secondary)
+            Text("Card payments due").font(.caption).foregroundStyle(.secondary)
             if rows.isEmpty { Text("Nothing due").font(.headline) }
             ForEach(rows.prefix(family == .systemSmall ? 2 : 3), id: \.self) { p in
                 VStack(alignment: .leading, spacing: 1) {
@@ -141,7 +141,7 @@ struct PayableWidgetView: View {
 struct PayableWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "payable", provider: Provider()) { PayableWidgetView(entry: $0).containerBackground(.background, for: .widget).widgetURL(URL(string: "irich://accounts")) }
-            .configurationDisplayName("Cards to pay")
+            .configurationDisplayName("Card payments due")
             .description("Credit card statements still to be paid.")
             .supportedFamilies([.systemSmall, .systemMedium])
     }

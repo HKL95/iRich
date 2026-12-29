@@ -14,7 +14,7 @@ public enum EntryProblem: String, Error, CaseIterable, Sendable {
     case sameAccount = "Choose two different accounts."
     case refundTooLarge = "The refund is larger than the expense."
     case hasRefunds = "This expense already has refunds. Remove them before making it smaller or changing its type."
-    case settled = "This record is part of a reimbursement. Delete the reimbursement first to change it."
+    case settled = "This claim has been paid back. To change it, first delete its Claim received record."
     case ledger = "That ledger no longer exists."
 }
 
@@ -128,7 +128,7 @@ public extension Database {
             var t = Transaction(ledgerID: original.ledgerID, kind: gap > 0 ? .expense : .income, amount: abs(gap), currency: original.currency, date: date)
             t.categoryID = gap > 0 ? original.categoryID : nil
             t.payee = original.payee
-            t.note = gap > 0 ? tr("Not reimbursed") : tr("Reimbursed above cost")
+            t.note = gap > 0 ? tr("Not paid back") : tr("Extra money from the claim")
             t.source = .claimDifference
             t.sourceID = id
             transactions.append(t)
@@ -138,7 +138,7 @@ public extension Database {
         var payment = Transaction(ledgerID: original.ledgerID, kind: .income, amount: received, currency: original.currency, date: date)
         payment.accountID = accountID
         payment.payee = original.payee
-        payment.note = tr("Reimbursement") + (original.note.isEmpty ? "" : ": \(original.note)")
+        payment.note = tr("Claim received") + (original.note.isEmpty ? "" : ": \(original.note)")
         payment.claimOf = id
         payment.source = .claimPayment
         transactions.append(payment)

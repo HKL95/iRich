@@ -12,9 +12,9 @@ struct AccountEntity: AppEntity {
     @Property(title: "Balance") var balance: Double
     @Property(title: "Currency") var currency: String
     @Property(title: "Type") var type: String
-    @Property(title: "Statement to pay") var statementDue: Double?
+    @Property(title: "Statement amount due") var statementDue: Double?
     @Property(title: "Due date") var dueDate: Date?
-    @Property(title: "Credit available") var available: Double?
+    @Property(title: "Available credit") var available: Double?
     var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
 
     init(_ account: Account, balance: Decimal, credit: CreditStatus?) {
@@ -122,8 +122,8 @@ enum SpanChoice: String, AppEnum {
 
 enum FigureChoice: String, AppEnum {
     case expense, income, balance
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Figure"
-    static let caseDisplayRepresentations: [FigureChoice: DisplayRepresentation] = [.expense: "Spending", .income: "Income", .balance: "Left over"]
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "What to get"
+    static let caseDisplayRepresentations: [FigureChoice: DisplayRepresentation] = [.expense: "Spending", .income: "Income", .balance: "Balance left"]
 }
 
 enum ScreenChoice: String, AppEnum {
@@ -136,7 +136,7 @@ enum ScreenChoice: String, AppEnum {
 
 enum SaveChoice: String, AppEnum {
     case save, ask, open
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Saving"
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "How to save"
     static let caseDisplayRepresentations: [SaveChoice: DisplayRepresentation] = [.save: "Save right away", .ask: "Ask me first", .open: "Open in iRich to check"]
 }
 
@@ -267,9 +267,9 @@ struct AddExpenseIntent: AppIntent {
     @Parameter(title: "Ledger") var ledger: LedgerEntity?
     @Parameter(title: "Currency", description: "A code such as USD. Leave it empty to use the account's currency.") var currency: String?
     @Parameter(title: "Discount") var discount: Double?
-    @Parameter(title: "To be reimbursed", default: false) var claim: Bool
-    @Parameter(title: "Leave out of budgets", default: false) var noBudget: Bool
-    @Parameter(title: "Saving", default: .save) var saving: SaveChoice
+    @Parameter(title: "To claim", default: false) var claim: Bool
+    @Parameter(title: "Exclude from budget", default: false) var noBudget: Bool
+    @Parameter(title: "How to save", default: .save) var saving: SaveChoice
 
     static var parameterSummary: some ParameterSummary {
         Summary("Add an expense of \(\.$amount)") {
@@ -299,7 +299,7 @@ struct AddIncomeIntent: AppIntent {
     @Parameter(title: "Tags") var tags: [String]?
     @Parameter(title: "Ledger") var ledger: LedgerEntity?
     @Parameter(title: "Currency", description: "A code such as USD. Leave it empty to use the account's currency.") var currency: String?
-    @Parameter(title: "Saving", default: .save) var saving: SaveChoice
+    @Parameter(title: "How to save", default: .save) var saving: SaveChoice
 
     static var parameterSummary: some ParameterSummary {
         Summary("Add income of \(\.$amount)") {
@@ -329,7 +329,7 @@ struct AddTransferIntent: AppIntent {
     @Parameter(title: "Date") var date: Date?
     @Parameter(title: "Tags") var tags: [String]?
     @Parameter(title: "Ledger") var ledger: LedgerEntity?
-    @Parameter(title: "Saving", default: .save) var saving: SaveChoice
+    @Parameter(title: "How to save", default: .save) var saving: SaveChoice
 
     static var parameterSummary: some ParameterSummary {
         Summary("Transfer \(\.$amount) from \(\.$from) to \(\.$to)") { \.$note; \.$fee; \.$received; \.$date; \.$tags; \.$ledger; \.$saving }
@@ -355,7 +355,7 @@ struct RecordPaymentIntent: AppIntent {
     @Parameter(title: "Category", description: "Leave it empty to use the category you last chose for this shop.") var category: CategoryEntity?
     @Parameter(title: "Tags") var tags: [String]?
     @Parameter(title: "Ledger") var ledger: LedgerEntity?
-    @Parameter(title: "Saving", default: .save) var saving: SaveChoice
+    @Parameter(title: "How to save", default: .save) var saving: SaveChoice
 
     static var parameterSummary: some ParameterSummary {
         Summary("Record a payment of \(\.$amount) at \(\.$merchant) with \(\.$card)") { \.$category; \.$tags; \.$ledger; \.$saving }
@@ -396,7 +396,7 @@ struct RecordTextIntent: AppIntent {
     static let description = IntentDescription("Reads a sentence or a bank message, such as “lunch 12.50 yesterday”, and records it.")
 
     @Parameter(title: "Text", requestValueDialog: "What should I record?") var text: String
-    @Parameter(title: "Saving", default: .save) var saving: SaveChoice
+    @Parameter(title: "How to save", default: .save) var saving: SaveChoice
     static var parameterSummary: some ParameterSummary { Summary("Record \(\.$text)") { \.$saving } }
 
     @MainActor
@@ -413,7 +413,7 @@ struct RecordPictureIntent: AppIntent {
     static let description = IntentDescription("Reads a receipt or a payment screenshot and records it. Put Take Screenshot before it to record what is on screen.")
 
     @Parameter(title: "Picture", supportedContentTypes: [.image]) var picture: IntentFile
-    @Parameter(title: "Saving", default: .save) var saving: SaveChoice
+    @Parameter(title: "How to save", default: .save) var saving: SaveChoice
     static var parameterSummary: some ParameterSummary { Summary("Record from \(\.$picture)") { \.$saving } }
 
     @MainActor
@@ -435,7 +435,7 @@ struct UseTemplateIntent: AppIntent {
     @Parameter(title: "Template") var template: TemplateEntity
     @Parameter(title: "Amount", description: "Leave it empty to use the amount in the template.") var amount: Double?
     @Parameter(title: "Date") var date: Date?
-    @Parameter(title: "Saving", default: .save) var saving: SaveChoice
+    @Parameter(title: "How to save", default: .save) var saving: SaveChoice
     static var parameterSummary: some ParameterSummary { Summary("Record \(\.$template)") { \.$amount; \.$date; \.$saving } }
 
     @MainActor

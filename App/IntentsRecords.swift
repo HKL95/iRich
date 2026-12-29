@@ -25,7 +25,7 @@ struct RecordEntity: AppEntity {
     @Property(title: "Tags") var tags: [String]
     @Property(title: "Date") var date: Date
     @Property(title: "Ledger") var ledger: String
-    @Property(title: "To be reimbursed") var claim: Bool
+    @Property(title: "To claim") var claim: Bool
 
     var displayRepresentation: DisplayRepresentation {
         let name = payee.isEmpty ? (note.isEmpty ? category : note) : payee
@@ -175,7 +175,7 @@ struct ChangeRecordsIntent: AppIntent {
 
 struct DeleteRecordsIntent: AppIntent {
     static let title: LocalizedStringResource = "Delete Records"
-    static let description = IntentDescription("Deletes records, along with any refunds and reimbursements linked to them.")
+    static let description = IntentDescription("Deletes records, along with their refunds and claim payments.")
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     @Parameter(title: "Records") var records: [RecordEntity]
@@ -237,34 +237,34 @@ struct RecordRefundIntent: AppIntent {
 }
 
 struct RecordReimbursementIntent: AppIntent {
-    static let title: LocalizedStringResource = "Record a Reimbursement"
-    static let description = IntentDescription("Records the money you got back for an expense marked as to be reimbursed.")
+    static let title: LocalizedStringResource = "Mark Claim as Paid Back"
+    static let description = IntentDescription("Records the money you got back for an expense marked To claim.")
 
     @Parameter(title: "Expense") var record: RecordEntity
     @Parameter(title: "Amount", description: "Leave it empty if you got all of it back.") var amount: Double?
     @Parameter(title: "Account") var account: AccountEntity?
-    static var parameterSummary: some ParameterSummary { Summary("Record a reimbursement for \(\.$record)") { \.$amount; \.$account } }
+    static var parameterSummary: some ParameterSummary { Summary("Mark \(\.$record) as paid back") { \.$amount; \.$account } }
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let store = Store.shared
         guard let expense = store.db.transaction(record.id), expense.claim == .pending else {
-            throw IntentProblem(localizedStringResource: "Choose an expense that is waiting to be reimbursed.")
+            throw IntentProblem(localizedStringResource: "Choose an expense marked To claim.")
         }
         let value = try amount.map { try Recorder.money($0) } ?? expense.net
         store.change { $0.settleClaim(expense.id, received: value, to: account?.id ?? expense.accountID, shortfall: .recordExpense) }
         store.flush()
-        return .result(dialog: "Recorded a reimbursement of \(value.money(expense.currency)).")
+        return .result(dialog: "Recorded \(value.money(expense.currency)) received for the claim.")
     }
 }
 
 struct MatchBalanceIntent: AppIntent {
-    static let title: LocalizedStringResource = "Match Balance"
-    static let description = IntentDescription("Records an adjustment so an account shows its real balance. Use a negative number for money you owe.")
+    static let title: LocalizedStringResource = "Correct Balance"
+    static let description = IntentDescription("Corrects an account to its actual balance by recording the difference. Use a negative number for money you owe.")
 
     @Parameter(title: "Account") var account: AccountEntity
-    @Parameter(title: "Real balance") var balance: Double
-    @Parameter(title: "Count the difference as income or expense", default: false) var count: Bool
+    @Parameter(title: "Actual balance") var balance: Double
+    @Parameter(title: "Count the difference as income/expense", default: false) var count: Bool
     static var parameterSummary: some ParameterSummary { Summary("Set the balance of \(\.$account) to \(\.$balance)") { \.$count } }
 
     @MainActor
@@ -281,9 +281,9 @@ struct MatchBalanceIntent: AppIntent {
 
 struct GetTotalIntent: AppIntent {
     static let title: LocalizedStringResource = "Get Total"
-    static let description = IntentDescription("Gives your spending, income or what is left over for a period.")
+    static let description = IntentDescription("Gives your spending, income or balance left for a period.")
 
-    @Parameter(title: "Figure", default: .expense) var figure: FigureChoice
+    @Parameter(title: "What to get", default: .expense) var figure: FigureChoice
     @Parameter(title: "Period", default: .month) var span: SpanChoice
     @Parameter(title: "From") var from: Date?
     @Parameter(title: "To") var to: Date?
@@ -346,7 +346,7 @@ enum BudgetPeriod: String, AppEnum {
 
 enum BudgetFigure: String, AppEnum {
     case left, spent, limit, percent
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Figure"
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "What to get"
     static let caseDisplayRepresentations: [BudgetFigure: DisplayRepresentation] = [.left: "Budget left", .spent: "Spent", .limit: "Limit", .percent: "Percent used"]
 }
 
@@ -356,7 +356,7 @@ struct GetBudgetIntent: AppIntent {
 
     @Parameter(title: "Category") var category: CategoryEntity?
     @Parameter(title: "Period", default: .month) var period: BudgetPeriod
-    @Parameter(title: "Figure", default: .left) var figure: BudgetFigure
+    @Parameter(title: "What to get", default: .left) var figure: BudgetFigure
     @Parameter(title: "Ledger") var ledger: LedgerEntity?
     static var parameterSummary: some ParameterSummary { Summary("Get the budget left for \(\.$category)") { \.$period; \.$figure; \.$ledger } }
 
