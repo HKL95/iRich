@@ -101,8 +101,16 @@ final class WalkthroughTests: XCTestCase {
         app.buttons["Show the whole month"].tap()
         XCTAssertTrue(app.buttons["Show the whole month"].waitForNonExistence(timeout: 5))
         app.buttons["Add record"].firstMatch.tap()
-        app.buttons["To claim"].firstMatch.tap()
+        let claim = app.descendants(matching: .any)["To claim"].firstMatch
+        XCTAssertTrue(claim.waitForExistence(timeout: 5))
+        claim.tap()
+        sleep(1)
         shoot("entry-claim")
+        app.buttons["date"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Date"].waitForExistence(timeout: 5))
+        shoot("entry-date")
+        app.navigationBars["Date"].buttons["Done"].tap()
+        XCTAssertTrue(app.navigationBars["Date"].waitForNonExistence(timeout: 5))
     }
 
     func testFindAnUpdate() {
