@@ -68,32 +68,27 @@ final class ChartsTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         app.buttons["Done"].firstMatch.tap()
 
-        // Folding hides the chart and keeps the title.
-        let fold = app.buttons["fold-stats.bars"].firstMatch
-        XCTAssertTrue(fold.waitForExistence(timeout: 5))
-        fold.tap()
-        app.buttons["fold-page.summary"].firstMatch.tap()
+        // Cut down to its title, a card opens again with a tap.
+        app.editCard("stats.bars")
+        app.showOnlyTheTitle()
+        app.finishEditing()
         sleep(1)
-        XCTAssertEqual(fold.label, "Unfold")
         shoot("stats-folded")
-        app.buttons["fold-page.summary"].firstMatch.tap()
+        app.buttons["title-stats.bars"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["add-card"].exists, "The first tap unfolds the card and stays on the page")
 
-        // The menu edits a card in place.
-        app.buttons["menu-stats.bars"].firstMatch.tap()
-        app.buttons["Edit card"].firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["Edit card"].waitForExistence(timeout: 5))
+        // Holding and tapping a card edits it in place.
+        app.editCard("stats.bars")
         shoot("card-edit")
         app.buttons["Small"].firstMatch.tap()
-        app.navigationBars["Edit card"].buttons["Done"].firstMatch.tap()
+        app.finishEditing()
 
-        find(app.buttons["menu-stats.days"].firstMatch, clear: 300)
+        find(app.buttons["title-stats.days"].firstMatch, clear: 300)
         shoot("stats-small")
-        find(app.buttons["menu-stats.shape"].firstMatch, clear: 460)
+        find(app.buttons["title-stats.shape"].firstMatch, clear: 460)
         sleep(1)
         shoot("stats-shape")
-        app.buttons["menu-stats.shape"].firstMatch.tap()
-        app.buttons["Remove"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["menu-stats.shape"].firstMatch.waitForNonExistence(timeout: 5))
+        app.removeCard("stats.shape")
         let pace = app.buttons["title-stats.pace"].firstMatch
         for _ in 0..<4 where !pace.exists || !pace.isHittable { app.swipeDown(velocity: .slow) }
         pace.tap()
@@ -198,7 +193,7 @@ final class ChartsTests: XCTestCase {
         app.buttons["take-page.summary"].firstMatch.tap()
         XCTAssertTrue(app.buttons["take-page.summary"].firstMatch.waitForNonExistence(timeout: 5))
         app.buttons["arrange-done"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["menu-stats.bars"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["title-stats.bars"].firstMatch.waitForExistence(timeout: 5))
         shoot("arrange-done")
         for (screen, card) in [("home", "page.trend"), ("accounts", "assets.worth")] {
             app.terminate()

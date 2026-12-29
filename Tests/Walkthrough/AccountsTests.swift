@@ -54,7 +54,7 @@ final class AccountsTests: XCTestCase {
             app.launchArguments = ["-demo", "-screen", "accounts", "-appearance", "light", "-AppleLanguages", "(en)", "-manyAccounts", "-uneven",
                                    "-cards.accounts", "<" + saved.map { String(format: "%02x", $0) }.joined() + ">"]
             app.launch()
-            XCTAssertTrue(app.buttons["menu-assets.worth"].firstMatch.waitForExistence(timeout: 10), size)
+            XCTAssertTrue(app.buttons["title-assets.worth"].firstMatch.waitForExistence(timeout: 10), size)
             sleep(1)
             for i in 0...screens {
                 shoot("assets-size-\(size)-\(i)")
@@ -123,13 +123,12 @@ final class AccountsTests: XCTestCase {
             XCTAssertTrue(app.navigationBars["Accounts"].waitForExistence(timeout: 5))
         }
         top()
-        // Another shape, from the card's own menu.
-        app.buttons["menu-assets.parts"].firstMatch.tap()
+        // Another shape, from the card's own options.
+        app.editCard("assets.parts")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Shape'")).firstMatch.tap()
         app.buttons["Blocks"].firstMatch.tap()
-        app.buttons["menu-assets.parts"].firstMatch.tap()
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Size'")).firstMatch.tap()
         app.buttons["Medium"].firstMatch.tap()
+        app.finishEditing()
         sleep(1)
         shoot("assets-blocks")
         resetCards()

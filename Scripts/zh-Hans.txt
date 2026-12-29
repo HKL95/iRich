@@ -1490,3 +1490,5 @@ Live panel=实时面板
 Headlines=新闻条数
 On the panel=已在面板上
 Add to the panel=添加到面板
+Show only the title=只显示标题
+Tap a card to edit it=点按卡片即可编辑
