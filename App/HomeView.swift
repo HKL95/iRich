@@ -1,6 +1,11 @@
 import IRichCore
 import SwiftUI
 
+extension CardBoard {
+    /// The cards the user adds to the Records page, below the page's own.
+    static let records = CardBoard("cards.records", groups: [.everyday, .spending, .assets], standard: [])
+}
+
 struct HomeView: View {
     @Environment(Store.self) private var store
     @State private var offset = 0
@@ -34,12 +39,18 @@ struct HomeView: View {
                         Section { self.card(card, month) }
                     }
                 }
+                CardRows(board: .records)
+                Section {
+                    AddCardButton(board: .records).font(.footnote.weight(.medium)).buttonStyle(.borderless).frame(maxWidth: .infinity)
+                        .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                }
                 if list.isEmpty {
                     Section {
                         EmptyNote(title: "No records this month", icon: "tray", text: "Tap + to add your first expense, income or transfer.")
                     }
                 }
             }
+            .cardBoard(.records)
             .onChange(of: offset) { _, _ in chosenDay = nil }
             .navigationTitle(store.db.ledger(ledgerID)?.name ?? String(localized: "Records"))
             .navigationBarTitleDisplayMode(.inline)

@@ -12,12 +12,11 @@ struct StatsView: View {
     @State private var custom = DateInterval(start: Calendar.current.startOfDay(for: Date().addingTimeInterval(-90 * 86400)),
                                              end: Calendar.current.startOfDay(for: Date().addingTimeInterval(86400)))
     @State private var ledger: UUID?
-    @State private var income = false
-    @State private var key = SliceKey.category
     @State private var account: UUID?
-    @State private var showsAll = false
+    @State private var today = Calendar.current.startOfDay(for: Date())
     @AppStorage("statsAgainst") private var against = Against.before
-    @AppStorage(PinnedCharts.key) private var pinned = PinnedCharts.standard
+    @AppStorage("statsFolded") private var folded = false
+    @Environment(\.scenePhase) private var phase
 
     private var yearAgo: Bool { against == .lastYear && span != .year }
 
@@ -61,21 +60,18 @@ struct StatsView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 10) {
                         periodBar(now)
-                        SummaryTiles(totals: totals, before: before, daily: totals.expense / Decimal(daysPassed(now)), currency: db.settings.baseCurrency, yearAgo: yearAgo)
+                        if folded { foldedFigures(totals) } else { SummaryTiles(totals: totals, before: before, daily: totals.expense / Decimal(daysPassed(now)), currency: db.settings.baseCurrency, yearAgo: yearAgo) }
                     }
+                    .overlay(alignment: .topTrailing) { foldButton.padding(.top, 42) }
                     .foregroundStyle(.white)
                     .padding(.vertical, 4)
                     .listRowBackground(HeroFill())
                 }
                 if span == .custom { Section { DateRangeRows(interval: $custom) } }
-                Section {
-                    CardTitle("Income and expense") { ColorKey() }.padding(.bottom, -8).listRowSeparator(.hidden, edges: .bottom)
-                    TrendChart(points: db.trend(entries, in: now, by: bucket(now)), unit: bucket(now), currency: db.settings.baseCurrency)
-                }
-                Section { breakdown(entries, old) }
-                ForEach(PinnedCharts.read(pinned)) { ChartCard(kind: $0, scope: scope($0), page: now) }
+                CardRows(board: .statistics)
             }
             .listLook()
+            .cardBoard(.statistics)
             .navigationTitle("Statistics")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -89,36 +85,53 @@ struct StatsView: View {
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     NavigationLink { YearView() } label: { Label("Year in review", systemImage: "sparkles") }
-                    NavigationLink { ChartsView { scope($0) } } label: { Label("Add a chart", systemImage: "rectangle.stack.badge.plus") }
+                    AddCardButton(board: .statistics)
                 }
             }
         }
+        // Outside the stack, so the pages behind the cards get it too.
+        .environment(\.pageScope, pageScope)
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in newDay() }
+        .onChange(of: phase) { if phase == .active { newDay() } }
     }
 
-    /// The page's filters and period, in a form the chart can show.
-    private func scope(_ kind: ChartKind) -> ChartScope {
-        var scope = ChartScope(ledger: ledger, account: account, unit: unit, offset: offset)
-        if kind == .heat {
-            // The year that holds the page's period.
-            let p = store.db.periods, date = min(interval().start, Date())
-            let this = p.interval(.year, containing: Date()).start, then = p.interval(.year, containing: span == .all || span == .custom ? min(interval().end.addingTimeInterval(-1), Date()) : date).start
-            scope.offset = p.calendar.dateComponents([.year], from: this, to: then).year ?? 0
-        } else if span == .all || span == .custom {
-            scope.offset = 0
-            if kind.takesAnyDates { scope.dates = interval() }
-        }
+    private func newDay() {
+        let day = Calendar.current.startOfDay(for: Date())
+        if day != today { today = day }
+    }
+
+    /// The page's filters and period, for its cards.
+    private var pageScope: PageScope {
+        var scope = PageScope()
+        scope.ledger = ledger; scope.account = account; scope.unit = unit; scope.offset = offset
+        scope.dates = span == .all || span == .custom ? interval() : nil
+        scope.earlier = earlier()
+        scope.yearAgo = yearAgo
+        scope.today = today
         return scope
+    }
+
+    private func foldedFigures(_ totals: Totals) -> some View {
+        HStack(alignment: .top, spacing: 24) {
+            Figure("Expense", totals.expense, store.db.settings.baseCurrency)
+            Figure("Balance left", totals.balance, store.db.settings.baseCurrency)
+        }
+        .padding(.trailing, 36)
+    }
+
+    private var foldButton: some View {
+        Button { Layout.shared.animate { folded.toggle() } } label: {
+            Image(systemName: "chevron.down").font(.caption.bold()).rotationEffect(.degrees(folded ? -90 : 0)).frame(width: 34, height: 34).contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(folded ? Text("Unfold") : Text("Fold"))
+        .accessibilityIdentifier("fold-summary")
     }
 
     /// Days since the first record that have already come, so the average isn't watered down.
     private func daysPassed(_ now: DateInterval) -> Int {
         let start = max(now.start, store.db.firstDay(ledgerID: ledger, accountID: account)), end = min(now.end, Date())
         return max(1, Int((end.timeIntervalSince(start) / 86400).rounded(.up)))
-    }
-
-    private func bucket(_ interval: DateInterval) -> PeriodUnit {
-        let days = interval.duration / 86400
-        return days <= 45 ? .day : days <= 120 ? .week : days <= 1500 ? .month : .year
     }
 
     /// One line: the arrows move through time, and the title in the middle changes what a step is.
@@ -157,33 +170,6 @@ struct StatsView: View {
     private var filter: String? {
         let names = [store.db.ledger(ledger)?.name, store.db.account(account)?.name].compactMap { $0 }
         return names.isEmpty ? nil : names.joined(separator: " · ")
-    }
-
-    @ViewBuilder private func breakdown(_ entries: [StatEntry], _ old: [StatEntry]) -> some View {
-        let slices = store.db.slices(entries, income: income, by: key)
-        let previous = store.db.slices(old, income: income, by: key)
-        HStack {
-            Picker("Show", selection: $income) { Text("Expense").tag(false); Text("Income").tag(true) }.pickerStyle(.segmented)
-            Picker("Group by", selection: $key) { ForEach(SliceKey.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0) } }
-                .pickerStyle(.menu).labelsHidden().fixedSize()
-        }
-        .buttonStyle(.borderless)
-        if slices.isEmpty {
-            Text("There are no records for this period.").font(.subheadline).foregroundStyle(.secondary)
-        } else {
-            let shown = showsAll || slices.count <= 7 ? slices : Array(slices.prefix(6))
-            if key == .category { CategoryDonut(slices: slices, currency: store.db.settings.baseCurrency) }
-            ForEach(shown) { slice in
-                NavigationLink {
-                    SliceRecords(slice: slice, entries: entries, income: income, key: key)
-                } label: {
-                    SliceRow(slice: slice, before: previous.first { $0.id == slice.id }?.amount, tint: income ? .income : .expense, yearAgo: yearAgo)
-                }
-            }
-            if slices.count > 7 {
-                Button(showsAll ? "Show fewer" : "Show all \(slices.count)") { Layout.shared.animate { showsAll.toggle() } }.font(.subheadline)
-            }
-        }
     }
 }
 
@@ -278,7 +264,7 @@ struct SummaryTiles: View {
 }
 
 /// Which colour is which in the main chart.
-private struct ColorKey: View {
+struct ColorKey: View {
     var body: some View {
         HStack(spacing: 10) {
             HStack(spacing: 4) { Capsule().fill(Color.expense).frame(width: 12, height: 4); Text("Expense") }
@@ -347,7 +333,7 @@ struct TrendChart: View {
         .chartLegend(.hidden)
         .chartXSelection(value: $picked)
         .moneyAxis()
-        .frame(height: 170)
+        .chartHeight(170)
         .sensoryFeedback(.selection, trigger: chosen?.date)
     }
 
@@ -365,8 +351,8 @@ struct TrendChart: View {
 }
 
 struct CategoryDonut: View {
-    @Environment(Store.self) private var store
     var slices: [Slice]
+    var colors: [String: Color]
     var currency: String
     @State private var angle: Double?
     @State private var picked: String?
@@ -376,7 +362,7 @@ struct CategoryDonut: View {
     /// The seven biggest categories keep their own colour. The rest are drawn together in grey.
     private var pieces: [Piece] {
         let positive = slices.filter { $0.amount > 0 }
-        var result = positive.prefix(7).map { Piece(id: $0.id, name: $0.name, amount: $0.amount, color: .named(store.db.category($0.categoryID)?.color ?? "gray")) }
+        var result = positive.prefix(7).map { Piece(id: $0.id, name: $0.name, amount: $0.amount, color: colors[$0.id] ?? .gray) }
         let rest = positive.dropFirst(7).reduce(Decimal(0)) { $0 + $1.amount }
         if rest > 0 { result.append(Piece(id: "rest", name: String(localized: "Everything else"), amount: rest, color: .gray)) }
         return result
@@ -408,7 +394,7 @@ struct CategoryDonut: View {
                 MoneyText(chosen?.amount ?? slices.reduce(0) { $0 + $1.amount }, currency).font(.headline)
             }
         }
-        .frame(height: 176)
+        .chartHeight(176)
         .padding(.vertical, 6)
     }
 }

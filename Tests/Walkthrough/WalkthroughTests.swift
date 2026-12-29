@@ -318,7 +318,7 @@ final class WalkthroughTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Year in review"].waitForExistence(timeout: 5))
         shoot("stats-year")
         app.tabBars.buttons["Accounts"].tap()
-        app.buttons["widget-worth"].firstMatch.tap()
+        app.buttons["card-assets.worth"].firstMatch.tap()
         sleep(1)
         shoot("accounts-worth")
         app.navigationBars.buttons.firstMatch.tap()
