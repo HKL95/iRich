@@ -1,15 +1,9 @@
 import IRichCore
 import SwiftUI
 
-extension CardBoard {
-    /// The cards the user adds to the Records page, below the page's own.
-    static let records = CardBoard("cards.records", groups: [.everyday, .spending, .assets], standard: [])
-}
-
 struct HomeView: View {
     @Environment(Store.self) private var store
     @State private var offset = 0
-    @State private var openedAccount: UUID?
     @State private var customizing = false
     @State private var chosenDay: Date?
     @State private var searching = false
@@ -23,26 +17,18 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack {
-            let month = self.month, layout = Layout.shared, calendarMode = layout.shows(.calendar)
+            let month = self.month, board = CardBoard.records, showsCalendar = board.has("page.calendar")
             let list = store.db.transactions
                 .filter { $0.ledgerID == ledgerID && $0.date >= month.start && $0.date < month.end }
                 .sorted { $0.date > $1.date }
-            // The budget is part of the month card, unless that card is hidden.
-            let cards = layout.visibleCards.filter { $0 != .budget || !layout.shows(.summary) && store.db.monthBudget(month) != nil }
             RecordList(transactions: shown(list)) {
-                if !layout.shows(.summary) { Section { monthBar } }
-                ForEach(cards) { card in
-                    if card == .summary {
-                        Section { VStack(spacing: 12) { monthBar; MonthSummary(month: month, showsBudget: layout.shows(.budget)) }.foregroundStyle(.white) }
-                            .listRowBackground(HeroFill())
-                    } else {
-                        Section { self.card(card, month) }
+                Section { monthBar.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
+                CardRows(board: board)
+                if !board.isArranging {
+                    Section {
+                        AddCardButton(board: board).font(.footnote.weight(.medium)).buttonStyle(.borderless).frame(maxWidth: .infinity)
+                            .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
                     }
-                }
-                CardRows(board: .records)
-                Section {
-                    AddCardButton(board: .records).font(.footnote.weight(.medium)).buttonStyle(.borderless).frame(maxWidth: .infinity)
-                        .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
                 }
                 if list.isEmpty {
                     Section {
@@ -50,7 +36,8 @@ struct HomeView: View {
                     }
                 }
             }
-            .cardBoard(.records)
+            .cardBoard(board)
+            .environment(\.pickedDay, $chosenDay)
             .onChange(of: offset) { _, _ in chosenDay = nil }
             .navigationTitle(store.db.ledger(ledgerID)?.name ?? String(localized: "Records"))
             .navigationBarTitleDisplayMode(.inline)
@@ -59,15 +46,18 @@ struct HomeView: View {
                 // The ledger's name is already on its button.
                 ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button(calendarMode ? "Hide calendar" : "Show calendar", systemImage: "calendar") {
-                        layout.animate { layout.show(.calendar, !calendarMode) }
+                    Button(showsCalendar ? "Hide calendar" : "Show calendar", systemImage: "calendar") {
+                        Layout.shared.animate {
+                            if showsCalendar { board.cards.removeAll { $0.kind == "page.calendar" } } else {
+                                board.cards.insert(Card("page.calendar"), at: board.cards.first?.kind == "page.summary" ? 1 : 0)
+                            }
+                        }
                         chosenDay = nil
                     }
                     Button("Search", systemImage: "magnifyingglass") { searching = true }
                 }
             }
             .navigationDestination(isPresented: $searching) { SearchView() }
-            .navigationDestination(item: $openedAccount) { AccountDetail(id: $0) }
             .sheet(isPresented: $pickingMonth) { MonthPicker(offset: $offset) }
             .sheet(isPresented: $customizing) {
                 NavigationStack {
@@ -76,6 +66,15 @@ struct HomeView: View {
                 }
             }
         }
+        // Outside the stack, so the pages behind the cards get it too.
+        .environment(\.pageScope, pageScope)
+    }
+
+    /// The month and ledger of the page, for its cards.
+    private var pageScope: PageScope {
+        var scope = PageScope()
+        scope.ledger = ledgerID; scope.offset = offset
+        return scope
     }
 
     private var monthBar: some View {
@@ -89,25 +88,12 @@ struct HomeView: View {
             }
             .accessibilityIdentifier("month")
         }
-        .foregroundStyle(Layout.shared.shows(.summary) ? Color.white : Color.primary)
         .sensoryFeedback(.selection, trigger: offset)
     }
 
     private func shown(_ list: [Transaction]) -> [Transaction] {
-        guard Layout.shared.shows(.calendar) || Layout.shared.shows(.trend), let chosenDay else { return list }
+        guard CardBoard.records.has("page.calendar") || CardBoard.records.has("page.trend"), let chosenDay else { return list }
         return list.filter { Calendar.current.isDate($0.date, inSameDayAs: chosenDay) }
-    }
-
-    @ViewBuilder private func card(_ card: HomeCard, _ month: DateInterval) -> some View {
-        switch card {
-        case .summary: EmptyView()
-        case .budget: BudgetCard(month: month)
-        case .trend: DailyCard(month: month, chosen: $chosenDay)
-        case .calendar: MonthCalendar(month: month, chosen: $chosenDay)
-        case .quickAdd: QuickAddCard()
-        case .accounts: AccountsCard { openedAccount = $0 }
-        case .categories: TopCategoriesCard(month: month)
-        }
     }
 
     private var ledgerMenu: some View {
@@ -116,7 +102,8 @@ struct HomeView: View {
                 ForEach(store.db.ledgers.filter { !$0.archived }) { IconLabel($0.name, $0.icon).tag($0.id) }
             }
             Divider()
-            Button("Customise this page", systemImage: "rectangle.3.group") { customizing = true }
+            Button("Move and resize cards", systemImage: "rectangle.3.group") { CardBoard.records.arrange(true) }
+            Button("Layout and look", systemImage: "paintpalette") { customizing = true }
         } label: {
             HStack(spacing: 6) {
                 IconImage(icon: store.db.ledger(ledgerID)?.icon ?? "book.closed").frame(maxWidth: 22, maxHeight: 22)
@@ -152,123 +139,6 @@ struct TemplateMenu: View {
                 }
             } label: { Label("Templates", systemImage: "bolt") }
         }
-    }
-}
-
-/// The main figures of a month, drawn in white on the accent colour.
-struct MonthSummary: View {
-    @Environment(Store.self) private var store
-    @AppStorage("hideAmounts") private var hidden = false
-    var month: DateInterval
-    var showsBudget: Bool
-
-    var body: some View {
-        let db = store.db, base = db.settings.baseCurrency
-        let totals = db.totals(ledgerID: db.settings.defaultLedgerID, in: month)
-        let budget = showsBudget ? db.monthBudget(month) : nil
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 2) {
-                        Text("Spent").font(.subheadline)
-                        Button { hidden.toggle() } label: {
-                            Image(systemName: hidden ? "eye.slash" : "eye").font(.footnote).frame(width: 34, height: 28).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel(hidden ? "Show amounts" : "Hide amounts")
-                    }
-                    .opacity(0.9)
-                    MoneyText(totals.expense, base).font(.system(size: 36, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.5)
-                }
-                Spacer(minLength: 12)
-                if let budget { Ring(fraction: budget.fraction, color: .white, size: 60).accessibilityLabel("Budget used") }
-            }
-            HStack(alignment: .top) {
-                Figure("Income", totals.income, base).frame(maxWidth: .infinity, alignment: .leading)
-                Figure("Balance left", totals.balance, base).frame(maxWidth: .infinity, alignment: .leading)
-                if let budget {
-                    if budget.remaining < 0 { Figure("Over budget", -budget.remaining, base).frame(maxWidth: .infinity, alignment: .leading) }
-                    else { Figure("Budget left", budget.remaining, base).frame(maxWidth: .infinity, alignment: .leading) }
-                }
-            }
-            if let daily = budget?.perDay() {
-                HStack(spacing: 4) { MoneyText(daily, base).fontWeight(.semibold); Text("a day keeps you on budget") }.font(.caption)
-            }
-        }
-        .padding(.bottom, 4)
-    }
-}
-
-struct BudgetBar: View {
-    var status: BudgetStatus
-    var currency: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ProgressView(value: min(max(status.fraction, 0), 1)).tint(status.remaining < 0 ? .red : Layout.shared.accentColor)
-            HStack(spacing: 4) {
-                if status.remaining < 0 {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
-                    MoneyText(-status.remaining, currency)
-                    Text("over budget")
-                } else {
-                    MoneyText(status.remaining, currency)
-                    Text("left of")
-                    MoneyText(status.limit, currency)
-                }
-            }
-            .font(.caption).foregroundStyle(.secondary)
-        }
-    }
-}
-
-enum PeriodTitle {
-    static func text(_ unit: PeriodUnit, _ interval: DateInterval, _ settings: Settings) -> String {
-        let last = interval.end.addingTimeInterval(-1)
-        switch unit {
-        case .day: return interval.start.formatted(date: .abbreviated, time: .omitted)
-        case .month where settings.monthStartDay == 1: return interval.start.formatted(.dateTime.month(.wide).year())
-        case .year where settings.monthStartDay == 1: return interval.start.formatted(.dateTime.year())
-        default: return "\(interval.start.formatted(.dateTime.day().month().year())) – \(last.formatted(.dateTime.day().month()))"
-        }
-    }
-}
-
-struct MonthCalendar: View {
-    @Environment(Store.self) private var store
-    @AppStorage("hideAmounts") private var hidden = false
-    var month: DateInterval
-    @Binding var chosen: Date?
-
-    var body: some View {
-        let db = store.db, p = db.periods, c = p.calendar
-        let points = db.trend(db.entries(ledgerID: db.settings.defaultLedgerID, in: month), in: month, by: .day)
-        let lead = (c.component(.weekday, from: month.start) - c.firstWeekday + 7) % 7
-        let symbols = (0..<7).map { c.veryShortStandaloneWeekdaySymbols[($0 + c.firstWeekday - 1) % 7] }
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 6) {
-            ForEach(0..<7, id: \.self) { Text(symbols[$0]).font(.caption2).foregroundStyle(.secondary) }
-            ForEach(0..<lead, id: \.self) { i in Color.clear.frame(height: 1).id("lead\(i)") }
-            ForEach(points) { point in
-                let isChosen = chosen.map { c.isDate($0, inSameDayAs: point.date) } ?? false
-                Button { Layout.shared.animate { chosen = isChosen ? nil : point.date } } label: {
-                    VStack(spacing: 1) {
-                        Text("\(c.component(.day, from: point.date))").font(.callout).fontWeight(c.isDateInToday(point.date) ? .bold : .regular)
-                        Text(short(point.expense)).foregroundStyle(Color.primary)
-                        Text(short(point.income)).foregroundStyle(Color.income)
-                    }
-                    .font(.system(size: 9)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(isChosen ? Layout.shared.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 8))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(point.date.formatted(date: .abbreviated, time: .omitted)), spent \(short(point.expense)), income \(short(point.income))")
-            }
-        }
-        .padding(.vertical, 4)
-    }
-
-    private func short(_ value: Decimal) -> String {
-        value == 0 ? " " : hidden ? "•••" : value.double.formatted(.number.notation(.compactName).precision(.fractionLength(0...1)))
     }
 }
 

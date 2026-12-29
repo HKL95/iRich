@@ -13,7 +13,7 @@ final class ChartsTests: XCTestCase {
     /// Opens Statistics with the standard cards.
     private func open(_ look: String, _ language: String = "en") {
         app = XCUIApplication()
-        app.launchArguments = ["-demo", "-screen", "stats", "-appearance", look, "-AppleLanguages", "(\(language))", "-cards.statistics", "none"]
+        app.launchArguments = ["-demo", "-screen", "stats", "-appearance", look, "-AppleLanguages", "(\(language))", "-cards.stats", "none", "-still"]
         app.launch()
         XCTAssertTrue(app.buttons["add-card"].waitForExistence(timeout: 10))
     }
@@ -69,11 +69,11 @@ final class ChartsTests: XCTestCase {
         let fold = app.buttons["fold-stats.bars"].firstMatch
         XCTAssertTrue(fold.waitForExistence(timeout: 5))
         fold.tap()
-        app.buttons["fold-summary"].firstMatch.tap()
+        app.buttons["fold-page.summary"].firstMatch.tap()
         sleep(1)
         XCTAssertEqual(fold.label, "Unfold")
         shoot("stats-folded")
-        app.buttons["fold-summary"].firstMatch.tap()
+        app.buttons["fold-page.summary"].firstMatch.tap()
 
         // The menu edits a card in place.
         app.buttons["menu-stats.bars"].firstMatch.tap()
@@ -169,6 +169,71 @@ final class ChartsTests: XCTestCase {
             middle.tap()
             sleep(1)
             shoot("chart-sizes")
+        }
+    }
+
+    private func any(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
+
+    /// Holding a card lets every card be moved, resized and removed, as on the Home Screen.
+    func testHoldToArrange() {
+        open("light")
+        app.buttons["title-stats.bars"].firstMatch.press(forDuration: 0.9)
+        XCTAssertTrue(app.buttons["arrange-done"].waitForExistence(timeout: 5), "Holding a card starts arranging")
+        sleep(1)
+        shoot("arrange-start")
+        let bars = any("resize-stats.bars"), before = bars.frame.maxY
+        let corner = bars.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        corner.press(forDuration: 0.05, thenDragTo: corner.withOffset(CGVector(dx: 0, dy: 110)))
+        sleep(1)
+        shoot("arrange-resized")
+        XCTAssertGreaterThan(any("resize-stats.bars").frame.maxY, before + 40, "Pulling the corner down makes the card larger")
+        let summary = any("take-page.summary").coordinate(withNormalizedOffset: CGVector(dx: 3, dy: 1.6))
+        let from = any("take-stats.bars").coordinate(withNormalizedOffset: CGVector(dx: 3, dy: 1.6))
+        from.press(forDuration: 0.6, thenDragTo: summary, withVelocity: .slow, thenHoldForDuration: 1)
+        sleep(1)
+        shoot("arrange-moved")
+        XCTAssertLessThan(any("take-stats.bars").frame.minY, any("take-page.summary").frame.minY, "Dragging a card up puts it first")
+        app.buttons["take-page.summary"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["take-page.summary"].firstMatch.waitForNonExistence(timeout: 5))
+        app.buttons["arrange-done"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["menu-stats.bars"].firstMatch.waitForExistence(timeout: 5))
+        shoot("arrange-done")
+        for (screen, card) in [("home", "page.trend"), ("accounts", "assets.worth")] {
+            app.terminate()
+            app.launchArguments = ["-demo", "-screen", screen, "-appearance", "light", "-AppleLanguages", "(en)", "-cards.home", "none", "-cards.accounts", "none", "-still"]
+            app.launch()
+            XCTAssertTrue(app.buttons["title-\(card)"].firstMatch.waitForExistence(timeout: 10), card)
+            shoot("cards-\(screen)")
+            app.buttons["title-\(card)"].firstMatch.press(forDuration: 0.9)
+            XCTAssertTrue(app.buttons["arrange-done"].waitForExistence(timeout: 5), screen)
+            sleep(1)
+            shoot("arrange-\(screen)")
+        }
+    }
+
+    /// Pictures of every card at every size, with many categories of very different sizes.
+    func testEverySizeWithUnevenData() {
+        let stats = ["bars", "breakdown", "pace", "balance", "steps", "flow", "shape", "map", "days", "heat", "years", "rhythm", "trend", "changes", "kept", "sizes", "largest", "budgets"].map { "stats.\($0)" }
+        let page = ["page.summary", "page.trend", "page.calendar", "page.categories", "page.budget", "page.templates", "page.accounts"]
+        let noTall = ["stats.shape", "stats.days", "stats.budgets", "page.trend", "page.calendar", "page.budget"]
+        let sets: [(String, [String], Int)] = [
+            ("small", page + stats, 4), ("tall", (page + stats).filter { !noTall.contains($0) }, 6), ("medium", page + stats, 9),
+            ("large", ["page.summary", "page.trend", "stats.breakdown", "stats.flow", "stats.steps"], 3), ("huge", ["page.summary", "stats.flow", "stats.breakdown", "stats.map"], 3),
+            ("slim", ["page.summary", "page.trend", "stats.bars", "stats.pace", "stats.flow"], 0),
+        ]
+        for (size, kinds, screens) in sets {
+            let cards = kinds.map { ["kind": $0, "size": size] }
+            let hex = try! JSONSerialization.data(withJSONObject: cards).map { String(format: "%02x", $0) }.joined()
+            app?.terminate()
+            app = XCUIApplication()
+            app.launchArguments = ["-demo", "-uneven", "-screen", "stats", "-appearance", "light", "-AppleLanguages", "(en)", "-cards.stats", "<\(hex)>", "-still"]
+            app.launch()
+            XCTAssertTrue(app.buttons["add-card"].waitForExistence(timeout: 10))
+            sleep(1)
+            for i in 0...screens {
+                shoot("size-\(size)-\(i)")
+                if i < screens { app.swipeUp(velocity: .slow) }
+            }
         }
     }
 }
