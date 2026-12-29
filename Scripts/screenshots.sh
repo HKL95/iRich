@@ -29,7 +29,7 @@ xcrun simctl spawn "$device" notifyutil -p com.apple.BiometricKit.enrollmentChan
 # Then use the app like a person would. A failed step fails the build, after its pictures are saved.
 xcrun simctl ui "$device" appearance light
 # GitHub runs two halves at once: part 2 has the classes named here, and part 1 has all others. Without PART, everything runs.
-second=" AccountsTests LiveCardsTests WalkthroughTests "
+second=" AccountsTests LiveCardsTests "
 half() { # whether this part runs the test, by the name of its class
   [ -z "${PART:-}" ] && return 0
   local class; class=$(cut -d/ -f2 <<<"$1")
