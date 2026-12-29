@@ -30,8 +30,8 @@ final class WalkthroughTests: XCTestCase {
     func testEveryPageUnderMore() {
         continueAfterFailure = true
         open("more")
-        for name in ["Edit on a computer", "Budgets", "Recurring", "Installments", "Savings", "Lent and borrowed", "Claims", "Categories", "Tags", "Payees", "Ledgers",
-                     "Templates", "Currencies", "Map", "Import",
+        for name in ["Budgets", "Recurring", "Claims", "Savings", "Installments", "Lent and borrowed", "Categories", "Tags", "Payees", "Ledgers",
+                     "Templates", "Currencies", "Map", "Edit on a computer", "Import",
                      "Export", "Backups", "Sync and family", "Layout and look", "Passcode", "Reminders", "Preferences", "Shortcuts and links", "About"] {
             row(name).tap()
             XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 5), "\(name) did not open")
@@ -39,6 +39,78 @@ final class WalkthroughTests: XCTestCase {
             app.navigationBars.buttons.firstMatch.tap()
             XCTAssertTrue(app.navigationBars["More"].waitForExistence(timeout: 5))
         }
+    }
+
+    func testSearchAndFavouritesInMore() {
+        open("more")
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("exchange")
+        XCTAssertTrue(app.buttons["Currencies"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Claims"].exists)
+        shoot("more-search")
+        app.buttons["Currencies"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Currencies"].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        app.buttons["Favourites"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Favourites"].waitForExistence(timeout: 5))
+        app.buttons.containing(NSPredicate(format: "label CONTAINS 'Claims'")).element(boundBy: 0).tap()
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Favourites"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Claims'")).count, 2, "Claims is at the top and in its usual place")
+        shoot("more-favourites")
+    }
+
+    func testAddFromEveryPageAndPickAMonth() {
+        open("home")
+        for name in ["Statistics", "Accounts", "More", "Records"] {
+            app.tabBars.buttons[name].firstMatch.tap()
+            app.buttons["Add record"].firstMatch.tap()
+            XCTAssertTrue(app.navigationBars["New record"].waitForExistence(timeout: 5), "No new record from \(name)")
+            app.buttons["Cancel"].firstMatch.tap()
+            XCTAssertTrue(app.navigationBars["New record"].waitForNonExistence(timeout: 5))
+            XCTAssertTrue(app.tabBars.buttons[name].firstMatch.isSelected, "\(name) should still be open")
+        }
+        app.buttons["month"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Previous year"].waitForExistence(timeout: 5))
+        shoot("home-months")
+        app.buttons["Previous year"].firstMatch.tap()
+        app.buttons["Mar"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["No records this month"].waitForExistence(timeout: 5))
+        app.buttons["month"].firstMatch.tap()
+        app.buttons["This month"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["No records this month"].waitForNonExistence(timeout: 5))
+    }
+
+    func testFoldADayAndPickABar() {
+        open("home")
+        let record = app.staticTexts["-$32.60"].firstMatch
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+        let day = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Today'")).firstMatch
+        day.tap()
+        XCTAssertTrue(record.waitForNonExistence(timeout: 5), "Tapping a day's heading folds it")
+        shoot("home-folded")
+        day.tap()
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+        // The first day of the month has no records in the sample data.
+        app.descendants(matching: .any)["daily-bars"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["Show the whole month"].waitForExistence(timeout: 5))
+        shoot("home-one-day")
+        app.buttons["Show the whole month"].tap()
+        XCTAssertTrue(app.buttons["Show the whole month"].waitForNonExistence(timeout: 5))
+        app.buttons["Add record"].firstMatch.tap()
+        let claim = app.descendants(matching: .any)["To claim"].firstMatch
+        XCTAssertTrue(claim.waitForExistence(timeout: 5))
+        claim.tap()
+        sleep(1)
+        shoot("entry-claim")
+        app.buttons["date"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Date"].waitForExistence(timeout: 5))
+        shoot("entry-date")
+        app.navigationBars["Date"].buttons["Done"].tap()
+        XCTAssertTrue(app.navigationBars["Date"].waitForNonExistence(timeout: 5))
     }
 
     func testFindAnUpdate() {
@@ -115,7 +187,9 @@ final class WalkthroughTests: XCTestCase {
 
     func testSmartEntryReadsASentence() {
         open("home")
+        app.buttons["Add record"].firstMatch.tap()
         app.buttons["Smart entry"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Smart entry"].waitForExistence(timeout: 5))
         let field = app.textViews.firstMatch.waitForExistence(timeout: 3) ? app.textViews.firstMatch : app.textFields.firstMatch
         field.tap()
         field.typeText("Lunch 12.50 yesterday")
@@ -214,11 +288,13 @@ final class WalkthroughTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Year in review"].waitForExistence(timeout: 5))
         shoot("stats-year")
         app.tabBars.buttons["Accounts"].tap()
-        app.buttons["Net worth over time"].firstMatch.tap()
+        app.buttons["widget-worth"].firstMatch.tap()
         sleep(1)
         shoot("accounts-worth")
         app.navigationBars.buttons.firstMatch.tap()
-        app.staticTexts["Rewards Card"].firstMatch.tap()
+        let card = app.buttons["account-Rewards Card"].firstMatch
+        for _ in 0..<5 where !card.exists || card.frame.maxY > app.frame.height - 110 { app.swipeUp(velocity: .slow) }
+        card.tap()
         sleep(1)
         shoot("accounts-card")
     }

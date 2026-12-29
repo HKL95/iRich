@@ -60,8 +60,8 @@ struct EntryRequest: Identifiable {
 
 struct MainView: View {
     @Environment(Store.self) private var store
-    @State private var tab = Layout.shared.startTab
-    @Namespace private var zoom
+    /// A tab's name, or "add" for a moment while the button for a new record is pressed.
+    @State private var tab = Layout.shared.startTab.rawValue
     @State private var entry: EntryRequest?
     @State private var smart = false
     @State private var computer = false
@@ -72,20 +72,26 @@ struct MainView: View {
         @Bindable var store = store
         TabView(selection: $tab) {
             ForEach(Layout.shared.tabs, id: \.self) { item in
-                Group {
+                SwiftUI.Tab(item.title, systemImage: item.icon, value: item.rawValue) {
                     switch item {
-                    case .home: HomeView(add: { add($0) }, smart: { smart = true }, zoom: zoom)
+                    case .home: HomeView()
                     case .stats: StatsView()
                     case .accounts: AccountsView()
                     case .more: MoreView()
                     }
                 }
-                .tabItem { Label(item.title, systemImage: item.icon) }.tag(item)
             }
+            // The system draws a tab with this role as a round button of its own, next to the others.
+            SwiftUI.Tab("Add record", systemImage: "plus", value: "add", role: .search) { Color(.systemGroupedBackground).ignoresSafeArea() }
+        }
+        .onChange(of: tab) { old, new in
+            guard new == "add" else { return }
+            tab = old
+            add(.expense)
         }
         .sensoryFeedback(.selection, trigger: tab)
-        .overlay(alignment: .bottom) { UndoBar().padding(.bottom, 132) }
-        .sheet(item: $entry) { EntryView(request: $0).navigationTransition(.zoom(sourceID: "add", in: zoom)) }
+        .overlay(alignment: .bottom) { UndoBar().padding(.bottom, 72) }
+        .sheet(item: $entry) { EntryView(request: $0) }
         .sheet(isPresented: $smart) { SmartView() }
         .sheet(isPresented: $computer) {
             NavigationStack {
@@ -102,7 +108,7 @@ struct MainView: View {
             opened = true
             let arguments = ProcessInfo.processInfo.arguments
             if let i = arguments.firstIndex(of: "-screen"), i + 1 < arguments.count {
-                if arguments[i + 1] == "entry" { add(.expense) } else { tab = Tab(rawValue: arguments[i + 1]) ?? .home }
+                if arguments[i + 1] == "entry" { add(.expense) } else { tab = (Tab(rawValue: arguments[i + 1]) ?? .home).rawValue }
             } else if store.pendingLink == nil, quickOpen { add(.expense) }
             follow(store.pendingLink)
         }
@@ -130,8 +136,8 @@ struct MainView: View {
         guard let link else { return }
         store.pendingLink = nil
         switch link {
-        case .accounts: tab = .accounts
-        case .stats: tab = .stats
+        case .accounts: tab = Tab.accounts.rawValue
+        case .stats: tab = Tab.stats.rawValue
         case .smart: smart = true
         case .computer: computer = true
         case .add(let kind): add(kind)

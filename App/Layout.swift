@@ -3,13 +3,14 @@ import SwiftUI
 
 /// A part of the Records page that can be moved or hidden.
 enum HomeCard: String, Codable, CaseIterable, Identifiable {
-    case summary, budget, calendar, quickAdd, accounts, categories
+    case summary, budget, trend, calendar, quickAdd, accounts, categories
 
     var id: String { rawValue }
     var title: LocalizedStringKey {
         switch self {
         case .summary: "Month summary"
         case .budget: "Budget"
+        case .trend: "Daily spending"
         case .calendar: "Calendar"
         case .quickAdd: "Templates"
         case .accounts: "Account balances"
@@ -20,6 +21,7 @@ enum HomeCard: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .summary: "dollarsign.circle"
         case .budget: "gauge.with.needle"
+        case .trend: "chart.bar"
         case .calendar: "calendar"
         case .quickAdd: "bolt"
         case .accounts: "creditcard"
@@ -37,9 +39,11 @@ final class Layout {
         case compact, regular, roomy
         var title: LocalizedStringKey { self == .compact ? "Compact" : self == .regular ? "Regular" : "Roomy" }
         var badge: CGFloat { self == .compact ? 28 : self == .regular ? 36 : 42 }
+        /// Space above and below a record.
+        var inset: CGFloat { self == .compact ? 5 : self == .regular ? 9 : 12 }
         var padding: CGFloat { self == .roomy ? 5 : 0 }
         var rowHeight: CGFloat { self == .compact ? 34 : 44 }
-        var spacing: ListSectionSpacing { self == .compact ? .compact : .default }
+        var spacing: ListSectionSpacing { self == .compact ? .custom(8) : self == .regular ? .custom(14) : .default }
     }
     enum Icons: String, Codable, CaseIterable {
         case soft, solid, round, plain
@@ -73,6 +77,8 @@ final class Layout {
         var backdrop = Backdrop.standard
         var accent = "standard"
         var animates = true
+        /// Pages kept at the top of More.
+        var pins: [String] = []
 
         init() {}
         /// Reads each choice by itself, so one that is missing or unknown doesn't lose the others.
@@ -82,7 +88,7 @@ final class Layout {
             let names: [String] = read(.cards, []), off: [String] = read(.hidden, []), order: [String] = read(.tabs, [])
             let known = names.compactMap(HomeCard.init)
             let added = HomeCard.allCases.filter { !known.contains($0) }
-            hidden = names.isEmpty ? hidden : Set(off.compactMap(HomeCard.init) + added)
+            hidden = names.isEmpty ? hidden : Set(off.compactMap(HomeCard.init) + added.filter(hidden.contains))
             cards = known + added
             let first = order.compactMap(Tab.init)
             tabs = first + Tab.allCases.filter { !first.contains($0) }
@@ -93,6 +99,7 @@ final class Layout {
             backdrop = read(.backdrop, backdrop)
             accent = read(.accent, accent)
             animates = read(.animates, animates)
+            pins = read(.pins, pins)
         }
     }
 
@@ -114,6 +121,8 @@ final class Layout {
     var backdrop: Backdrop { get { saved.backdrop } set { saved.backdrop = newValue } }
     var accent: String { get { saved.accent } set { saved.accent = newValue } }
     var animates: Bool { get { saved.animates } set { saved.animates = newValue } }
+
+    var pins: [MorePage] { get { saved.pins.compactMap(MorePage.init) } set { saved.pins = newValue.map(\.rawValue) } }
 
     var visibleCards: [HomeCard] { saved.cards.filter { !saved.hidden.contains($0) } }
 
@@ -162,6 +171,7 @@ private struct ListLook: ViewModifier {
         content
             .environment(\.defaultMinListRowHeight, layout.density.rowHeight)
             .listSectionSpacing(layout.density.spacing)
+            .contentMargins(.top, 6, for: .scrollContent)
             .scrollContentBackground(layout.backdrop == .standard ? .automatic : .hidden)
             .background { if layout.backdrop != .standard { Wash(backdrop: layout.backdrop, color: layout.accentColor).ignoresSafeArea() } }
     }
@@ -245,15 +255,89 @@ private struct AccentRow: View {
 
 // MARK: Cards on the Records page
 
+extension Database {
+    /// The current ledger's budget for everything in a month, when there is one.
+    func monthBudget(_ month: DateInterval) -> BudgetStatus? {
+        budgets.first { $0.ledgerID == settings.defaultLedgerID && $0.categoryID == nil && $0.period == .month }.map { budgetStatus($0, on: month.start) }
+    }
+}
+
 struct BudgetCard: View {
     @Environment(Store.self) private var store
     var month: DateInterval
 
     var body: some View {
-        let db = store.db
-        if let budget = db.budgets.first(where: { $0.ledgerID == db.settings.defaultLedgerID && $0.categoryID == nil && $0.period == .month }) {
-            BudgetBar(status: db.budgetStatus(budget, on: month.start), currency: db.settings.baseCurrency).padding(.vertical, 4)
+        if let status = store.db.monthBudget(month) {
+            VStack(alignment: .leading, spacing: 10) {
+                CardTitle("Budget")
+                BudgetBar(status: status, currency: store.db.settings.baseCurrency)
+            }
+            .padding(.vertical, 4)
         }
+    }
+}
+
+/// One bar for each day of the month. Tapping a bar shows that day's records.
+struct DailyCard: View {
+    @Environment(Store.self) private var store
+    var month: DateInterval
+    @Binding var chosen: Date?
+
+    var body: some View {
+        let db = store.db, c = db.periods.calendar, base = db.settings.baseCurrency
+        let points = db.trend(db.entries(ledgerID: db.settings.defaultLedgerID, in: month), in: month, by: .day)
+        // One very large day, such as rent, would flatten all the others. It is cut off, and drawn with a gap to show that.
+        let sizes = points.map(\.expense.double).filter { $0 > 0 }.sorted()
+        let usual = sizes.isEmpty ? 0 : sizes[sizes.count / 2]
+        let top = max(min(sizes.last ?? 0, usual * 5), 1)
+        let picked = points.first { p in chosen.map { c.isDate($0, inSameDayAs: p.date) } ?? false }
+        VStack(alignment: .leading, spacing: 10) {
+            CardTitle("Daily spending") {
+                if let picked {
+                    Button { Layout.shared.animate { chosen = nil } } label: {
+                        HStack(spacing: 5) {
+                            Text(picked.date.formatted(.dateTime.day().month()))
+                            MoneyText(picked.expense, base)
+                            Image(systemName: "xmark.circle.fill")
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Show the whole month")
+                }
+            }
+            GeometryReader { space in
+                HStack(alignment: .bottom, spacing: 3) {
+                    ForEach(points) { point in
+                        let share = min(1, max(0, point.expense.double) / top), isCut = point.expense.double > top
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(point.expense > 0 ? Color.expense.opacity(picked == nil || picked?.id == point.id ? 1 : 0.35) : Color(.tertiarySystemFill))
+                            .frame(height: point.expense > 0 ? max(4, share * space.size.height) : 3)
+                            .overlay(alignment: .top) { if isCut { Rectangle().fill(Color(.secondarySystemGroupedBackground)).frame(height: 2).padding(.top, 7) } }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { spot in
+                    guard !points.isEmpty else { return }
+                    let day = points[min(points.count - 1, max(0, Int(spot.x / space.size.width * CGFloat(points.count))))].date
+                    Layout.shared.animate { chosen = picked?.date == day ? nil : day }
+                }
+            }
+            .frame(height: 48)
+            .accessibilityElement()
+            .accessibilityLabel("Daily spending")
+            .accessibilityIdentifier("daily-bars")
+            HStack {
+                if let first = points.first, let last = points.last {
+                    Text(first.date.formatted(.dateTime.day().month()))
+                    Spacer()
+                    Text(last.date.formatted(.dateTime.day().month()))
+                }
+            }
+            .font(.caption2).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 2)
+        .sensoryFeedback(.selection, trigger: chosen)
     }
 }
 
@@ -262,6 +346,7 @@ struct QuickAddCard: View {
 
     var body: some View {
         let templates = store.db.templates.sorted { $0.order < $1.order }
+        CardTitle("Templates").listRowSeparator(.hidden)
         if templates.isEmpty {
             Text("Save a template and it appears here, ready to record with one tap.").font(.footnote).foregroundStyle(.secondary)
         } else {
@@ -290,6 +375,7 @@ struct AccountsCard: View {
 
     var body: some View {
         let db = store.db, balances = db.balances()
+        CardTitle("Account balances").listRowSeparator(.hidden)
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(db.accounts.filter { !$0.archived && !$0.hidden }.sorted { $0.order < $1.order }) { account in
@@ -320,6 +406,7 @@ struct TopCategoriesCard: View {
         let db = store.db
         let top = db.slices(db.entries(ledgerID: db.settings.defaultLedgerID, in: month), income: false, by: .category).filter { $0.amount > 0 }.prefix(4)
         VStack(alignment: .leading, spacing: 10) {
+            CardTitle("Top categories")
             if top.isEmpty { Text("Nothing spent this month.").font(.footnote).foregroundStyle(.secondary) }
             ForEach(top) { slice in
                 let category = db.category(slice.categoryID)

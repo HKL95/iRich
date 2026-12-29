@@ -128,12 +128,18 @@ public struct PurchaseSizes: Hashable, Sendable {
 }
 
 public extension Database {
+    /// The entries of one account, or of all of them.
+    func entries(ledgerID: UUID?, accountID: UUID?, in interval: DateInterval?) -> [StatEntry] {
+        let list = entries(ledgerID: ledgerID, in: interval)
+        return accountID == nil ? list : list.filter { $0.accountID == accountID }
+    }
+
     // MARK: Pace
 
-    func spendingPace(ledgerID: UUID?, unit: PeriodUnit, containing date: Date, now: Date = Date()) -> SpendingPace {
+    func spendingPace(ledgerID: UUID?, accountID: UUID? = nil, unit: PeriodUnit, containing date: Date, now: Date = Date()) -> SpendingPace {
         let p = periods, current = p.interval(unit, containing: date)
         let past = (1...3).map { p.neighbour(unit, of: current, offset: -$0) }
-        let all = entries(ledgerID: ledgerID, in: DateInterval(start: past[2].start, end: current.end)).filter { !$0.isIncome }
+        let all = entries(ledgerID: ledgerID, accountID: accountID, in: DateInterval(start: past[2].start, end: current.end)).filter { !$0.isIncome }
 
         /// The running total at the end of each day.
         func running(_ interval: DateInterval) -> [Decimal] {
@@ -233,8 +239,8 @@ public extension Database {
     // MARK: Months
 
     /// The day of the ledger's first record, or today when it has none.
-    func firstDay(ledgerID: UUID?, now: Date = Date()) -> Date {
-        periods.calendar.startOfDay(for: transactions.lazy.filter { ledgerID == nil || $0.ledgerID == ledgerID }.map(\.date).min() ?? now)
+    func firstDay(ledgerID: UUID?, accountID: UUID? = nil, now: Date = Date()) -> Date {
+        periods.calendar.startOfDay(for: transactions.lazy.filter { (ledgerID == nil || $0.ledgerID == ledgerID) && (accountID == nil || $0.accountID == accountID) }.map(\.date).min() ?? now)
     }
 
     /// The last `count` months, up to and including the one that holds `now`.
@@ -243,9 +249,9 @@ public extension Database {
         return DateInterval(start: p.neighbour(.month, of: current, offset: 1 - count).start, end: current.end)
     }
 
-    func categoryTrend(ledgerID: UUID?, months count: Int, top: Int = 5, now: Date = Date()) -> CategoryTrend {
+    func categoryTrend(ledgerID: UUID?, accountID: UUID? = nil, months count: Int, top: Int = 5, now: Date = Date()) -> CategoryTrend {
         let p = periods, range = recentMonths(count, now: now)
-        let list = entries(ledgerID: ledgerID, in: range).filter { !$0.isIncome }
+        let list = entries(ledgerID: ledgerID, accountID: accountID, in: range).filter { !$0.isIncome }
         let months = trend([], in: range, by: .month).map(\.date)
         let index = Dictionary(uniqueKeysWithValues: months.enumerated().map { ($1, $0) })
         let ranked = slices(list, income: false, by: .category).filter { $0.amount > 0 }
@@ -260,7 +266,7 @@ public extension Database {
             if let i = place[id] { series[i].values[month] += e.amount } else { rest.values[month] += e.amount }
         }
         if ranked.count > kept.count { series.append(rest) }
-        let first = firstDay(ledgerID: ledgerID), counted = max(1, months.count - (months.lastIndex { $0 <= first } ?? 0))
+        let first = firstDay(ledgerID: ledgerID, accountID: accountID), counted = max(1, months.count - (months.lastIndex { $0 <= first } ?? 0))
         for i in series.indices { series[i].average = series[i].values.reduce(0, +) / Decimal(counted) }
         return CategoryTrend(months: months, series: series)
     }
@@ -268,14 +274,14 @@ public extension Database {
     // MARK: Changes
 
     /// Spending by category next to the period before. While a period is still running, only the same number of days is compared.
-    func categoryChanges(ledgerID: UUID?, unit: PeriodUnit, containing date: Date, now: Date = Date()) -> [CategoryChange] {
+    func categoryChanges(ledgerID: UUID?, accountID: UUID? = nil, unit: PeriodUnit, containing date: Date, now: Date = Date()) -> [CategoryChange] {
         let p = periods, current = p.interval(unit, containing: date)
         var previous = p.neighbour(unit, of: current, offset: -1)
         if now >= current.start, now < current.end {
             previous.end = min(previous.end, p.add(.day, dayIndex(now, in: current) + 1, to: previous.start))
         }
-        let after = slices(entries(ledgerID: ledgerID, in: current), income: false, by: .category)
-        let before = slices(entries(ledgerID: ledgerID, in: previous), income: false, by: .category)
+        let after = slices(entries(ledgerID: ledgerID, accountID: accountID, in: current), income: false, by: .category)
+        let before = slices(entries(ledgerID: ledgerID, accountID: accountID, in: previous), income: false, by: .category)
         let old = Dictionary(uniqueKeysWithValues: before.map { ($0.id, $0.amount) }), kept = Set(after.map(\.id))
         let gone = before.filter { !kept.contains($0.id) }.map { slice in
             var empty = slice

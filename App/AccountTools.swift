@@ -51,11 +51,6 @@ struct AccountChooser: View {
     }
 }
 
-extension Account {
-    /// The heading the account sits under.
-    var heading: String { group.isEmpty ? type.title : group }
-}
-
 /// Divides one payment between accounts.
 struct SplitSheet: View {
     @Environment(Store.self) private var store
@@ -207,7 +202,7 @@ struct AccountPeriodsView: View {
                                         Text("In"); MoneyText(period.moneyIn, account.currency)
                                         Text("· Out"); MoneyText(period.moneyOut, account.currency)
                                         Spacer()
-                                        Text("\(period.count) records")
+                                        Text(recordCount(period.count))
                                     }
                                     .font(.caption).foregroundStyle(.secondary)
                                 }

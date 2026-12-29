@@ -30,8 +30,12 @@ struct IconBadge: View {
     var size: CGFloat = 36
 
     var body: some View {
+        if let brand = icon.iconBrand { BrandTile(brand: brand, size: size, isRound: Layout.shared.icons == .round).accessibilityHidden(true) } else { badge }
+    }
+
+    private var badge: some View {
         let style = Layout.shared.icons, tint = Color.named(color)
-        IconImage(icon: icon)
+        return IconImage(icon: icon)
             .font(.system(size: size * (style == .plain || icon.isEmojiIcon ? 0.58 : 0.45), weight: .semibold))
             .foregroundStyle(style == .solid ? Color.white : tint)
             .frame(width: size, height: size)
@@ -182,7 +186,7 @@ struct TransactionRow: View {
     @Environment(Store.self) private var store
     var t: Transaction
     var showsDate = false
-    @AppStorage("rowTime") private var showsTime = false
+    @AppStorage("rowTime") private var showsTime = true
     @AppStorage("rowPlace") private var showsPlace = false
     @AppStorage("rowNoteFirst") private var noteFirst = false
 
@@ -205,10 +209,8 @@ struct TransactionRow: View {
         if showsDate { parts.append(t.date.formatted(date: .abbreviated, time: .omitted)) }
         if showsTime { parts.append(t.date.formatted(date: .omitted, time: .shortened)) }
         if usesNote, t.kind != .transfer, let category { parts.append(category.name) }
-        if t.kind != .transfer, let account = store.db.account(t.accountID) { parts.append(account.name) }
         if !t.payee.isEmpty { parts.append(t.payee) }
         if !t.note.isEmpty, !usesNote { parts.append(t.note) }
-        if showsPlace, !t.place.isEmpty { parts.append(t.place) }
         parts += t.tags.map { "#\($0)" }
         return parts.joined(separator: " · ")
     }
@@ -220,26 +222,62 @@ struct TransactionRow: View {
         return (category?.icon ?? "questionmark", category?.color ?? "gray")
     }
 
+    private var marks: [LocalizedStringKey] {
+        var marks: [LocalizedStringKey] = []
+        if t.claim == .pending { marks.append("To claim") }
+        if t.claim == .settled { marks.append("Paid back") }
+        if t.splitID != nil { marks.append("Split payment") }
+        return marks
+    }
+
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .top, spacing: 12) {
             IconBadge(icon: icon.0, color: icon.1, size: Layout.shared.density.badge)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).lineLimit(1)
-                if !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-            }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 2) {
-                MoneyText(t.kind == .expense ? -t.net : t.net, t.currency, sign: t.kind == .income)
-                    .foregroundStyle(t.kind == .income ? Color.income : Color.primary)
-                if t.claim == .pending { Text("To claim").font(.caption2).foregroundStyle(.secondary) }
-                if t.claim == .settled { Text("Paid back").font(.caption2).foregroundStyle(.secondary) }
-                if t.splitID != nil { Text("Split payment").font(.caption2).foregroundStyle(.secondary) }
-                if !t.photos.isEmpty { Image(systemName: "paperclip").font(.caption2).foregroundStyle(.secondary) }
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title).fontWeight(.medium).lineLimit(1)
+                    Spacer(minLength: 8)
+                    MoneyText(t.kind == .expense ? -t.net : t.net, t.currency, sign: t.kind == .income)
+                        .fontWeight(.medium)
+                        .foregroundStyle(t.kind == .income ? Color.income : Color.primary)
+                        .layoutPriority(1)
+                }
+                HStack(alignment: .firstTextBaseline) {
+                    Text(verbatim: subtitle).lineLimit(1)
+                    Spacer(minLength: 8)
+                    if t.kind != .transfer, let account = store.db.account(t.accountID) { Text(verbatim: account.name).lineLimit(1) }
+                }
+                .font(.caption).foregroundStyle(.secondary)
+                if showsPlace, !t.place.isEmpty { Label(t.place, systemImage: "mappin.and.ellipse").labelIconToTitleSpacing(4).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                if !marks.isEmpty || !t.photos.isEmpty {
+                    HStack(spacing: 6) {
+                        ForEach(marks.indices, id: \.self) { i in
+                            Text(marks[i]).font(.caption2.weight(.medium)).padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 5))
+                        }
+                        ForEach(t.photos.prefix(3), id: \.self) { name in
+                            if let image = Thumbnails.image(name) { Image(uiImage: image).resizable().scaledToFill().frame(width: 34, height: 34).clipShape(RoundedRectangle(cornerRadius: 7)) }
+                        }
+                    }
+                }
             }
         }
         .padding(.vertical, Layout.shared.density.padding)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Small copies of photos, kept because rows are drawn again and again while scrolling.
+@MainActor
+enum Thumbnails {
+    private static let known = NSCache<NSString, UIImage>()
+
+    static func image(_ name: String) -> UIImage? {
+        if let image = known.object(forKey: name as NSString) { return image }
+        guard let image = Store.photo(name)?.preparingThumbnail(of: CGSize(width: 136, height: 136)) else { return nil }
+        known.setObject(image, forKey: name as NSString)
+        return image
     }
 }
 

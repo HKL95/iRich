@@ -57,7 +57,11 @@ The lists come from each app's App Store page and iCost's help site.
 | Share a record as a picture | Yes | Not listed |
 | English and Chinese interface | Yes | Not listed |
 | Reminders to record, and before a card is due | Not listed | Not listed |
-| Your own layout: colours, row size, icons, lettering, movable cards and tab order | Not listed | Not listed |
+| Your own layout: colours, row size, icons, lettering, movable cards, favourite pages and tab order | Not listed | Not listed |
+| New record button on every page, as a round button in the tab bar | Yes | Not listed |
+| Bars for each day's spending that filter the records when tapped | Not listed | Not listed |
+| Fold away a day's records | Yes | Not listed |
+| Search for any page or setting | Not listed | Not listed |
 | One expense paid from several accounts | Yes | Not listed |
 | Map of where you spent, and filling in the place automatically | Yes | Not listed |
 | Suggestions from your earlier notes | Yes | Not listed |
@@ -65,6 +69,8 @@ The lists come from each app's App Store page and iCost's help site.
 | Tag groups, colours and archiving | Yes | Not listed |
 | Emoji and photos as icons | Yes | Not listed |
 | Account search and folding groups | Yes | Not listed |
+| Accounts page made of widgets: net worth, what you own, growth by group, assets and debts, what moved, cards to pay, one account. Add, remove, resize and reorder them | Not listed | Not listed |
+| Imported accounts sorted into groups by name, with tiles for about 90 banks, brokers and wallets, or the bank's own logo from its website | Not listed | Not listed |
 | Accounts and categories shown only in chosen ledgers | Yes | Not listed |
 | Cards someone else pays, with a monthly limit | Yes | Not listed |
 | Paying a card bill in installments | Yes | Not listed |
@@ -80,7 +86,7 @@ The lists come from each app's App Store page and iCost's help site.
 
 ## Charts iCost doesn't list
 
-Checked against iCost's App Store page and update history on 2026-12-28. Those name a pie chart, bar and line charts of income and expense, category details with the change from the month before, a comparison of years, a calendar and an asset trend. These are under Statistics, More charts:
+Checked against iCost's App Store page and update history on 2026-12-28. Those name a pie chart, bar and line charts of income and expense, category details with the change from the month before, a comparison of years, a calendar and an asset trend. These are behind the + on the Statistics page, and any of them can stay on that page:
 
 - **Spending pace:** your running total against the period before and your budget, with a likely total
 - **Money flow:** streams from each kind of income to each category

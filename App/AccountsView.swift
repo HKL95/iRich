@@ -4,67 +4,53 @@ import SwiftUI
 
 struct AccountsView: View {
     @Environment(Store.self) private var store
+    @State private var path = NavigationPath()
     @State private var adding = false
+    @State private var arranging = false
     @State private var showHidden = false
     @State private var text = ""
     @State private var editing: Account?
+    @AppStorage("hideAmounts") private var hidesAmounts = false
     /// Headings the user folded away, one per line.
     @AppStorage("foldedGroups") private var folded = ""
+    /// How many accounts iRich sorted by itself, until the user has seen it.
+    @AppStorage("sortedCount") private var sortedCount = 0
 
     var body: some View {
-        NavigationStack {
-            let db = store.db, base = db.settings.baseCurrency
-            let balances = db.balances(), worth = db.netWorth()
+        NavigationStack(path: $path) {
+            let db = store.db, base = db.settings.baseCurrency, layout = AccountsLayout.shared
+            let balances = db.balances()
             let searching = !text.isEmpty
             let visible = db.accounts.filter { !$0.archived && (showHidden || searching || !$0.hidden) && (!searching || $0.name.localizedCaseInsensitiveContains(text) || $0.heading.localizedCaseInsensitiveContains(text) || $0.note.localizedCaseInsensitiveContains(text)) }.sorted { $0.order < $1.order }
             let groups = Dictionary(grouping: visible, by: \.heading), closed = Set(folded.split(separator: "\n").map(String.init))
             let order = visible.map(\.heading).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
             List {
-                if !searching { Section {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Net worth").font(.subheadline).foregroundStyle(.secondary)
-                        MoneyText(worth.total, base).font(.system(.largeTitle, design: .rounded).weight(.semibold))
-                        HStack(spacing: 28) {
-                            VStack(alignment: .leading) { Text("Assets").font(.caption).foregroundStyle(.secondary); MoneyText(worth.assets, base).font(.headline) }
-                            VStack(alignment: .leading) { Text("Debts").font(.caption).foregroundStyle(.secondary); MoneyText(worth.debts, base).font(.headline) }
-                        }
-                    }
-                    .padding(.vertical, 6)
-                    NavigationLink { NetWorthView() } label: { Label("Net worth over time", systemImage: "chart.xyaxis.line") }
-                    NavigationLink { DebtsView() } label: { Label("Lent and borrowed", systemImage: "person.2") }
-                } }
+                if !searching {
+                    if sortedCount > 0 { sortedNote }
+                    ForEach(layout.rows, id: \.first!.id) { row in Section { widgets(row) } }
+                }
                 ForEach(order, id: \.self) { name in
-                    let isClosed = closed.contains(name) && !searching
+                    let isClosed = closed.contains(name) && !searching, list = groups[name] ?? []
                     Section {
-                        ForEach(isClosed ? [] : groups[name] ?? []) { account in
-                            NavigationLink(value: account.id) { AccountRow(account: account, balance: balances[account.id] ?? 0) }
-                                .swipeActions(edge: .trailing) {
-                                    Button("Edit", systemImage: "pencil") { editing = account }.tint(.blue)
-                                    Button(account.hidden ? "Show" : "Hide", systemImage: account.hidden ? "eye" : "eye.slash") { set(account) { $0.hidden.toggle() } }.tint(.gray)
-                                    Button("Archive", systemImage: "archivebox") { set(account) { $0.archived = true } }.tint(.orange)
+                        header(name, list, isClosed: isClosed, total: list.reduce(0) { $0 + ($1.type == .allowance ? 0 : db.toBase(balances[$1.id] ?? 0, $1.currency)) }, base) { fold(name, closed) }
+                        if !isClosed {
+                            if layout.tiles { tiles(list, balances) } else {
+                                ForEach(list) { account in
+                                    NavigationLink(value: AccountsPage.account(account.id)) { AccountRow(account: account, balance: balances[account.id] ?? 0) }
+                                        .accessibilityIdentifier("account-\(account.name)")
+                                        .swipeActions(edge: .trailing) { actions(account) }
                                 }
-                        }
-                        .onMove { from, to in move(groups[name] ?? [], from, to) }
-                    } header: {
-                        Button { fold(name, closed) } label: {
-                            HStack {
-                                Text(name)
-                                Image(systemName: "chevron.down").font(.caption2.bold()).rotationEffect(.degrees(isClosed ? -90 : 0))
-                                Spacer()
-                                MoneyText((groups[name] ?? []).reduce(0) { $0 + ($1.type == .allowance ? 0 : db.toBase(balances[$1.id] ?? 0, $1.currency)) }, base)
+                                .onMove { from, to in move(list, from, to) }
                             }
-                            .font(.footnote)
                         }
-                        .foregroundStyle(.secondary)
-                        .textCase(nil)
-                        .accessibilityHint(isClosed ? "Opens the group" : "Folds the group")
                     }
                 }
+                if visible.isEmpty, searching { ContentUnavailableView.search(text: text) }
                 if db.accounts.contains(where: { $0.hidden && !$0.archived }) { Toggle("Show hidden accounts", isOn: $showHidden) }
                 let archived = db.accounts.filter(\.archived)
                 if !archived.isEmpty {
                     Section("Archived") {
-                        ForEach(archived) { a in NavigationLink(value: a.id) { AccountRow(account: a, balance: balances[a.id] ?? 0) } }
+                        ForEach(archived) { a in NavigationLink(value: AccountsPage.account(a.id)) { AccountRow(account: a, balance: balances[a.id] ?? 0) } }
                     }
                 }
             }
@@ -73,14 +59,93 @@ struct AccountsView: View {
             .animation(Layout.shared.motion, value: visible.map(\.id))
             .navigationTitle("Accounts")
             .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(for: UUID.self) { AccountDetail(id: $0) }
+            .navigationDestination(for: AccountsPage.self) { page in
+                switch page {
+                case .account(let id): AccountDetail(id: id)
+                case .widget(let widget): WidgetPage(widget: widget)
+                case .sort: SortAccountsView().onDisappear { sortedCount = 0 }
+                }
+            }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { EditButton() }
-                ToolbarItem(placement: .primaryAction) { Button("Add account", systemImage: "plus") { adding = true } }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(hidesAmounts ? "Show amounts" : "Hide amounts", systemImage: hidesAmounts ? "eye.slash" : "eye") { hidesAmounts.toggle() }
+                }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button("Arrange accounts", systemImage: "square.grid.2x2") { arranging = true }
+                    Button("Add account", systemImage: "plus") { adding = true }
+                }
             }
             .sheet(isPresented: $adding) { AccountEditor(account: nil) }
+            .sheet(isPresented: $arranging) { AccountsLayoutSheet() }
             .sheet(item: $editing) { AccountEditor(account: $0) }
         }
+    }
+
+    private var sortedNote: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("iRich sorted \(sortedCount) imported accounts into groups and gave them icons.", systemImage: "wand.and.stars").font(.subheadline)
+                HStack(spacing: 20) {
+                    Button("Check them") { path.append(AccountsPage.sort) }
+                    Button("Looks right") { Layout.shared.animate { sortedCount = 0 } }
+                }
+                .buttonStyle(.borderless).font(.subheadline.weight(.semibold))
+            }
+        }
+    }
+
+    /// One wide widget, or two narrow ones side by side.
+    @ViewBuilder private func widgets(_ row: [AccountWidget]) -> some View {
+        if let first = row.first, !first.isSmall {
+            WidgetCard(widget: first) { path.append($0) }
+                .padding(.vertical, 6)
+                .listRowBackground(first.kind == .worth ? AnyView(HeroFill()) : nil)
+        } else {
+            HStack(spacing: 12) {
+                ForEach(row) { widget in
+                    WidgetCard(widget: widget) { path.append($0) }
+                        .padding(14)
+                        .frame(maxWidth: .infinity, minHeight: 150, maxHeight: .infinity, alignment: .topLeading)
+                        .background { if widget.kind == .worth { HeroFill() } else { Color(.secondarySystemGroupedBackground) } }
+                        .clipShape(RoundedRectangle(cornerRadius: 26))
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+        }
+    }
+
+    private func header(_ name: String, _ list: [Account], isClosed: Bool, total: Decimal, _ base: String, fold: @escaping () -> Void) -> some View {
+        Button(action: fold) {
+            HStack(spacing: 6) {
+                Text(verbatim: name).font(.headline)
+                Text(verbatim: "\(list.count)").font(.caption).foregroundStyle(.secondary)
+                Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary).rotationEffect(.degrees(isClosed ? -90 : 0))
+                Spacer()
+                MoneyText(total, base).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(isClosed ? "Opens the group" : "Folds the group")
+    }
+
+    private func tiles(_ list: [Account], _ balances: [UUID: Decimal]) -> some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
+            ForEach(list) { account in
+                Button { path.append(AccountsPage.account(account.id)) } label: { AccountTile(account: account, balance: balances[account.id] ?? 0) }
+                    .buttonStyle(PressStyle())
+                    .contextMenu { actions(account) }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder private func actions(_ account: Account) -> some View {
+        Button("Edit", systemImage: "pencil") { editing = account }.tint(.blue)
+        Button(account.hidden ? "Show" : "Hide", systemImage: account.hidden ? "eye" : "eye.slash") { set(account) { $0.hidden.toggle() } }.tint(.gray)
+        Button("Archive", systemImage: "archivebox") { set(account) { $0.archived = true } }.tint(.orange)
     }
 
     private func set(_ account: Account, _ change: (inout Account) -> Void) {
@@ -128,17 +193,57 @@ struct AccountRow: View {
                 } else if !account.note.isEmpty { Text(account.note).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             }
             Spacer()
-            // A shared card has no balance of its own, only what is left to spend.
-            if let left = store.db.allowance(account.id)?.left {
-                VStack(alignment: .trailing, spacing: 2) { MoneyText(left, account.currency); Text("left to spend").font(.caption2).foregroundStyle(.secondary) }
-            } else { MoneyText(balance, account.currency) }
+            AccountAmount(account: account, balance: balance, alignment: .trailing)
         }
+    }
+}
+
+/// What an account holds, and what that is worth in the main currency.
+struct AccountAmount: View {
+    @Environment(Store.self) private var store
+    var account: Account
+    var balance: Decimal
+    var alignment: HorizontalAlignment
+
+    var body: some View {
+        let db = store.db, base = db.settings.baseCurrency
+        VStack(alignment: alignment, spacing: 2) {
+            // A shared card has no balance of its own, only what is left to spend.
+            if let left = db.allowance(account.id)?.left {
+                MoneyText(left, account.currency)
+                Text("left to spend").font(.caption2).foregroundStyle(.secondary)
+            } else {
+                MoneyText(balance, account.currency)
+                if account.currency != base, balance != 0, db.rate(account.currency) != nil {
+                    HStack(spacing: 2) { Text(verbatim: "≈"); MoneyText(db.toBase(balance, account.currency), base) }.font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
+struct AccountTile: View {
+    var account: Account
+    var balance: Decimal
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            IconBadge(icon: account.icon, color: account.color, size: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: account.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                AccountAmount(account: account, balance: balance, alignment: .leading).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 92, alignment: .topLeading)
+        .padding(12)
+        .background(Color.named(account.color).opacity(0.10), in: RoundedRectangle(cornerRadius: 16))
+        .accessibilityElement(children: .combine)
     }
 }
 
 struct NetWorthView: View {
     @Environment(Store.self) private var store
-    @State private var count = 12
+    @State var count = 12
     @State private var picked: Date?
 
     var body: some View {
@@ -310,6 +415,8 @@ struct AccountEditor: View {
     @State private var a: Account
     @State private var loan: LoanTerms?
     @State private var confirming = false
+    /// What the name last suggested. Anything the user picks instead stays.
+    @State private var guess = AccountGuess("")
 
     init(account: Account?) {
         isNew = account == nil
@@ -354,7 +461,7 @@ struct AccountEditor: View {
                         set: { on in store.change { $0.settings.defaultAccountID = on ? a.id : nil } })).disabled(isNew)
                 }
                 LedgerChoices(selection: $a.ledgerIDs)
-                Section("Icon and colour") { ColorRow(selection: $a.color); IconGrid(selection: $a.icon, color: a.color) }
+                Section("Icon and colour") { ColorRow(selection: $a.color); IconGrid(selection: $a.icon, color: a.color, name: a.name) }
                 if !isNew { Button("Delete account", role: .destructive) { confirming = true } }
             }
             .navigationTitle(isNew ? "New account" : "Edit account")
@@ -364,6 +471,7 @@ struct AccountEditor: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(!isValid) }
             }
             .onAppear { if a.currency.isEmpty { a.currency = store.db.settings.baseCurrency } }
+            .onChange(of: a.name) { _, name in if isNew { follow(name) } }
             .onChange(of: a.type) { old, new in
                 if a.icon == old.icon { a.icon = new.icon }
                 loan = new == .loan ? loan ?? LoanTerms(principal: 0, annualRate: 3, periods: 12, firstRepayment: Calendar.current.startOfDay(for: Date()),
@@ -373,6 +481,16 @@ struct AccountEditor: View {
                 Button("Delete", role: .destructive) { store.change(undo: String(localized: "Deleted \(a.name)")) { $0.deleteAccount(a.id) }; dismiss() }
             }
         }
+    }
+
+    /// Fills in the type, icon and colour of a new account as its name is typed.
+    private func follow(_ name: String) {
+        let new = AccountGuess(name), type = guess.type ?? .bank
+        if a.type == type { a.type = new.type ?? .bank }
+        if a.icon == guess.icon || a.icon == type.icon || a.icon == a.type.icon { a.icon = new.icon.iconBrand != nil || new.type == a.type ? new.icon : a.type.icon }
+        if a.color == guess.color || a.color == "blue" { a.color = new.icon.iconBrand != nil || new.type != nil ? new.color : "blue" }
+        if a.group == guess.group { a.group = new.group }
+        guess = new
     }
 
     private var isValid: Bool {

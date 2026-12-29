@@ -147,6 +147,21 @@ final class InsightsTests: XCTestCase {
         XCTAssertEqual(treemap([1], in: rect), [rect])
     }
 
+    func testChartsForOneAccount() {
+        let other = Account(name: "Other", type: .bank, currency: "SGD")
+        db.accounts.append(other)
+        add(.expense, 40, day(2026, 1, 5), "Groceries")
+        var t = Transaction(ledgerID: ledger, kind: .expense, amount: 9, currency: "SGD", date: day(2026, 2, 5))
+        t.accountID = other.id
+        db.save(t)
+        let now = day(2026, 2, 10)
+        XCTAssertEqual(db.spendingPace(ledgerID: nil, accountID: other.id, unit: .month, containing: now, now: now).beforeTotal, 0)
+        XCTAssertEqual(db.categoryChanges(ledgerID: nil, accountID: other.id, unit: .month, containing: now, now: now).map(\.difference), [9])
+        let trend = db.categoryTrend(ledgerID: nil, accountID: other.id, months: 3, now: now)
+        XCTAssertEqual(trend.series.map(\.average), [9])
+        XCTAssertEqual(db.firstDay(ledgerID: nil, accountID: other.id), day(2026, 2, 5, 0))
+    }
+
     func testHeatSteps() {
         XCTAssertEqual(heatSteps([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), [3, 5, 7, 9])
         XCTAssertEqual(heatSteps([]), [])

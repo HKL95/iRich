@@ -188,7 +188,7 @@ struct ClaimManySheet: View {
         NavigationStack {
             Form {
                 Section {
-                    LabeledContent("\(claims.count) expenses", value: owed.money(currency))
+                    LabeledContent(claims.count == 1 ? "1 expense" : "\(claims.count) expenses", value: owed.money(currency))
                     AmountField(title: "Received (\(currency))", value: $amount)
                     AccountPicker(title: "Received into", selection: $account)
                     DatePicker("Date", selection: $date, in: ...Date())

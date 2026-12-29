@@ -372,7 +372,10 @@ public extension Database {
             guard !name.isEmpty else { return nil }
             if let match = accounts.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) { return match.id }
             let plan = plans[name.lowercased()]
-            let new = Account(name: name, type: plan?.type ?? .other, currency: plan?.currency ?? currency, color: "gray")
+            var new = Account(name: name, type: plan?.type ?? .other, currency: plan?.currency ?? currency, color: "gray")
+            // Icon, colour and heading come from the name. The type stays as the user left it.
+            if let better = new.sorted() { (new.icon, new.color, new.group) = (better.icon, better.color, better.type == new.type ? better.group : "") }
+            if new.type == .savings, new.group.isEmpty { new.group = AccountGuess(name).group }
             accounts.append(new)
             result.accounts.insert(new.id)
             return new.id
@@ -482,14 +485,5 @@ public extension Database {
         ledgers.removeAll { result.ledgers.contains($0.id) && !usedLedgers.contains($0.id) }
     }
 
-    private static func guessType(_ name: String, isRepaid: Bool) -> AccountType {
-        let name = name.lowercased()
-        let words: [(AccountType, [String])] = [
-            (.bank, ["debit"]), (.creditCard, ["credit", "信用卡", "花呗"]), (.cash, ["cash", "现金", "現金"]),
-            (.eWallet, ["wallet", "alipay", "wechat", "paypal", "支付宝", "微信", "零钱", "钱包"]), (.bank, ["bank", "银行", "銀行", "储蓄卡"]),
-        ]
-        if let match = words.first(where: { $0.1.contains(where: name.contains) }) { return match.0 }
-        if isRepaid { return name.contains("card") || name.contains("卡") ? .creditCard : .payable }
-        return name.contains("invest") ? .investment : .other
-    }
+    private static func guessType(_ name: String, isRepaid: Bool) -> AccountType { AccountGuess(name, isRepaid: isRepaid).type ?? .other }
 }

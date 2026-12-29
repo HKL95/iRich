@@ -15,7 +15,7 @@ enum AppGroup {
 }
 
 extension Color {
-    private init(light: UInt32, dark: UInt32) {
+    init(light: UInt32, dark: UInt32) {
         #if os(watchOS)
         // The watch is always dark.
         self.init(red: Double(dark >> 16 & 255) / 255, green: Double(dark >> 8 & 255) / 255, blue: Double(dark & 255) / 255)
