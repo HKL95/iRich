@@ -59,7 +59,7 @@ private struct SwitchTile: View {
         Button { Layout.shared.animate { isOn.toggle() } } label: {
             VStack(spacing: 6) {
                 Image(systemName: icon).font(.title2).frame(height: 30)
-                Text(title).font(.caption).multilineTextAlignment(.center).lineLimit(2, reservesSpace: true).minimumScaleFactor(0.8)
+                Text(title).font(.caption).multilineTextAlignment(.center).lineLimit(3, reservesSpace: true).minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 10)

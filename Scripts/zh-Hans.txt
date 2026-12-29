@@ -1511,3 +1511,4 @@ Before a card is due=还款日前
 Settings=设置
 Tap one to remove it. Drag it to move it.=点按移除，拖动可移动。
 Food=餐饮
+Use passcode=使用密码

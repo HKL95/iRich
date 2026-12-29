@@ -161,7 +161,10 @@ struct PressStyle: ButtonStyle {
 
 extension View {
     /// Applies the user's spacing and background to a list.
-    func listLook() -> some View { modifier(ListLook()) }
+    func listLook() -> some View {
+        // Rows fade under the bars instead of stopping at an edge.
+        modifier(ListLook()).scrollEdgeEffectStyle(.soft, for: .all)
+    }
 }
 
 private struct ListLook: ViewModifier {
