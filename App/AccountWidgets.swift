@@ -80,7 +80,7 @@ func rangeTitle(_ months: Int) -> LocalizedStringKey {
 }
 
 extension AssetGrouping {
-    var title: LocalizedStringKey { self == .heading ? "Group" : self == .currency ? "Currency" : "Account" }
+    var title: LocalizedStringKey { self == .heading ? "Type" : self == .currency ? "Currency" : self == .bank ? "Bank" : "Account" }
 }
 
 /// Which widgets this device shows, and how it lists the accounts.
@@ -164,7 +164,7 @@ struct PartColors {
                 }
                 give(account.heading, account.group.isEmpty ? usual : nil)
             case .currency: give(account.currency, nil)
-            case .account: give(account.id.uuidString, nil)
+            case .bank, .account: give(account.part(by: grouping).id, nil)
             }
         }
         // With more than eight, those on show take over the colours of those that aren't.
@@ -894,9 +894,9 @@ struct AccountsLayoutSheet: View {
         NavigationStack {
             List {
                 Section {
-                    Picker("Show accounts as", selection: $layout.tiles) { Text("List").tag(false); Text("Tiles").tag(true) }.pickerStyle(.segmented)
-                    NavigationLink { SortAccountsView() } label: { Label("Groups and icons", systemImage: "square.grid.2x2") }
-                } header: { Text("Show accounts as") }
+                    NavigationLink { AccountTypesView() } label: { Label("Types and icons", systemImage: "square.grid.2x2") }
+                    NavigationLink { AccountOrderView() } label: { Label("Order of accounts", systemImage: "arrow.up.arrow.down") }
+                }
                 Section {
                     if layout.widgets.isEmpty { WidgetNote("No widgets. Add one below.") }
                     ForEach(layout.widgets) { widget in
