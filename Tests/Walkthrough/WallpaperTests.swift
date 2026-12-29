@@ -26,9 +26,7 @@ final class WallpaperTests: XCTestCase {
         search.tap()
         search.typeText("wallpaper")
         app.buttons["Layout and look"].firstMatch.tap()
-        let link = app.buttons["wallpaper"].firstMatch
-        XCTAssertTrue(link.waitForExistence(timeout: 5))
-        link.tap()
+        find("wallpaper").tap()
         XCTAssertTrue(app.navigationBars["Wallpaper"].waitForExistence(timeout: 5))
     }
 

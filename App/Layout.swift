@@ -164,7 +164,10 @@ struct PressStyle: ButtonStyle {
 
 extension View {
     /// Applies the user's spacing and background to a list.
-    func listLook() -> some View { modifier(ListLook()) }
+    func listLook() -> some View {
+        // Rows fade under the bars instead of stopping at an edge.
+        modifier(ListLook()).scrollEdgeEffectStyle(.soft, for: .all)
+    }
 }
 
 private struct ListLook: ViewModifier {
@@ -199,81 +202,4 @@ struct PageBackdrop: View {
 extension View {
     /// For pages and sheets that are not lists. Lists use `listLook()`.
     func pageBackground() -> some View { background { PageBackdrop() } }
-}
-
-// MARK: Settings page
-
-struct LayoutView: View {
-    @Environment(Store.self) private var store
-    @State private var resetting = false
-
-    var body: some View {
-        @Bindable var layout = Layout.shared
-        List {
-            if let sample = store.db.transactions.max(by: { $0.date < $1.date }) {
-                Section("Preview") { TransactionRow(t: sample) }.listRowBackground(Color.cardRow)
-            }
-            Section("Icon and colour") {
-                AccentRow(selection: $layout.accent)
-                Picker("Row size", selection: $layout.density) { ForEach(Layout.Density.allCases, id: \.self) { Text($0.title).tag($0) } }
-                Picker("Icons", selection: $layout.icons) { ForEach(Layout.Icons.allCases, id: \.self) { Text($0.title).tag($0) } }
-                Picker("Lettering", selection: $layout.font) { ForEach(Layout.Lettering.allCases, id: \.self) { Text($0.title).tag($0) } }
-                NavigationLink { WallpaperView().navigationBarTitleDisplayMode(.inline) } label: { LabeledContent("Wallpaper") { Text(layout.backdrop.title) } }
-                    .accessibilityIdentifier("wallpaper")
-                Toggle("Animations", isOn: $layout.animates)
-            }
-            .listRowBackground(Color.cardRow)
-            Section {
-                Toggle("Show categories in groups", isOn: $layout.groupsCategories)
-            } header: { Text("New record") } footer: { Text("Every subcategory is in view under its category. Turn this off to see the main categories first.") }
-            Section {
-                ForEach([(CardBoard.records, "Records" as LocalizedStringKey, "list.bullet.rectangle"), (CardBoard.accounts, "Accounts" as LocalizedStringKey, "creditcard"), (CardBoard.statistics, "Statistics" as LocalizedStringKey, "chart.pie")], id: \.0.key) { board, title, icon in
-                    NavigationLink { CardArranger(board: board) } label: { Label(title, systemImage: icon) }
-                }
-            } header: { Text("Cards on each page") } footer: { Text("Or press and hold any card on a page. Then drag cards to move them, and pull a bottom corner to resize one.") }
-            .listRowBackground(Color.cardRow)
-            Section {
-                ForEach(layout.tabs, id: \.self) { Label($0.title, systemImage: $0.icon) }
-                    .onMove { layout.tabs.move(fromOffsets: $0, toOffset: $1) }
-                Picker("Open iRich on", selection: $layout.startTab) { ForEach(layout.tabs, id: \.self) { Text($0.title).tag($0) } }
-            } header: { Text("Tab bar") } footer: { Text("Touch and hold a row, then drag it to change the order.") }
-                .listRowBackground(Color.cardRow)
-            Section { Button("Back to the standard layout", role: .destructive) { resetting = true } }.listRowBackground(Color.cardRow)
-        }
-        .listLook()
-        .navigationTitle("Layout and look")
-        .confirmationDialog("Go back to the standard layout?", isPresented: $resetting, titleVisibility: .visible) {
-            Button("Reset", role: .destructive) { layout.animate { layout.reset() }; CardBoard.records.reset() }
-        }
-    }
-}
-
-private struct AccentRow: View {
-    @Binding var selection: String
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 12) {
-                ColorPicker("Your own colour", selection: mine, supportsOpacity: false).labelsHidden().frame(width: 30, height: 30)
-                    .accessibilityIdentifier("own-colour")
-                ForEach(Layout.accents, id: \.self) { name in
-                    Button { selection = name } label: {
-                        Circle().fill(Layout.color(name)).frame(width: 30, height: 30)
-                            .overlay { if selection == name { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white) } }
-                    }
-                    .buttonStyle(PressStyle())
-                    .accessibilityLabel(name)
-                    .accessibilityAddTraits(selection == name ? .isSelected : [])
-                }
-            }
-            .padding(.vertical, 4)
-        }
-    }
-
-    /// Any colour, darkened as far as the white text on it needs.
-    private var mine: Binding<Color> {
-        Binding(get: { Layout.color(selection) }, set: { new in
-            let c = new.resolve(in: EnvironmentValues())
-            selection = Readability.hex(Readability.behindWhite([c.red, c.green, c.blue].map(Double.init)))
-        })
-    }
 }

@@ -228,6 +228,49 @@ final class WalkthroughTests: XCTestCase {
         shoot("flow-smart")
     }
 
+    func testSettingsAreChosenByPicture() {
+        open("more")
+        row("Layout and look").tap()
+        XCTAssertTrue(app.navigationBars["Layout and look"].waitForExistence(timeout: 5))
+        let solid = app.buttons["Solid"].firstMatch
+        XCTAssertTrue(solid.waitForExistence(timeout: 5))
+        solid.tap()
+        XCTAssertTrue(solid.isSelected)
+        shoot("settings-look")
+        let tabs = app.descendants(matching: .any)["tab-stats"].firstMatch
+        for _ in 0..<8 where !tabs.exists || tabs.frame.maxY > app.frame.height - 110 { app.swipeUp(velocity: .slow) }
+        tabs.tap()
+        XCTAssertTrue(tabs.isSelected)
+        shoot("settings-look-bottom")
+        let reset = app.buttons["Back to the standard layout"].firstMatch
+        for _ in 0..<6 where !reset.exists || reset.frame.maxY > app.frame.height - 110 { app.swipeUp(velocity: .slow) }
+        reset.tap()
+        app.buttons["Reset"].firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+
+        row("Preferences").tap()
+        XCTAssertTrue(app.navigationBars["Preferences"].waitForExistence(timeout: 5))
+        shoot("settings-preferences")
+        // The tiles that switch things report themselves as switches.
+        let place = app.descendants(matching: .any)["Show the place"].firstMatch
+        for _ in 0..<6 where !place.exists || place.frame.maxY > app.frame.height - 110 { app.swipeUp(velocity: .slow) }
+        place.tap()
+        let sample = app.descendants(matching: .any)["sample-record"].firstMatch
+        XCTAssertTrue(sample.label.contains("Coffee shop"), sample.label)
+        place.tap()
+        let day = app.buttons["month-day-25"].firstMatch
+        for _ in 0..<6 where !day.exists || day.frame.maxY > app.frame.height - 110 { app.swipeUp(velocity: .slow) }
+        day.tap()
+        XCTAssertTrue(day.isSelected)
+        shoot("settings-preferences-month")
+        app.buttons["month-day-1"].firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+
+        row("Reminders").tap()
+        XCTAssertTrue(app.navigationBars["Reminders"].waitForExistence(timeout: 5))
+        shoot("settings-reminders")
+    }
+
     func testCustomiseTheRecordsPage() {
         open("home")
         app.buttons["Switch ledger"].firstMatch.tap()
@@ -305,9 +348,10 @@ final class WalkthroughTests: XCTestCase {
             app.activate()
             for name in ["Allow", "OK"] where round == 0 && springboard.buttons[name].waitForExistence(timeout: 3) { springboard.buttons[name].tap(); break }
             sleep(2)
+            if round == 1 { shoot("lock-face") }
             let name = CFNotificationName("com.apple.BiometricKit_Sim.pearl.match" as CFString)
             CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), name, nil, nil, true)
-            guard app.staticTexts["Enter your passcode"].waitForNonExistence(timeout: 6) else {
+            guard app.buttons["Use Face ID or Touch ID"].firstMatch.waitForNonExistence(timeout: 6), !app.staticTexts["Enter your passcode"].exists else {
                 shoot("lock-face-problem")
                 throw XCTSkip("This simulator has no Face ID set up.")
             }
