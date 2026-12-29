@@ -82,6 +82,7 @@ struct ChartCard: View {
                         options
                     }
                 }
+                .padding(.bottom, -8)
             }
             .accessibilityIdentifier("open-\(kind.rawValue)")
             .listRowSeparator(.hidden, edges: .bottom)

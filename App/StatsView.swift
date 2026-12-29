@@ -69,7 +69,7 @@ struct StatsView: View {
                 }
                 if span == .custom { Section { DateRangeRows(interval: $custom) } }
                 Section {
-                    CardTitle("Income and expense") { ColorKey() }.listRowSeparator(.hidden, edges: .bottom)
+                    CardTitle("Income and expense") { ColorKey() }.padding(.bottom, -8).listRowSeparator(.hidden, edges: .bottom)
                     TrendChart(points: db.trend(entries, in: now, by: bucket(now)), unit: bucket(now), currency: db.settings.baseCurrency)
                 }
                 Section { breakdown(entries, old) }
@@ -89,7 +89,7 @@ struct StatsView: View {
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     NavigationLink { YearView() } label: { Label("Year in review", systemImage: "sparkles") }
-                    NavigationLink { ChartsView { scope($0) } } label: { Label("Add a chart", systemImage: "plus") }
+                    NavigationLink { ChartsView { scope($0) } } label: { Label("Add a chart", systemImage: "rectangle.stack.badge.plus") }
                 }
             }
         }
@@ -266,7 +266,7 @@ struct SummaryTiles: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Expense").font(.subheadline).opacity(0.8)
                 MoneyText(totals.expense, currency).font(.system(.largeTitle, design: .rounded).weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
-                Change(now: totals.expense, before: before.expense, yearAgo: yearAgo)
+                Change(now: totals.expense, before: before.expense, yearAgo: yearAgo, color: .white.opacity(0.85))
             }
             HStack(alignment: .top) {
                 Figure("Income", totals.income, currency).frame(maxWidth: .infinity, alignment: .leading)
@@ -295,6 +295,7 @@ struct Change: View {
     var yearAgo = false
     /// Only the arrow and the size. VoiceOver still reads it in full.
     var isShort = false
+    var color = Color.secondary
     var body: some View {
         if before > 0 {
             let change = ((now - before) / before).double
@@ -306,7 +307,7 @@ struct Change: View {
                 Image(systemName: abs(change) < 0.005 ? "equal" : change >= 0 ? "arrow.up.right" : "arrow.down.right")
                 if !isShort { Text(text) } else if abs(change) >= 0.005 { Text(size) }
             }
-            .font(.caption).foregroundStyle(.secondary)
+            .font(.caption).foregroundStyle(color)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(text))
         }
