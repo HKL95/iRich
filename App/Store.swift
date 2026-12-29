@@ -378,6 +378,23 @@ enum Rates {
             rate > 0 ? Decimal(1 / rate).rounded(8) : nil
         }
     }
+
+    private struct Days: Decodable { var rates: [String: [String: Double]] }
+
+    /// Rates since `start`, for records from the past.
+    static func history(base: String, currencies: [String], since start: Date) async throws -> RateHistory {
+        let day = DateFormatter()
+        day.locale = Locale(identifier: "en_US_POSIX")
+        day.dateFormat = "yyyy-MM-dd"
+        // A week earlier, in case the first record falls on a holiday.
+        var url = URLComponents(string: "https://api.frankfurter.dev/v1/\(day.string(from: start.addingTimeInterval(-7 * 86400)))..")!
+        url.queryItems = [URLQueryItem(name: "base", value: base), URLQueryItem(name: "symbols", value: currencies.joined(separator: ","))]
+        let (data, response) = try await URLSession.shared.data(from: url.url!)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        return RateHistory(try JSONDecoder().decode(Days.self, from: data).rates.mapValues { rates in
+            rates.compactMapValues { $0 > 0 ? Decimal(1 / $0).rounded(8) : nil }
+        })
+    }
 }
 
 /// Made-up data for screenshots and trying things out. Never saved.

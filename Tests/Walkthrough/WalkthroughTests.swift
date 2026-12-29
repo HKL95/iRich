@@ -56,6 +56,41 @@ final class WalkthroughTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 5))
     }
 
+    func testImportFromICost() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "icost.csv")
+        try """
+        Date,Type,Amount,First-Level Category,Second-Level Category,Account 1,Account 2,Remark,Currency
+        2026/03/01 09:00:00,Expense,-20.5,Meals,Lunch,Blue card,,Noodles,SGD
+        2026/03/02 09:00:00,Repayment,20.5,Repayment,,Everyday Bank,Blue card,,SGD
+        """.write(to: file, atomically: true, encoding: .utf8)
+        app.launchArguments += ["-importTest", "YES", "-importFile", file.path]
+        open("more")
+        row("Import").tap()
+        let save = app.buttons["Import 2 records"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 20))
+        shoot("import-preview")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'New categories'")).firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["New categories"].waitForExistence(timeout: 5))
+        shoot("import-categories")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        save.tap()
+        let agree = app.buttons["Create and import"].firstMatch
+        XCTAssertTrue(agree.waitForExistence(timeout: 5))
+        shoot("import-confirm")
+        agree.tap()
+        XCTAssertTrue(app.staticTexts["2 records imported."].waitForExistence(timeout: 10))
+        row("Match account balances").tap()
+        let field = app.textFields["Balance in iCost"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("-1,234.50")
+        app.buttons["Save"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Balances matched."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Now -$1,234.50"].exists)
+        shoot("import-balances")
+    }
+
     func testAddAnExpenseAndOpenIt() {
         open("home")
         app.buttons["Add record"].firstMatch.tap()
