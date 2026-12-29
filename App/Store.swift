@@ -384,7 +384,8 @@ enum Rates {
 enum Demo {
     static func database() -> Database {
         var db = Database.starter(baseCurrency: "SGD")
-        let c = Calendar.current, now = Date()
+        // Whole seconds, because saving and reading back can shift a fraction.
+        let c = Calendar.current, now = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
         func ago(_ days: Int, _ hour: Int = 12) -> Date {
             min(now, c.date(bySettingHour: hour, minute: 20, second: 0, of: c.date(byAdding: .day, value: -days, to: now)!)!)
         }
