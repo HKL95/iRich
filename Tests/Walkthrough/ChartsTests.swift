@@ -10,10 +10,13 @@ final class ChartsTests: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appending(path: "\(name).png"))
     }
 
-    /// Opens Statistics with the standard cards.
-    private func open(_ look: String, _ language: String = "en") {
+    /// Opens Statistics with the standard cards, or with the given ones.
+    private func open(_ look: String, _ language: String = "en", cards: [[String: String]]? = nil, more: [String] = []) {
+        var board = "none"
+        if let cards, let data = try? JSONSerialization.data(withJSONObject: cards) { board = "<" + data.map { String(format: "%02x", $0) }.joined() + ">" }
+        app?.terminate()
         app = XCUIApplication()
-        app.launchArguments = ["-demo", "-screen", "stats", "-appearance", look, "-AppleLanguages", "(\(language))", "-cards.stats", "none", "-still"]
+        app.launchArguments = ["-demo", "-screen", "stats", "-appearance", look, "-AppleLanguages", "(\(language))", "-cards.stats", board, "-still"] + more
         app.launch()
         XCTAssertTrue(app.buttons["add-card"].waitForExistence(timeout: 10))
     }
@@ -27,19 +30,15 @@ final class ChartsTests: XCTestCase {
     private func gallery() { app.buttons["add-card"].firstMatch.tap(); XCTAssertTrue(app.buttons["arrange-cards"].waitForExistence(timeout: 5)) }
     private func preview(_ id: String) -> XCUIElement { app.buttons["preview-stats.\(id)"].firstMatch }
 
-    /// Opens a chart in full from the gallery, uses it, and comes back.
-    private func visit(_ id: String, _ use: () -> Void = {}) {
-        find(preview(id), clear: 60).tap()
-        // A tap while the page before is still sliding away goes nowhere.
-        if !app.buttons["add-this"].waitForExistence(timeout: 4) { preview(id).tap() }
-        XCTAssertTrue(app.buttons["add-this"].waitForExistence(timeout: 5), id)
-        find(app.buttons["full-stats.\(id)"].firstMatch, clear: 40).tap()
-        sleep(2)
+    /// Opens a chart in full from its card, the only one on the page, and uses it.
+    private func visit(_ id: String, _ look: String = "light", _ language: String = "en", _ use: () -> Void = {}) {
+        open(look, language, cards: [["kind": "stats.\(id)", "size": "slim"]])
+        let title = app.buttons["title-stats.\(id)"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 5), id)
+        title.tap()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5), id)
+        sleep(1)
         use()
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.buttons["add-this"].waitForExistence(timeout: 5), id)
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.buttons["arrange-cards"].waitForExistence(timeout: 5), id)
     }
 
     func testCardsFoldResizeMoveAndGo() {
@@ -56,6 +55,10 @@ final class ChartsTests: XCTestCase {
         find(preview("shape"), clear: 40).tap()
         XCTAssertTrue(app.buttons["add-this"].waitForExistence(timeout: 5))
         shoot("gallery-one")
+        find(app.buttons["full-stats.shape"].firstMatch, clear: 40).tap()
+        XCTAssertTrue(app.buttons["add-this"].waitForNonExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["add-this"].waitForExistence(timeout: 5))
         app.buttons["Large"].firstMatch.tap()
         app.buttons["add-this"].firstMatch.tap()
         XCTAssertTrue(app.buttons["arrange-cards"].waitForExistence(timeout: 5))
@@ -102,18 +105,17 @@ final class ChartsTests: XCTestCase {
         gallery()
         shoot("gallery-dark")
         for id in ["bars", "balance", "shape", "days", "years", "largest", "budgets"] {
-            visit(id) { shoot("chart-\(id)-dark") }
+            visit(id, "dark") { shoot("chart-\(id)-dark") }
         }
         open("light", "zh-Hans")
         shoot("stats-cards-chinese")
         gallery()
         shoot("gallery-chinese")
-        for id in ["steps", "shape"] { visit(id) { shoot("chart-\(id)-chinese") } }
+        for id in ["steps", "shape"] { visit(id, "light", "zh-Hans") { shoot("chart-\(id)-chinese") } }
     }
 
     func testChartsRespondToTouch() {
-        open("light")
-        gallery()
+        visit("changes") { shoot("chart-changes") }
         let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5))
         visit("pace") {
             middle.press(forDuration: 0.6, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)))
@@ -161,7 +163,6 @@ final class ChartsTests: XCTestCase {
             sleep(1)
             shoot("chart-trend-alone")
         }
-        visit("changes") { shoot("chart-changes") }
         visit("kept") { shoot("chart-kept") }
         visit("sizes") {
             app.buttons["Year"].firstMatch.tap()
@@ -222,13 +223,7 @@ final class ChartsTests: XCTestCase {
             ("slim", ["page.summary", "page.trend", "stats.bars", "stats.pace", "stats.flow"], 0),
         ]
         for (size, kinds, screens) in sets {
-            let cards = kinds.map { ["kind": $0, "size": size] }
-            let hex = try! JSONSerialization.data(withJSONObject: cards).map { String(format: "%02x", $0) }.joined()
-            app?.terminate()
-            app = XCUIApplication()
-            app.launchArguments = ["-demo", "-uneven", "-screen", "stats", "-appearance", "light", "-AppleLanguages", "(en)", "-cards.stats", "<\(hex)>", "-still"]
-            app.launch()
-            XCTAssertTrue(app.buttons["add-card"].waitForExistence(timeout: 10))
+            open("light", cards: kinds.map { ["kind": $0, "size": size] }, more: ["-uneven"])
             sleep(1)
             for i in 0...screens {
                 shoot("size-\(size)-\(i)")

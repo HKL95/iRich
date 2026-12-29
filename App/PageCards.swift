@@ -67,7 +67,7 @@ extension CardKind {
         CardKind("page.budget", "Budget", "What is left of the month's budget", icon: "target", group: .spending, sizes: [.small, .medium]) { BudgetCard(card: $0) },
         CardKind("page.templates", "Templates", "Your templates, ready to record with one tap", icon: "bolt", group: .everyday, sizes: [.small, .tall, .medium]) { TemplatesCard(card: $0) },
         CardKind("page.accounts", "Account balances", "What is in each account now", icon: "building.columns", group: .assets, sizes: [.small, .tall, .medium, .large]) { BalancesList(card: $0) }
-            .page { BalancesPage(account: $0.uuid("open")) },
+            .page { AllBalancesPage(account: $0.uuid("open")) },
     ]
 }
 
@@ -473,7 +473,7 @@ private struct BalancesList: View {
 }
 
 /// One account, or all of them.
-private struct BalancesPage: View {
+private struct AllBalancesPage: View {
     @Environment(Store.self) private var store
     var account: UUID?
 
