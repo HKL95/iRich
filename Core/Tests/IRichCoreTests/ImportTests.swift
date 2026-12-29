@@ -223,6 +223,35 @@ final class ImportTests: XCTestCase {
         XCTAssertEqual(db.balance(card), Decimal(string: "-500.25")!)
     }
 
+    /// iCost doesn't let records added for days before an account existed change its balance.
+    func testOlderRecordsDoNotMoveAMatchedBalance() throws {
+        let text = """
+        Date,Type,Amount,Account 1,Account 2,Currency
+        2025/01/28 21:00:00,Income,4000,Bank,,SGD
+        2025/02/28 21:00:00,Income,4000,Bank,,SGD
+        2025/03/10 08:15:31,Expense,-50,Bank,,SGD
+        2025/03/12 09:00:00,Transfer,100,Bank,Purse,SGD
+        """
+        db.importRows(try db.previewImport(text).rows)
+        XCTAssertEqual(db.suggestedStart, date(2025, 3, 10))
+        let bank = db.accounts.first { $0.name == "Bank" }!.id, purse = db.accounts.first { $0.name == "Purse" }!.id
+        db.matchBalance(bank, to: 850, countingFrom: db.suggestedStart)
+        db.matchBalance(purse, to: 130, countingFrom: db.suggestedStart)
+
+        XCTAssertEqual(db.account(bank)?.openingBalance, 1000)
+        XCTAssertNil(db.account(purse)?.startDate)
+        XCTAssertEqual(db.balance(bank), 850)
+        XCTAssertEqual(db.balances()[bank], 850)
+        // No jump of several thousand in the months before.
+        XCTAssertEqual(db.netWorth(at: [date(2025, 2, 1), date(2025, 3, 11), date(2025, 4, 1)]).map(\.total), [1030, 980, 980])
+        XCTAssertEqual(db.accountPeriods(bank, now: date(2025, 3, 20)).map(\.closing), [850, 1000, 1000])
+        XCTAssertEqual(db.totals(ledgerID: nil, in: nil).income, 8000)
+        // Counting everything again works too, and an old file without the field still opens.
+        db.matchBalance(bank, to: 850)
+        XCTAssertEqual([db.account(bank)!.openingBalance, db.balance(bank)], [-7000, 850])
+        XCTAssertNil(try Database.decode(db.encoded()).account(bank)?.startDate)
+    }
+
     func testAsksAboutMissingCategories() throws {
         let rows = try db.previewImport(Self.exported).rows
         let missing = db.missingCategories(in: rows)

@@ -138,6 +138,8 @@ public struct Account: Codable, Identifiable, Hashable, Sendable {
     public var currency: String
     /// Balance before any recorded transaction. Debts are negative.
     public var openingBalance: Decimal = 0
+    /// The day `openingBalance` was right. Records from before it are kept but don't move the balance. nil counts them all.
+    public var startDate: Date?
     public var icon: String
     public var color: String
     public var note = ""
