@@ -154,11 +154,11 @@ struct LivePanel: View {
 
 private struct PanelStrip: View {
     @Environment(Store.self) private var store
-    @Environment(\.openURL) private var openURL
     @Binding var place: Int
     /// nil in the settings, where the panel is only an example.
     var customise: (() -> Void)?
     @State private var isForward = true
+    @State private var isHeld = false
 
     var body: some View {
         let panel = TopPanel.shared, slides = panelSlides(store.db), now = ((place % slides.count) + slides.count) % slides.count, slide = slides[now]
@@ -187,24 +187,15 @@ private struct PanelStrip: View {
             guard abs(drag.translation.width) > abs(drag.translation.height) else { return }
             turn(drag.translation.width < 0 ? 1 : -1)
         })
-        .contextMenu {
-            if let customise {
-                if let news = slide.news { Button("Read the story", systemImage: "safari") { openURL(news.link) } }
-                Button("Customise the panel", systemImage: "slider.horizontal.3", action: customise)
-                Button("Hide the panel", systemImage: "eye.slash") {
-                    Layout.shared.animate { TopPanel.shared.isOn = false }
-                    store.notice = String(localized: "The panel is hidden. You can turn it on again under More, Live panel.")
-                }
-            }
-        }
+        .modifier(PanelMenu(slide: slide, customise: customise, isHeld: $isHeld))
         .padding(.horizontal, 12)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Shows the next one")
         .accessibilityIdentifier("live-panel")
         // Starts again after each turn, so a slide the user turned to stays its full time.
-        .task(id: "\(place) \(panel.seconds) \(slides.count)") {
-            guard panel.seconds > 0, slides.count > 1 else { return }
+        .task(id: "\(place) \(panel.seconds) \(slides.count) \(isHeld)") {
+            guard !isHeld, panel.seconds > 0, slides.count > 1 else { return }
             try? await Task.sleep(for: .seconds(panel.seconds))
             if !Task.isCancelled { turn(1) }
         }
@@ -212,6 +203,7 @@ private struct PanelStrip: View {
     }
 
     private func turn(_ step: Int) {
+        isHeld = false
         isForward = step > 0
         withAnimation(Layout.shared.motion == nil ? nil : .smooth(duration: 0.45)) { place += step }
     }
@@ -321,6 +313,32 @@ private struct SlideFace: View {
     }
 
     private func spent(_ interval: DateInterval) -> Decimal { store.db.totals(ledgerID: store.db.settings.defaultLedgerID, in: interval).expense }
+}
+
+/// The panel's options. It holds the slide still while they are open, because a turn redraws the menu and can swallow the choice.
+private struct PanelMenu: ViewModifier {
+    @Environment(Store.self) private var store
+    @Environment(\.openURL) private var openURL
+    var slide: PanelSlide
+    var customise: (() -> Void)?
+    @Binding var isHeld: Bool
+
+    func body(content: Content) -> some View {
+        if let customise {
+            content.contextMenu {
+                if let news = slide.news { Button("Read the story", systemImage: "safari") { openURL(news.link) } }
+                Button("Customise the panel", systemImage: "slider.horizontal.3") { isHeld = false; customise() }
+                Button("Hide the panel", systemImage: "eye.slash") {
+                    Layout.shared.animate { TopPanel.shared.isOn = false }
+                    store.notice = String(localized: "The panel is hidden. You can turn it on again under More, Live panel.")
+                }
+            } preview: {
+                SlideFace(slide: slide).font(.footnote.weight(.medium)).padding(16).environment(store)
+                    .onAppear { isHeld = true }
+                    .onDisappear { isHeld = false }
+            }
+        } else { content }
+    }
 }
 
 // MARK: Settings page

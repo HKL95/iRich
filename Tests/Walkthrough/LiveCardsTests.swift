@@ -119,6 +119,9 @@ final class LiveCardsTests: XCTestCase {
         sleep(1)
         shoot("panel-next")
         panel.press(forDuration: 1.2)
+        // Longer than a slide stays, so a turn while the menu is open shows up here.
+        sleep(6)
+        shoot("panel-menu")
         app.buttons["Customise the panel"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Live panel"].waitForExistence(timeout: 5))
         sleep(1)
