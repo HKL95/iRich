@@ -108,8 +108,8 @@ public struct Headline: Codable, Hashable, Identifiable, Sendable {
     /// Top stories, or the stories about `topic`, for one country in one language.
     public static func feed(topic: String, region: String, chinese: Bool) -> URL? {
         let topic = topic.trimmingCharacters(in: .whitespacesAndNewlines)
-        // Google has Chinese editions for these places only. The others get the one from Singapore.
-        let place = chinese ? (["CN", "TW", "HK", "SG"].contains(region) ? region : "SG") : region
+        // Google has Chinese editions for these places only. Elsewhere, Singapore included, it would answer in English.
+        let place = chinese && !["CN", "TW", "HK"].contains(region) ? "CN" : region
         let language = chinese ? (place == "TW" || place == "HK" ? "zh-\(place)" : "zh-CN") : "en-\(place)"
         let edition = chinese ? "\(place):zh-\(place == "TW" || place == "HK" ? "Hant" : "Hans")" : "\(place):en"
         var url = URLComponents(string: "https://news.google.com/rss" + (topic.isEmpty ? "" : "/search"))
@@ -118,13 +118,14 @@ public struct Headline: Codable, Hashable, Identifiable, Sendable {
         return url?.url
     }
 
-    /// Reads an RSS or Atom feed, the newest first.
-    public static func read(_ data: Data) throws -> [Headline] {
+    /// Reads an RSS or Atom feed. Top stories come with the most important first, so their order is kept unless `newestFirst`.
+    public static func read(_ data: Data, newestFirst: Bool = false) throws -> [Headline] {
         let reader = FeedReader(), parser = XMLParser(data: data)
         parser.delegate = reader
         guard parser.parse(), reader.isFeed else { throw LiveError.unreadable }
         var seen = Set<URL>()
-        return reader.found.filter { seen.insert($0.link).inserted }.enumerated()
+        let news = reader.found.filter { seen.insert($0.link).inserted }
+        return !newestFirst ? news : news.enumerated()
             .sorted { ($0.element.date ?? .distantPast, $1.offset) > ($1.element.date ?? .distantPast, $0.offset) }.map(\.element)
     }
 }

@@ -26,8 +26,6 @@ final class LiveCenter {
         // Nothing is kept between visits, so the sources can't follow the user with cookies.
         let settings = URLSessionConfiguration.ephemeral
         settings.timeoutIntervalForRequest = 15
-        // Yahoo turns away requests without a browser's name.
-        settings.httpAdditionalHeaders = ["User-Agent": "Mozilla/5.0"]
         return URLSession(configuration: settings)
     }()
 
@@ -62,7 +60,7 @@ final class LiveCenter {
 
     func loadNews(_ topic: String, isAsked: Bool = false) async {
         let region = Locale.current.region?.identifier ?? "SG"
-        await load(Self.newsKey(topic), Headline.feed(topic: topic, region: region, chinese: isChinese), age: isAsked ? 0 : 590, into: \.news) { Array(try Headline.read($0).prefix(30)) }
+        await load(Self.newsKey(topic), Headline.feed(topic: topic, region: region, chinese: isChinese), age: isAsked ? 0 : 590, into: \.news) { Array(try Headline.read($0, newestFirst: !topic.isEmpty).prefix(30)) }
     }
 
     func loadWeather(_ town: Town) async { await load("weather|" + town.id, Weather.link(town), age: 1700, into: \.weather, Weather.read) }

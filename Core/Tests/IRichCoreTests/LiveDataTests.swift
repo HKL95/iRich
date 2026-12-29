@@ -41,7 +41,8 @@ final class LiveDataTests: XCTestCase {
         <item><title>Again</title><link>https://a.example/1</link></item>
         <item><title>Bad</title><link>javascript:alert(1)</link></item></channel></rss>
         """
-        let news = try Headline.read(Data(rss.utf8))
+        let news = try Headline.read(Data(rss.utf8), newestFirst: true)
+        XCTAssertEqual(try Headline.read(Data(rss.utf8)).map(\.title), ["Older & wiser", "Newer"])
         XCTAssertEqual(news.map(\.title), ["Newer", "Older & wiser"])
         XCTAssertEqual(news.map(\.source), ["b.example", "The Paper"])
         XCTAssertEqual(news[1].date, Date(timeIntervalSince1970: 1_798_423_200))
@@ -58,7 +59,7 @@ final class LiveDataTests: XCTestCase {
     func testNewsFollowsTopicCountryAndLanguage() {
         XCTAssertEqual(Headline.feed(topic: " ", region: "SG", chinese: false)?.absoluteString, "https://news.google.com/rss?hl=en-SG&gl=SG&ceid=SG:en")
         XCTAssertEqual(Headline.feed(topic: "interest rates", region: "MY", chinese: false)?.absoluteString, "https://news.google.com/rss/search?q=interest%20rates&hl=en-MY&gl=MY&ceid=MY:en")
-        XCTAssertEqual(Headline.feed(topic: "", region: "MY", chinese: true)?.absoluteString, "https://news.google.com/rss?hl=zh-CN&gl=SG&ceid=SG:zh-Hans")
+        XCTAssertEqual(Headline.feed(topic: "", region: "MY", chinese: true)?.absoluteString, "https://news.google.com/rss?hl=zh-CN&gl=CN&ceid=CN:zh-Hans")
     }
 
     func testReadsWeatherAndTowns() throws {
