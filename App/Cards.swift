@@ -57,17 +57,19 @@ struct Ring: View {
     var fraction: Double
     var color = Layout.shared.accentColor
     var size: CGFloat = 54
+    @State private var isFilled = Layout.shared.motion == nil
 
     var body: some View {
         ZStack {
             Circle().stroke(color.opacity(0.22), lineWidth: size * 0.12)
-            Circle().trim(from: 0, to: min(max(fraction, 0), 1))
+            Circle().trim(from: 0, to: isFilled ? min(max(fraction, 0), 1) : 0)
                 .stroke(color, style: StrokeStyle(lineWidth: size * 0.12, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             Text(fraction.formatted(.percent.precision(.fractionLength(0)))).font(.system(size: size * 0.25, weight: .semibold, design: .rounded)).minimumScaleFactor(0.6).padding(size * 0.14)
         }
         .frame(width: size, height: size)
         .animation(Layout.shared.motion, value: fraction)
+        .onAppear { withAnimation(.smooth(duration: 0.8)) { isFilled = true } }
     }
 }
 

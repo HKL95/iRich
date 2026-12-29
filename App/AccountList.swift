@@ -3,9 +3,31 @@ import SwiftUI
 
 /// How the Accounts page shows the accounts. Kept per device.
 enum AccountsStyle: String, CaseIterable {
-    case tiles, wallet, list
-    var title: LocalizedStringKey { switch self { case .tiles: "Tiles"; case .wallet: "Bank cards"; case .list: "List" } }
-    var icon: String { switch self { case .tiles: "square.grid.2x2"; case .wallet: "rectangle.stack"; case .list: "list.bullet" } }
+    case tiles, wallet, list, pie, pies, blocks, bars
+    var title: LocalizedStringKey {
+        switch self {
+        case .tiles: "Tiles"
+        case .wallet: "Bank cards"
+        case .list: "List"
+        case .pie: "Pie chart"
+        case .pies: "Pie for each group"
+        case .blocks: "Blocks"
+        case .bars: "Bars"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .tiles: "square.grid.2x2"
+        case .wallet: "rectangle.stack"
+        case .list: "list.bullet"
+        case .pie: "chart.pie"
+        case .pies: "circle.grid.2x2"
+        case .blocks: "rectangle.3.group"
+        case .bars: "chart.bar.doc.horizontal"
+        }
+    }
+    /// The chart is one picture of all accounts, so there are no groups below it.
+    var isOnePicture: Bool { self == .pie || self == .pies || self == .blocks }
 }
 
 extension AssetGrouping {
@@ -33,7 +55,8 @@ struct AccountGroup: Identifiable {
     var total: Decimal
 
     static func all(_ accounts: [Account], by grouping: AssetGrouping, sort: AssetSort, _ balances: [UUID: Decimal], in db: Database) -> [AccountGroup] {
-        func total(_ list: [Account]) -> Decimal { list.reduce(0) { $0 + ($1.type == .allowance ? 0 : db.toBase(balances[$1.id] ?? 0, $1.currency)) } }
+        // Without an exchange rate, an amount would be counted one for one, so it is left out.
+        func total(_ list: [Account]) -> Decimal { list.reduce(0) { $0 + ($1.type == .allowance || db.rate($1.currency) == nil ? 0 : db.toBase(balances[$1.id] ?? 0, $1.currency)) } }
         let sorted = db.arranged(accounts, by: sort)
         if grouping == .account {
             return sorted.isEmpty ? [] : [AccountGroup(id: "all", name: String(localized: "All accounts"), icon: "tray.full", accounts: sorted, total: total(sorted))]
@@ -60,9 +83,10 @@ struct AccountGroup: Identifiable {
 
 /// Chooses the look, the groups and the order of the list below it.
 struct AccountsBar: View {
-    @Binding var style: AccountsStyle
+    var style: AccountsStyle
     @Binding var grouping: AssetGrouping
     @Binding var sort: AssetSort
+    var chooseStyle: () -> Void
     var arrange: () -> Void
 
     var body: some View {
@@ -81,24 +105,22 @@ struct AccountsBar: View {
                 }
                 .font(.subheadline).lineLimit(1).minimumScaleFactor(0.8)
                 .padding(.horizontal, 14).frame(height: 38)
-                .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+                .background(Color.cardFill, in: Capsule())
             }
             .accessibilityIdentifier("group-and-sort")
             Spacer(minLength: 0)
-            HStack(spacing: 2) {
-                ForEach(AccountsStyle.allCases, id: \.self) { one in
-                    Button { Layout.shared.animate { style = one } } label: {
-                        Label(one.title, systemImage: one.icon).labelStyle(.iconOnly).font(.subheadline.weight(.semibold))
-                            .frame(width: 40, height: 32)
-                            .foregroundStyle(style == one ? Color.white : Color.secondary)
-                            .background(style == one ? Layout.shared.accentColor : Color.clear, in: Capsule())
-                    }
-                    .accessibilityIdentifier("style-\(one.rawValue)")
-                    .accessibilityAddTraits(style == one ? .isSelected : [])
+            Button(action: chooseStyle) {
+                HStack(spacing: 6) {
+                    Image(systemName: style.icon)
+                    Text(style.title).lineLimit(1).minimumScaleFactor(0.8)
+                    Image(systemName: "chevron.up.chevron.down").font(.caption2)
                 }
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 14).frame(height: 38)
+                .background(Color.cardFill, in: Capsule())
             }
-            .padding(3)
-            .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+            .accessibilityIdentifier("show-as")
+            .accessibilityHint("Show accounts as")
         }
         .buttonStyle(.borderless)
     }
@@ -188,7 +210,7 @@ struct AccountTile: View {
         .frame(maxWidth: .infinity, minHeight: 104, maxHeight: .infinity, alignment: .topLeading)
         .padding(14)
         .background {
-            Color(.secondarySystemGroupedBackground)
+            Color.cardFill
             LinearGradient(colors: [account.tint.opacity(0.20), account.tint.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing)
         }
         .clipShape(RoundedRectangle(cornerRadius: 22))

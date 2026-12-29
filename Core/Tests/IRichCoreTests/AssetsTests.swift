@@ -109,6 +109,39 @@ final class AssetsTests: XCTestCase {
         XCTAssertEqual(Database(baseCurrency: "SGD").assetHistory(by: .heading, months: 3).parts, [])
     }
 
+    func testSplitConvertsEveryCurrency() {
+        var db = Database(baseCurrency: "SGD")
+        db.settings.rates = ["USD": Decimal(string: "1.29")!, "MYR": Decimal(string: "0.31")!]
+        func add(_ name: String, _ currency: String, _ amount: Decimal, _ type: AccountType = .bank) -> UUID {
+            let account = Account(name: name, type: type, currency: currency)
+            db.accounts.append(account)
+            db.accounts[db.accounts.count - 1].openingBalance = amount
+            return account.id
+        }
+        let home = add("Home", "SGD", 1000), ringgit = add("Ringgit", "MYR", 5200), dollars = add("Dollars", "USD", 100, .investment)
+        let yen = add("Yen", "JPY", 90000), card = add("Card", "USD", -50, .creditCard), secret = add("Aside", "SGD", 70)
+        db.accounts[db.accounts.count - 1].excludeFromNetWorth = true
+
+        let split = db.split(db.accounts, by: .heading, balances: db.balances())
+        XCTAssertEqual(split.parts.map(\.amount), [2612, 129])
+        XCTAssertEqual(split.parts[0].accounts, [home, ringgit])
+        XCTAssertEqual(split.total, 2741)
+        XCTAssertEqual(split.parts.map(\.share).reduce(0, +), 1, accuracy: 0.0001)
+        // Yen has no rate here. 90,000 must not turn into the biggest slice.
+        XCTAssertEqual(split.unrated, [yen])
+        XCTAssertEqual(split.uncounted, [secret])
+
+        XCTAssertEqual(db.split(db.accounts, by: .account, balances: db.balances()).parts.map(\.accounts), [[ringgit], [home], [dollars]])
+        XCTAssertEqual(db.split(db.accounts, by: .currency, balances: db.balances()).parts.map(\.name), ["MYR", "SGD", "USD"])
+        let owed = db.split(db.accounts, by: .heading, side: .owed, balances: db.balances())
+        XCTAssertEqual(owed.parts.map(\.amount), [Decimal(string: "64.5")!])
+        XCTAssertEqual(owed.parts[0].accounts, [card])
+        // A new rate moves the slices at once.
+        db.settings.rates["JPY"] = Decimal(string: "0.0085")!
+        XCTAssertEqual(db.split(db.accounts, by: .heading, balances: db.balances()).total, 3506)
+        XCTAssertEqual(db.split([], by: .heading, balances: [:]).parts, [])
+    }
+
     func testMoreCharts() {
         var (db, now, ids) = sample()
         XCTAssertEqual(db.assetParts(by: .heading, side: .owed, now: now).map(\.amount), [40])

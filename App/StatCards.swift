@@ -5,14 +5,18 @@ import SwiftUI
 // The cards about income and spending. They follow the page's period and filters unless the user gives them their own period.
 
 extension CardBoard {
-    static let statistics = CardBoard("cards.statistics", groups: [.spending, .assets, .everyday], standard: [
-        Card("stats.bars"), Card("stats.breakdown"),
+    static let statistics = CardBoard("cards.stats", groups: [.spending, .assets, .everyday], standard: [
+        Card("page.summary"), Card("stats.bars"), Card("stats.breakdown"),
         Card("stats.number", .small, options: ["figure": StatFigure.savings.rawValue]), Card("stats.days", .small),
         Card("stats.pace"),
     ], old: {
+        // Before the main figures were a card, they stood above the others.
+        var summary = Card("page.summary")
+        summary.isFolded = UserDefaults.standard.bool(forKey: "statsFolded")
+        if let cards = CardBoard.saved("cards.statistics") { return [summary] + cards }
         // Version 0.1.33 and later kept a plain list of the charts the user had pinned.
-        UserDefaults.standard.string(forKey: "statsCards").map { saved in
-            [Card("stats.bars"), Card("stats.breakdown")] + saved.split(separator: ",").map { Card("stats.\($0)") }
+        return UserDefaults.standard.string(forKey: "statsCards").map { saved in
+            [summary, Card("stats.bars"), Card("stats.breakdown")] + saved.split(separator: ",").map { Card("stats.\($0)") }
         }
     })
 }
@@ -20,7 +24,7 @@ extension CardBoard {
 extension CardKind {
     static let statistics: [CardKind] = [breakdown, number] + ChartKind.allCases.map { chart($0) }
 
-    private static let breakdown = CardKind("stats.breakdown", "Where it went", "Your spending or income by category, payee, tag or account", icon: "chart.pie", group: .spending, isInteractive: true) { card in
+    private static let breakdown = CardKind("stats.breakdown", "Where it went", "Your spending or income by category, payee, tag or account", icon: "chart.pie", group: .spending, sizes: [.small, .tall, .medium, .large, .huge], isInteractive: true) { card in
         BreakdownCard(card: card)
     }
     .detail { CardPeriodName(card: $0) }
@@ -35,7 +39,7 @@ extension CardKind {
     .named { card, _ in card.flag("income") ? String(localized: "Where it came from") : nil }
 
     private static let number = CardKind("stats.number", "One figure", "A single number, such as your savings rate or days with no spending", icon: "number", group: .spending,
-                                         sizes: [.small, .medium], standard: .small, options: ["figure": StatFigure.daily.rawValue]) { card in
+                                         sizes: [.small, .tall, .medium], standard: .small, options: ["figure": StatFigure.daily.rawValue]) { card in
         NumberCard(card: card)
     }
     .choices { $card in
@@ -47,7 +51,7 @@ extension CardKind {
     .named { card, _ in String(localized: card.choice("figure", StatFigure.daily).name) }
 
     private static func chart(_ kind: ChartKind) -> CardKind {
-        var made = CardKind("stats.\(kind.rawValue)", kind.title, kind.summary, icon: kind.icon, group: .spending, isInteractive: true) { card in
+        var made = CardKind("stats.\(kind.rawValue)", kind.title, kind.summary, icon: kind.icon, group: .spending, sizes: kind.fillsTall ? [.small, .tall, .medium, .large, .huge] : [.small, .medium, .large, .huge], isInteractive: true) { card in
             StatChartCard(kind: kind, card: card)
         }
         .detail { CardPeriodName(card: $0, kind: kind) }
@@ -68,7 +72,7 @@ extension CardKind {
     }
 }
 
-private struct PeriodChoice: View {
+struct PeriodChoice: View {
     @Binding var card: Card
     var body: some View {
         Picker("Period", selection: $card.choice("period", CardPeriod.page)) { ForEach(CardPeriod.allCases) { Text($0.title).tag($0) } }
@@ -107,10 +111,10 @@ private struct StatChartCard: View {
 
     var body: some View {
         let scope = StatChartPage.scope(kind, card, page, store.db)
-        if card.isSmall { GlanceChart(kind: kind, scope: scope) } else {
+        if card.isSmall { GlanceChart(kind: kind, scope: scope, isTall: card.isTall).environment(\.chartScale, card.isTall ? 2.4 : 1) } else {
             ChartBody(kind: kind, scope: scope)
                 .environment(\.shortChart, true)
-                .environment(\.chartScale, card.size == .large ? 1.5 : 1)
+                .environment(\.chartScale, card.size == .huge ? 2.2 : card.size == .large ? 1.5 : 1)
         }
     }
 }
@@ -187,7 +191,7 @@ private struct BreakdownCard: View {
     }
 
     @ViewBuilder private func picture(_ slices: [Slice], _ colors: [String: Color]) -> some View {
-        let scale: CGFloat = card.size == .large ? 1.35 : 1
+        let scale: CGFloat = card.size == .huge ? 1.7 : card.size == .large ? 1.35 : 1
         switch card.choice("style", BreakdownStyle.ring) {
         case .ring: CategoryDonut(slices: slices, colors: colors, currency: store.db.settings.baseCurrency).environment(\.chartScale, scale)
         case .blocks: SliceBlocks(slices: slices, colors: colors).frame(height: 190 * scale).padding(.vertical, 6)
@@ -196,7 +200,7 @@ private struct BreakdownCard: View {
     }
 
     @ViewBuilder private func rows(_ slices: [Slice], _ colors: [String: Color], _ entries: [StatEntry], _ scope: PageScope, _ income: Bool, _ key: SliceKey) -> some View {
-        let limit = isPreview ? 3 : card.size == .large ? 8 : 4
+        let limit = isPreview ? 3 : card.size == .huge ? 14 : card.size == .large ? 8 : 4
         let shown = isFull || showsAll || slices.count <= limit + 1 ? slices : Array(slices.prefix(limit))
         let old = scope.earlier.map { store.db.slices(store.db.entries(ledgerID: scope.ledger, accountID: scope.account, in: $0), income: income, by: key) } ?? []
         let before = Dictionary(old.map { ($0.id, $0.amount) }, uniquingKeysWith: { first, _ in first })
@@ -219,12 +223,12 @@ private struct BreakdownCard: View {
                         SectorMark(angle: .value("Amount", slice.amount.double), innerRadius: .ratio(0.62), angularInset: 1).cornerRadius(2).foregroundStyle(colors[slice.id] ?? .gray)
                     }
                     .chartLegend(.hidden)
-                    .chartBackground { _ in MoneyText(total, store.db.settings.baseCurrency).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, 22) }
-                    .frame(width: 84, height: 84)
+                    .chartBackground { _ in MoneyText(total, store.db.settings.baseCurrency).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, card.isTall ? 32 : 22) }
+                    .frame(width: card.isTall ? 128 : 84, height: card.isTall ? 128 : 84)
                     .accessibilityHidden(true)
                     Spacer(minLength: 0)
                 }
-                ForEach(slices.prefix(2)) { slice in
+                ForEach(slices.prefix(card.isTall ? 6 : 2)) { slice in
                     HStack(spacing: 5) {
                         Circle().fill(colors[slice.id] ?? .gray).frame(width: 8, height: 8)
                         Text(verbatim: slice.name).lineLimit(1)
@@ -314,7 +318,7 @@ extension StatFigure {
 }
 
 /// A figure for the card's own period.
-private struct StatFigureText: View {
+struct StatFigureText: View {
     @Environment(Store.self) private var store
     @Environment(\.pageScope) private var page
     var card: Card
@@ -327,7 +331,7 @@ private struct StatFigureText: View {
     }
 }
 
-private struct FigureValue: View {
+struct FigureValue: View {
     var figure: StatFigure
     var value: Decimal?
     var currency: String
@@ -360,7 +364,7 @@ private struct NumberCard: View {
                 }
             }
             .frame(maxWidth: card.isSmall ? nil : .infinity, alignment: .leading)
-            GlanceBars(values: bars, color: figure == .income ? .income : figure == .balance || figure == .savings ? .income : .expense).frame(height: 46)
+            GlanceBars(values: bars, color: figure == .income ? .income : figure == .balance || figure == .savings ? .income : .expense).frame(height: card.isTall ? 180 : 46)
         }
         .padding(.vertical, card.isSmall ? 0 : 4)
     }
@@ -378,6 +382,7 @@ struct GlanceBars: View {
     var color: Color
     /// A second set, drawn in grey behind.
     var behind: [Double] = []
+    @State private var isGrown = Layout.shared.motion == nil
 
     var body: some View {
         let all = values + behind, high = max(all.max() ?? 0, 0), low = min(all.min() ?? 0, 0), span = max(high - low, 0.0001)
@@ -391,6 +396,9 @@ struct GlanceBars: View {
                 }
             }
         }
+        // Bars grow once when the card comes into view.
+        .scaleEffect(y: isGrown ? 1 : 0.05, anchor: .bottom)
+        .onAppear { withAnimation(.spring(duration: 0.6, bounce: 0.25)) { isGrown = true } }
         .accessibilityHidden(true)
     }
 
@@ -426,6 +434,7 @@ private struct GlanceChart: View {
     @Environment(Store.self) private var store
     var kind: ChartKind
     var scope: ChartScope
+    var isTall = false
 
     private var base: String { store.db.settings.baseCurrency }
 
@@ -443,7 +452,7 @@ private struct GlanceChart: View {
         case .bars:
             let points = db.trend(entries, in: now, by: now.bucket).filter { $0.date <= Date() }, sums = db.totals(entries)
             two("Income", sums.income, .income, "Expense", sums.expense, .expense)
-            GlanceBars(values: points.map(\.expense.double), color: .expense).frame(height: 44)
+            GlanceBars(values: points.map(\.expense.double), color: .expense).chartHeight(isTall ? 84 : 44)
         case .pace:
             let pace = db.spendingPace(ledgerID: scope.ledger, accountID: scope.account, unit: scope.step(kind), containing: now.start)
             let spent = pace.days.compactMap(\.spent).map(\.double), before = pace.days.compactMap(\.before).map(\.double), high = max(spent.max() ?? 0, before.max() ?? 0)
@@ -453,56 +462,54 @@ private struct GlanceChart: View {
                 GlanceLine(values: before, low: 0, high: high, count: pace.days.count).stroke(Color.gray.opacity(0.6), lineWidth: 1.5)
                 GlanceLine(values: spent, low: 0, high: high, count: pace.days.count).stroke(Color.expense, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
             }
-            .frame(height: 48).padding(.vertical, 2)
+            .chartHeight(isTall ? 65 : 48).padding(.vertical, 2)
         case .balance:
             let values = db.runningBalance(entries, in: now, by: now.duration > 100 * 86400 ? now.bucket : .day).map(\.value.double)
             head("Balance left", db.totals(entries).balance)
             GlanceLine(values: values, low: min(values.min() ?? 0, 0), high: max(values.max() ?? 0, 0), count: values.count)
-                .stroke(Color.income, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round)).frame(height: 56).padding(.vertical, 2)
+                .stroke(Color.income, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round)).chartHeight(isTall ? 73 : 56).padding(.vertical, 2)
         case .steps:
             let steps = db.balanceSteps(entries, limit: 4)
             head("Balance left", steps.last?.amount ?? 0)
-            StepBars(steps: steps).frame(height: 66)
+            StepBars(steps: steps).chartHeight(isTall ? 73 : 66)
         case .flow:
-            let sums = db.totals(entries), most = max(sums.income, sums.expense, 1)
-            Spacer(minLength: 0)
-            level("Money in", sums.income, sums.income / most, .income)
-            level("Money out", sums.expense, sums.expense / most, .expense)
-            Spacer(minLength: 0)
+            let sums = db.totals(entries)
+            two("Money in", sums.income, .income, "Money out", sums.expense, .expense)
+            FlowPicture(flow: db.moneyFlow(entries, limit: 6), currency: base, showsNames: false, picked: .constant(nil)).chartHeight(isTall ? 78 : 72)
         case .shape:
-            RadarPlot(parts: db.spendingShape(entries, before: []), showsNames: false).frame(height: 104)
+            RadarPlot(parts: db.spendingShape(entries, before: []), showsNames: false).chartHeight(104)
         case .map:
             let slices = db.slices(entries, income: false, by: .category)
-            SliceBlocks(slices: slices, colors: sliceColors(slices, db), showsNames: false).frame(height: 84)
+            SliceBlocks(slices: slices, colors: sliceColors(slices, db), showsNames: false).chartHeight(84)
             if let top = slices.first { note(top.name, top.share.formatted(.percent.precision(.fractionLength(0)))) }
         case .days:
             let points = db.trend(entries, in: now, by: .day)
             Text(verbatim: PeriodTitle.text(.month, now, db.settings)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            MonthDots(points: points).frame(height: 90)
+            MonthDots(points: points).chartHeight(90)
         case .heat:
-            WeekDots(points: db.trend(entries, in: now, by: .day)).frame(height: 88)
+            WeekDots(points: db.trend(entries, in: now, by: .day)).chartHeight(88)
             HStack(spacing: 4) { MoneyText(db.totals(entries).expense, base).fontWeight(.semibold); Text(now.start.formatted(.dateTime.year())).foregroundStyle(.secondary) }.font(.caption).lineLimit(1)
         case .years:
             let months = db.yearOnYear(ledgerID: scope.ledger, accountID: scope.account, containing: now.start), past = months.filter { $0.now != nil }
             head("Spent", past.reduce(0) { $0 + ($1.now ?? 0) })
             Change(now: past.reduce(0) { $0 + ($1.now ?? 0) }, before: past.reduce(0) { $0 + $1.before }, yearAgo: true, isShort: true)
-            GlanceBars(values: months.map { $0.now?.double ?? 0 }, color: .expense, behind: months.map(\.before.double)).frame(height: 48)
+            GlanceBars(values: months.map { $0.now?.double ?? 0 }, color: .expense, behind: months.map(\.before.double)).chartHeight(isTall ? 75 : 48)
         case .rhythm:
             let used = DateInterval(start: min(max(now.start, db.firstDay(ledgerID: scope.ledger, accountID: scope.account)), now.end), end: now.end)
             let days = db.spendingRhythm(entries, in: used).weekdays, names = db.periods.calendar.veryShortStandaloneWeekdaySymbols
             if let top = days.max(by: { $0.average < $1.average }) { note(db.periods.calendar.standaloneWeekdaySymbols[top.weekday - 1], nil) }
-            GlanceBars(values: days.map(\.average.double), color: .expense).frame(height: 62)
+            GlanceBars(values: days.map(\.average.double), color: .expense).chartHeight(isTall ? 76 : 62)
             HStack(spacing: 0) { ForEach(days) { Text(verbatim: names[$0.weekday - 1]).frame(maxWidth: .infinity) } }.font(.caption2).foregroundStyle(.secondary)
         case .trend:
             let trend = db.categoryTrend(ledgerID: scope.ledger, accountID: scope.account, months: 6, top: 4)
             if trend.series.isEmpty { GlanceNote() } else {
-                StackedBars(parts: trend.series.map { line in StackedBars.Part(color: .named(db.category(line.categoryID)?.color ?? "gray"), values: line.values.map { max($0.double, 0) }) }, count: trend.months.count).frame(height: 84)
+                StackedBars(parts: trend.series.map { line in StackedBars.Part(color: .named(db.category(line.categoryID)?.color ?? "gray"), values: line.values.map { max($0.double, 0) }) }, count: trend.months.count).chartHeight(84)
                 if let top = trend.series.first { note(top.name, nil) }
             }
         case .changes:
             let changes = db.categoryChanges(ledgerID: scope.ledger, accountID: scope.account, unit: scope.step(kind), containing: now.start)
             if changes.isEmpty { GlanceNote() }
-            ForEach(changes.prefix(3)) { change in
+            ForEach(changes.prefix(isTall ? 6 : 3)) { change in
                 HStack(spacing: 7) {
                     IconBadge(icon: db.category(change.slice.categoryID)?.icon ?? "questionmark", color: db.category(change.slice.categoryID)?.color ?? "gray", size: 24)
                     VStack(alignment: .leading, spacing: 0) {
@@ -515,14 +522,14 @@ private struct GlanceChart: View {
         case .kept:
             let range = db.recentMonths(scope.months), points = db.trend(db.entries(ledgerID: scope.ledger, accountID: scope.account, in: range), in: range, by: .month), sums = points.reduce(into: Totals()) { $0.income += $1.income; $0.expense += $1.expense }
             Text(sums.income > 0 ? (sums.balance / sums.income).double.formatted(.percent.precision(.fractionLength(0))) : "–").font(.system(.title2, design: .rounded).weight(.bold))
-            GlanceBars(values: points.map { $0.income > 0 ? max(-1, (($0.income - $0.expense) / $0.income).double) : 0 }, color: .income).frame(height: 62)
+            GlanceBars(values: points.map { $0.income > 0 ? max(-1, (($0.income - $0.expense) / $0.income).double) : 0 }, color: .income).chartHeight(isTall ? 82 : 62)
         case .sizes:
             if let sizes = db.purchaseSizes(entries) {
                 head("Average purchase", sizes.average.rounded())
-                GlanceBars(values: sizes.bins.map { Double($0.count) }, color: .expense).frame(height: 56)
+                GlanceBars(values: sizes.bins.map { Double($0.count) }, color: .expense).chartHeight(isTall ? 76 : 56)
             } else { GlanceNote() }
         case .largest:
-            let top = db.largest(entries, limit: 3)
+            let top = db.largest(entries, limit: isTall ? 6 : 3)
             if top.isEmpty { GlanceNote() }
             ForEach(top, id: \.transactionID) { entry in
                 HStack(spacing: 7) {
@@ -565,14 +572,6 @@ private struct GlanceChart: View {
         }
     }
 
-    private func level(_ title: LocalizedStringKey, _ amount: Decimal, _ share: Decimal, _ color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            MoneyText(amount, base).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
-            GeometryReader { space in Capsule().fill(color).frame(width: max(4, space.size.width * share.double)) }.frame(height: 7).accessibilityHidden(true)
-        }
-    }
-
     private func note(_ name: String, _ value: String?) -> some View {
         HStack(spacing: 4) {
             Text(verbatim: name).fontWeight(.semibold).lineLimit(1)
@@ -607,7 +606,7 @@ private struct StackedBars: View {
 }
 
 /// The month as a grid of small squares.
-private struct MonthDots: View {
+struct MonthDots: View {
     @Environment(Store.self) private var store
     var points: [TrendPoint]
     var body: some View {

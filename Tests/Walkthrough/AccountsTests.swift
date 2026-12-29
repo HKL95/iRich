@@ -36,6 +36,70 @@ final class AccountsTests: XCTestCase {
         app.buttons["Done"].firstMatch.tap()
     }
 
+    /// Chooses another way to show the accounts.
+    private func show(_ style: String) {
+        find(app.buttons["show-as"].firstMatch).tap()
+        XCTAssertTrue(app.navigationBars["Show accounts as"].waitForExistence(timeout: 5))
+        find(app.buttons["style-\(style)"].firstMatch).tap()
+        XCTAssertTrue(app.navigationBars["Show accounts as"].waitForNonExistence(timeout: 5))
+    }
+
+    /// Pictures of every asset card at every size, with accounts of very different sizes.
+    func testEverySizeOfTheAssetCards() throws {
+        let kinds = ["worth", "parts", "history", "balances", "gains", "flow", "balance", "changes", "limits", "cards", "account"]
+        for (size, screens) in [("small", 1), ("tall", 3), ("medium", 3), ("large", 5), ("huge", 7)] {
+            let cards = kinds.map { ["kind": "assets.\($0)", "size": size] }
+            let saved = try JSONSerialization.data(withJSONObject: cards)
+            app = XCUIApplication()
+            app.launchArguments = ["-demo", "-screen", "accounts", "-appearance", "light", "-AppleLanguages", "(en)", "-manyAccounts", "-uneven",
+                                   "-cards.accounts", "<" + saved.map { String(format: "%02x", $0) }.joined() + ">"]
+            app.launch()
+            XCTAssertTrue(app.buttons["menu-assets.worth"].firstMatch.waitForExistence(timeout: 10), size)
+            sleep(1)
+            for i in 0...screens {
+                shoot("assets-size-\(size)-\(i)")
+                if i < screens { app.swipeUp(velocity: .slow) }
+            }
+        }
+    }
+
+    func testAccountsAsCharts() {
+        open()
+        resetCards()
+        find(app.buttons["show-as"].firstMatch).tap()
+        XCTAssertTrue(app.navigationBars["Show accounts as"].waitForExistence(timeout: 5))
+        app.swipeUp()
+        sleep(1)
+        shoot("assets-show-as")
+        app.buttons["style-pie"].firstMatch.tap()
+        find(app.buttons["part-Bank account"].firstMatch).tap()
+        find(app.buttons["account-Maybank"].firstMatch)
+        sleep(1)
+        shoot("assets-view-pie")
+        app.buttons["account-Maybank"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Maybank"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        top()
+        show("pies")
+        find(app.buttons["pie-Bank account"].firstMatch)
+        shoot("assets-view-pies")
+        app.buttons["pie-Bank account"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Bank account"].waitForExistence(timeout: 5))
+        sleep(1)
+        shoot("assets-view-one-group")
+        app.navigationBars.buttons.firstMatch.tap()
+        top()
+        show("blocks")
+        find(app.buttons["part-Bank account"].firstMatch)
+        shoot("assets-view-blocks")
+        top()
+        show("bars")
+        find(app.buttons["account-Maybank"].firstMatch)
+        shoot("assets-view-bars")
+        top()
+        show("tiles")
+    }
+
     func testCardsAndTheirPages() {
         open()
         resetCards()
@@ -80,7 +144,7 @@ final class AccountsTests: XCTestCase {
         app.swipeUp()
         shoot("assets-tiles-lower-dark")
         top()
-        find(app.buttons["style-wallet"].firstMatch).tap()
+        show("wallet")
         app.swipeUp(velocity: .slow)
         shoot("assets-wallet-dark")
         app.swipeDown(velocity: .slow)
@@ -88,7 +152,7 @@ final class AccountsTests: XCTestCase {
         app.buttons["Bank"].firstMatch.tap()
         app.buttons["group-and-sort"].firstMatch.tap()
         app.buttons["A to Z"].firstMatch.tap()
-        app.buttons["style-list"].firstMatch.tap()
+        show("list")
         app.swipeUp(velocity: .slow)
         shoot("assets-list-dark")
         find(app.buttons["account-Maybank"].firstMatch).tap()
@@ -99,7 +163,7 @@ final class AccountsTests: XCTestCase {
         app.buttons["Type"].firstMatch.tap()
         app.buttons["group-and-sort"].firstMatch.tap()
         app.buttons["My order"].firstMatch.tap()
-        app.buttons["style-tiles"].firstMatch.tap()
+        show("tiles")
     }
 
     func testATypeOfYourOwn() {
