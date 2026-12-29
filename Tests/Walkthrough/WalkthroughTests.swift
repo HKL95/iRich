@@ -152,16 +152,18 @@ final class WalkthroughTests: XCTestCase {
         XCTAssertTrue(agree.waitForExistence(timeout: 5))
         shoot("import-confirm")
         agree.tap()
-        XCTAssertTrue(app.staticTexts["2 records imported."].waitForExistence(timeout: 10))
-        row("Match account balances").tap()
-        let field = app.textFields["Balance in iCost"].firstMatch
+        XCTAssertTrue(app.navigationBars["Match account balances"].waitForExistence(timeout: 10))
+        // "Blue card" is a card that gets paid off, so what is typed counts as owed.
+        let field = app.textFields["Amount owed"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
-        field.typeText("-1,234.50")
-        app.buttons["Save"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Balances matched."].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Now -$1,234.50"].exists)
+        field.typeText("1,234.50")
+        XCTAssertTrue(app.staticTexts["Will be -$1,234.50"].waitForExistence(timeout: 5))
         shoot("import-balances")
+        app.buttons["Save"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Now -$1,234.50"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["2 records imported."].waitForExistence(timeout: 5))
     }
 
     func testAddAnExpenseAndOpenIt() {

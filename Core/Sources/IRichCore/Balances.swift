@@ -50,47 +50,56 @@ public extension Database {
             guard let account = account(id) else { return value }
             return convert(value, from: t.currency, to: account.currency)
         }
-        if let from = t.accountID {
+        func counts(_ id: UUID) -> Bool { account(id)?.startDate.map { t.date >= $0 } ?? true }
+        if let from = t.accountID, counts(from) {
             switch t.kind {
             case .expense: result.append((from, -(t.accountAmount ?? inCurrency(of: from, t.net))))
             case .income: result.append((from, t.accountAmount ?? inCurrency(of: from, t.net)))
             case .transfer: result.append((from, -(t.accountAmount ?? inCurrency(of: from, t.amount + t.fee - t.discount))))
             }
         }
-        if t.kind == .transfer, let to = t.toAccountID {
+        if t.kind == .transfer, let to = t.toAccountID, counts(to) {
             result.append((to, t.toAmount ?? inCurrency(of: to, t.amount)))
         }
         return result
     }
 
-    /// How one transaction moves the accounts in `currencies`. Built once and reused, because callers go over every transaction.
-    private func eachMove(of t: Transaction, _ currencies: [UUID: String], _ body: (UUID, Decimal) -> Void) {
-        if let from = t.accountID, let currency = currencies[from] {
+    /// The little that adding up needs to know about an account.
+    private struct Side {
+        var currency: String
+        var start: Date?
+        init(_ account: Account) { currency = account.currency; start = account.startDate }
+        func counts(_ date: Date) -> Bool { start.map { date >= $0 } ?? true }
+    }
+
+    /// How one transaction moves the accounts in `sides`. Built once and reused, because callers go over every transaction.
+    private func eachMove(of t: Transaction, _ sides: [UUID: Side], _ body: (UUID, Decimal) -> Void) {
+        if let from = t.accountID, let side = sides[from], side.counts(t.date) {
             let sign: Decimal = t.kind == .income ? 1 : -1
             let raw = t.kind == .transfer ? t.amount + t.fee - t.discount : t.net
-            body(from, sign * (t.accountAmount ?? convert(raw, from: t.currency, to: currency)))
+            body(from, sign * (t.accountAmount ?? convert(raw, from: t.currency, to: side.currency)))
         }
-        if t.kind == .transfer, let to = t.toAccountID, let currency = currencies[to] {
-            body(to, t.toAmount ?? convert(t.amount, from: t.currency, to: currency))
+        if t.kind == .transfer, let to = t.toAccountID, let side = sides[to], side.counts(t.date) {
+            body(to, t.toAmount ?? convert(t.amount, from: t.currency, to: side.currency))
         }
     }
 
     /// Balance of every account, counting transactions up to and including `date`.
     func balances(asOf date: Date = .distantFuture) -> [UUID: Decimal] {
         var result = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0.openingBalance) })
-        let currencies = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0.currency) })
+        let sides = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, Side($0)) })
         for t in transactions where t.date <= date {
-            eachMove(of: t, currencies) { result[$0]! += $1 }
+            eachMove(of: t, sides) { result[$0]! += $1 }
         }
         return result
     }
 
     func balance(_ accountID: UUID, asOf date: Date = .distantFuture) -> Decimal {
         guard let account = account(accountID) else { return 0 }
-        let currencies = [accountID: account.currency]
+        let sides = [accountID: Side(account)]
         var result = account.openingBalance
         for t in transactions where (t.accountID == accountID || t.toAccountID == accountID) && t.date <= date {
-            eachMove(of: t, currencies) { result += $1 }
+            eachMove(of: t, sides) { result += $1 }
         }
         return result
     }
@@ -98,11 +107,11 @@ public extension Database {
     /// Net worth at each of `dates`, which must be in order, in a single pass over the records.
     func netWorth(at dates: [Date]) -> [NetWorth] {
         let counted = accounts.filter { !$0.excludeFromNetWorth && !$0.archived && $0.type != .allowance }
-        let currencies = Dictionary(uniqueKeysWithValues: counted.map { ($0.id, $0.currency) })
+        let sides = Dictionary(uniqueKeysWithValues: counted.map { ($0.id, Side($0)) })
         var changes = [[UUID: Decimal]](repeating: [:], count: dates.count)
         for t in transactions {
             guard let i = dates.firstIndex(where: { t.date <= $0 }) else { continue }
-            eachMove(of: t, currencies) { changes[i][$0, default: 0] += $1 }
+            eachMove(of: t, sides) { changes[i][$0, default: 0] += $1 }
         }
         var balances = Dictionary(uniqueKeysWithValues: counted.map { ($0.id, $0.openingBalance) })
         return changes.map { change in
@@ -142,9 +151,9 @@ public extension Database {
         }
         // Everything is added up in one pass, since account lists ask for this on every row.
         var atClose = account.openingBalance, atNow = account.openingBalance, paidSince: Decimal = 0
-        let currencies = [accountID: account.currency]
+        let sides = [accountID: Side(account)]
         for t in transactions where (t.accountID == accountID || t.toAccountID == accountID) && t.date <= max(now, close) {
-            eachMove(of: t, currencies) { _, amount in
+            eachMove(of: t, sides) { _, amount in
                 if t.date < close { atClose += amount }
                 if t.date <= now {
                     atNow += amount
