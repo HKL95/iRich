@@ -71,13 +71,14 @@ final class LiveCardsTests: XCTestCase {
     func testOtherCardsInDark() {
         open("dark")
         clear()
-        add(["storage", "countdown", "rates", "news"])
+        // In the gallery's order, because find only scrolls one way.
+        add(["news", "rates", "storage", "countdown"])
         app.buttons["Done"].firstMatch.tap()
         find("menu-live.rates")
+        shoot("live-news-dark")
+        find("menu-live.countdown")
         sleep(2)
         shoot("live-others-dark")
-        find("menu-live.news")
-        shoot("live-news-dark")
         clear()
         app.buttons["Done"].firstMatch.tap()
     }
