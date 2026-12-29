@@ -49,6 +49,11 @@ public struct Transaction: Codable, Identifiable, Hashable, Sendable {
     public var source: TransactionSource?
     public var sourceID: UUID?
     public var sourceIndex: Int?
+    /// Where it happened, for the map.
+    public var latitude: Double?
+    public var longitude: Double?
+    /// Shared by the parts of one purchase that was paid from several accounts.
+    public var splitID: UUID?
 
     public init(ledgerID: UUID, kind: TransactionKind, amount: Decimal, currency: String, date: Date) {
         self.ledgerID = ledgerID
@@ -77,6 +82,8 @@ public struct Category: Codable, Identifiable, Hashable, Sendable {
     public var parentID: UUID?
     public var order: Int = 0
     public var archived = false
+    /// The ledgers that offer this category. nil means all of them.
+    public var ledgerIDs: [UUID]?
 
     public init(kind: CategoryKind, name: String, icon: String, color: String, parentID: UUID? = nil, order: Int = 0) {
         self.kind = kind; self.name = name; self.icon = icon; self.color = color
@@ -85,7 +92,7 @@ public struct Category: Codable, Identifiable, Hashable, Sendable {
 }
 
 public enum AccountType: String, Codable, CaseIterable, Sendable {
-    case cash, bank, eWallet, creditCard, investment, savings, prepaid, loan, receivable, payable, other
+    case cash, bank, eWallet, creditCard, investment, savings, prepaid, loan, receivable, payable, allowance, other
 
     public var title: String {
         switch self {
@@ -99,6 +106,7 @@ public enum AccountType: String, Codable, CaseIterable, Sendable {
         case .loan: tr("Loan")
         case .receivable: tr("Lent to others")
         case .payable: tr("Borrowed from others")
+        case .allowance: tr("Card someone else pays")
         case .other: tr("Other")
         }
     }
@@ -115,6 +123,7 @@ public enum AccountType: String, Codable, CaseIterable, Sendable {
         case .loan: "house"
         case .receivable: "arrow.up.forward.circle"
         case .payable: "arrow.down.backward.circle"
+        case .allowance: "person.crop.rectangle"
         case .other: "square.grid.2x2"
         }
     }
@@ -140,6 +149,10 @@ public struct Account: Codable, Identifiable, Hashable, Sendable {
     public var statementDay: Int?
     public var dueDay: Int?
     public var loan: LoanTerms?
+    /// The ledgers that offer this account. nil means all of them.
+    public var ledgerIDs: [UUID]?
+    /// When money lent or borrowed should be paid back.
+    public var settleBy: Date?
 
     public init(name: String, type: AccountType, currency: String, color: String = "teal") {
         self.name = name; self.type = type; self.currency = currency
@@ -202,6 +215,8 @@ public struct Template: Codable, Identifiable, Hashable, Sendable {
     public var name: String
     public var transaction: Transaction
     public var order = 0
+    /// Opens the filled-in record to look over instead of saving it straight away.
+    public var asksFirst: Bool?
 
     public init(name: String, transaction: Transaction) {
         self.name = name; self.transaction = transaction
@@ -231,6 +246,8 @@ public struct InstallmentPlan: Codable, Identifiable, Hashable, Sendable {
     public var interest: InterestPosting = .spread
     public var rounding: RoundingSlot = .last
     public var nextIndex = 0
+    /// True when this pays off spending already on the card, so only the interest is new spending.
+    public var isCardBill: Bool?
 
     public init(name: String, ledgerID: UUID, currency: String, principal: Decimal, periods: Int, firstDate: Date) {
         self.name = name; self.ledgerID = ledgerID; self.currency = currency
@@ -301,6 +318,7 @@ public struct SavingDeposit: Codable, Identifiable, Hashable, Sendable {
     public var amount: Decimal
     public var date: Date
     public var transactionID: UUID?
+    public var note: String?
 
     public init(step: Int?, amount: Decimal, date: Date) {
         self.step = step; self.amount = amount; self.date = date
@@ -323,10 +341,26 @@ public struct SavingGoal: Codable, Identifiable, Hashable, Sendable {
     public var steps = 12
     public var accountID: UUID?
     public var deposits: [SavingDeposit] = []
+    public var archived: Bool?
 
     public init(name: String, currency: String, mode: SavingMode, startDate: Date, amount: Decimal) {
         self.name = name; self.currency = currency; self.mode = mode
         self.startDate = startDate; self.amount = amount
+    }
+}
+
+public struct TagStyle: Codable, Identifiable, Hashable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var color = "gray"
+    public var group = ""
+    public var archived = false
+    public var order = 0
+
+    public init(name: String) {
+        self.name = name
+        // Two devices that style the same tag have to agree on its id.
+        id = UUID(seed: "tag.\(name)")
     }
 }
 
@@ -360,6 +394,8 @@ public struct Database: Codable, Sendable {
     public var templates: [Template] = []
     public var installments: [InstallmentPlan] = []
     public var savings: [SavingGoal] = []
+    /// Colours, groups and order for tags. A tag without an entry here still works.
+    public var tagStyles: [TagStyle]?
 
     public init(baseCurrency: String) {
         var ledger = Ledger(name: "Personal")

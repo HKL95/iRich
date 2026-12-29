@@ -17,6 +17,10 @@ final class Store {
     /// Set by links and shortcuts, and picked up by the main screen.
     var pendingLink: LinkAction?
 
+    /// The data as it was before a deletion or a big change, offered back for a few seconds.
+    struct Undo: Identifiable { let id = UUID(); var title: String; var before: Database; var revision: Int }
+    private(set) var undo: Undo?
+
     struct SyncDevice { var id: String; var name: String; var written: Date }
     private(set) var syncDevices: [SyncDevice] = []
     private(set) var lastSync: Date?
@@ -88,7 +92,27 @@ final class Store {
 
     private static var isChinese: Bool { Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true }
 
+    /// Makes a change that the user can take back for a few seconds.
+    func change(undo title: String, _ body: (inout Database) -> Void) {
+        let before = db
+        change(body)
+        let offer = Undo(title: title, before: before, revision: revision)
+        undo = offer
+        Task {
+            try? await Task.sleep(for: .seconds(8))
+            if undo?.id == offer.id { undo = nil }
+        }
+    }
+
+    func takeBack() {
+        guard let offer = undo else { return }
+        undo = nil
+        // Anything that changed since, such as a sync, would be lost.
+        if offer.revision == revision { change { $0 = offer.before } }
+    }
+
     func change(_ body: (inout Database) -> Void) {
+        undo = nil
         let old = db
         body(&db)
         revision += 1
@@ -149,7 +173,7 @@ final class Store {
             let wrote = try await Task.detached(priority: .utility) { () -> Bool in
                 guard merged != sent else { return false }
                 let file = try SyncFile(device: device, name: name, log: merged, database: copy)
-                try SyncFolder.write(file, photos: Set(copy.transactions.flatMap(\.photos)), to: result.folder)
+                try SyncFolder.write(file, photos: copy.allPhotos, to: result.folder)
                 return true
             }.value
             if wrote { sentLog = merged }
@@ -295,6 +319,17 @@ enum Reminders {
             center.add(UNNotificationRequest(identifier: "daily", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: true)))
         }
         guard defaults.bool(forKey: cardKey) else { return }
+        for account in db.accounts where !account.archived && (account.type == .receivable || account.type == .payable) {
+            guard let day = account.settleBy, day > Date() else { continue }
+            let left = abs(db.balance(account.id))
+            guard left > 0 else { continue }
+            var when = Calendar.current.dateComponents([.year, .month, .day], from: day)
+            when.hour = 10
+            let content = UNMutableNotificationContent()
+            content.title = account.type == .payable ? String(localized: "Time to pay back \(account.name)") : String(localized: "\(account.name) should pay you back today")
+            content.body = String(localized: "\(left.money(account.currency)) is still open.")
+            center.add(UNNotificationRequest(identifier: account.id.uuidString, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
+        }
         for account in db.accounts where !account.archived {
             guard let credit = db.creditStatus(account.id), credit.statementDue > 0,
                   let day = Calendar.current.date(byAdding: .day, value: -2, to: credit.dueDate) else { continue }
@@ -450,6 +485,28 @@ enum Demo {
         trip.icon = "airplane"; trip.steps = 10
         trip.deposits = (0..<4).map { SavingDeposit(step: $0, amount: 400, date: ago(120 - $0 * 30)) }
         db.savings = [trip]
+        // A few places around Singapore, tags, and plans, so every page has something to show.
+        let places: [String: (String, Double, Double)] = ["Corner Market": ("Tiong Bahru Market", 1.2850, 103.8325), "Noodle House": ("Maxwell Food Centre", 1.2804, 103.8447),
+                                                          "Bean Bar": ("Raffles Place", 1.2840, 103.8515), "Northwind": ("Marina Bay", 1.2806, 103.8540)]
+        for i in db.transactions.indices {
+            if let place = places[db.transactions[i].payee] { (db.transactions[i].place, db.transactions[i].latitude, db.transactions[i].longitude) = (place.0, place.1, place.2) }
+            if db.transactions[i].payee == "Noodle House" { db.transactions[i].tags = ["friends"] }
+            if db.transactions[i].claim == .pending { db.transactions[i].tags = ["work"] }
+        }
+        var work = TagStyle(name: "work"), friends = TagStyle(name: "friends")
+        (work.color, work.group, friends.color, friends.order) = ("indigo", "Projects", "orange", 1)
+        db.tagStyles = [work, friends]
+        var music = Transaction(ledgerID: ledger, kind: .expense, amount: Decimal(string: "18.98")!, currency: "SGD", date: now)
+        music.categoryID = category("Subscriptions"); music.accountID = card.id; music.payee = "Streamly"
+        let next = c.date(byAdding: .day, value: 9, to: c.startOfDay(for: now))!
+        db.recurring = [Recurring(name: "Streamly", template: music, unit: .month, startDate: next)]
+        var coffee = Transaction(ledgerID: ledger, kind: .expense, amount: 0, currency: "SGD", date: now)
+        coffee.categoryID = category("Coffee & snacks"); coffee.accountID = db.accounts[0].id
+        db.templates = [Template(name: "Coffee", transaction: coffee)]
+        var shared = Account(name: "Family card", type: .allowance, currency: "SGD", color: "pink")
+        shared.creditLimit = 500; shared.statementDay = 1; shared.order = 9
+        db.accounts.append(shared)
+        db.lend(150, isBorrowed: false, person: "Ben", account: bank.id, date: ago(12), settleBy: c.date(byAdding: .day, value: 14, to: c.startOfDay(for: now)))
         return db
     }
 }

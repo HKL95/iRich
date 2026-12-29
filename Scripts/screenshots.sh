@@ -26,5 +26,10 @@ xcrun simctl spawn "$device" notifyutil -p com.apple.BiometricKit.enrollmentChan
 
 # Then use the app like a person would. A failed step fails the build, after its pictures are saved.
 xcrun simctl ui "$device" appearance light
+# On a branch, a line such as "Only-tests: iRichTests/DepthTests/testLending" in the commit message runs just that test.
+only=()
+if [ "${GITHUB_REF:-}" != refs/heads/main ]; then
+  while read -r name; do only+=("-only-testing:$name"); done < <(git log -1 --format=%B | sed -n 's/^Only-tests: *//p')
+fi
 TEST_RUNNER_SHOTS="$PWD/shots" xcodebuild test-without-building -project iRich.xcodeproj -scheme iRich \
-  -destination "id=$device" -derivedDataPath build-sim 2>&1 | grep -E "error:|Test Case .*(passed|failed)|\*\*"
+  -destination "id=$device" -derivedDataPath build-sim ${only[@]+"${only[@]}"} 2>&1 | grep -E "error:|Test Case .*(passed|failed)|\*\*"

@@ -3,7 +3,8 @@ import IRichCore
 import SwiftUI
 
 struct StatsView: View {
-    enum Span: String, CaseIterable { case week, month, year, custom }
+    enum Span: String, CaseIterable { case week, month, year, all, custom }
+    enum Against: String { case before, lastYear }
 
     @Environment(Store.self) private var store
     @State private var span = Span.month
@@ -13,10 +14,29 @@ struct StatsView: View {
     @State private var ledger: UUID?
     @State private var income = false
     @State private var key = SliceKey.category
+    @State private var account: UUID?
+    @AppStorage("statsAgainst") private var against = Against.before
 
     private var unit: PeriodUnit { span == .week ? .week : span == .year ? .year : .month }
 
+    /// The period to compare with. Everything at once has nothing to compare with.
+    private func earlier() -> DateInterval? {
+        guard span != .all else { return nil }
+        guard against == .lastYear, span != .year else { return interval(-1) }
+        let now = interval(), c = store.db.periods.calendar
+        // Weeks don't start on the same date each year, so go back 52 of them.
+        func back(_ date: Date) -> Date { span == .week ? c.date(byAdding: .day, value: -364, to: date)! : c.date(byAdding: .year, value: -1, to: date)! }
+        return DateInterval(start: back(now.start), end: back(now.end))
+    }
+
+    private func found(_ interval: DateInterval?) -> [StatEntry] {
+        guard let interval else { return [] }
+        let list = store.db.entries(ledgerID: ledger, in: interval)
+        return account == nil ? list : list.filter { $0.accountID == account }
+    }
+
     private func interval(_ shift: Int = 0) -> DateInterval {
+        if span == .all { return store.db.allTime() }
         if span == .custom {
             return shift == 0 ? custom : DateInterval(start: custom.start.addingTimeInterval(-custom.duration), duration: custom.duration)
         }
@@ -27,20 +47,24 @@ struct StatsView: View {
     var body: some View {
         NavigationStack {
             let db = store.db, now = interval()
-            let entries = db.entries(ledgerID: ledger, in: now)
-            let totals = db.totals(entries), before = db.totals(ledgerID: ledger, in: interval(-1))
+            let entries = found(now), old = found(earlier())
+            let totals = db.totals(entries), before = db.totals(old)
             List {
                 Section { controls(now) }
                 if !db.currenciesMissingRates.isEmpty {
                     Label("No exchange rate for \(db.currenciesMissingRates.joined(separator: ", ")). Those amounts are counted one for one. Add rates under More, Currencies.",
                           systemImage: "exclamationmark.triangle.fill").font(.footnote)
                 }
-                Section { SummaryTiles(totals: totals, before: before, currency: db.settings.baseCurrency) }
+                Section { SummaryTiles(totals: totals, before: before, currency: db.settings.baseCurrency, yearAgo: against == .lastYear && span != .year)
+                    if span != .all, span != .year {
+                        Picker("Compare with", selection: $against) { Text("The period before").tag(Against.before); Text("The same time last year").tag(Against.lastYear) }
+                    }
+                }
                 Section("Income and expense") { TrendChart(points: db.trend(entries, in: now, by: bucket(now)), unit: bucket(now), currency: db.settings.baseCurrency) }
                 Section {
                     NavigationLink { ChartsView(ledger: ledger) } label: { Label("More charts", systemImage: "chart.xyaxis.line") }
                 }
-                Section { breakdown(entries, now) }
+                Section { breakdown(entries, old) }
                 Section {
                     NavigationLink { YearView() } label: { Label("Year in review", systemImage: "sparkles") }
                 }
@@ -52,16 +76,21 @@ struct StatsView: View {
                 Menu {
                     Picker("Ledger", selection: $ledger) {
                         Text("All ledgers").tag(UUID?.none)
-                        ForEach(db.ledgers) { Label($0.name, systemImage: $0.icon).tag(Optional($0.id)) }
+                        ForEach(db.ledgers) { IconLabel($0.name, $0.icon).tag(Optional($0.id)) }
                     }
-                } label: { Label("Ledger", systemImage: "book.closed") }
+                    Picker("Account", selection: $account) {
+                        Text("All accounts").tag(UUID?.none)
+                        ForEach(db.openAccounts()) { IconLabel($0.name, $0.icon).tag(Optional($0.id)) }
+                    }
+                    .pickerStyle(.menu)
+                } label: { Label("Ledger", systemImage: account == nil && ledger == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") }
             }
         }
     }
 
     private func bucket(_ interval: DateInterval) -> PeriodUnit {
         let days = interval.duration / 86400
-        return days <= 45 ? .day : days <= 120 ? .week : .month
+        return days <= 45 ? .day : days <= 120 ? .week : days <= 1500 ? .month : .year
     }
 
     @ViewBuilder private func controls(_ now: DateInterval) -> some View {
@@ -70,6 +99,8 @@ struct StatsView: View {
             .onChange(of: span) { _, _ in offset = 0 }
         if span == .custom {
             DateRangeRows(interval: $custom)
+        } else if span == .all {
+            LabeledContent("Since", value: now.start.formatted(date: .long, time: .omitted))
         } else {
             HStack {
                 Button("Earlier", systemImage: "chevron.left") { offset -= 1 }
@@ -82,9 +113,9 @@ struct StatsView: View {
         }
     }
 
-    @ViewBuilder private func breakdown(_ entries: [StatEntry], _ now: DateInterval) -> some View {
+    @ViewBuilder private func breakdown(_ entries: [StatEntry], _ old: [StatEntry]) -> some View {
         let slices = store.db.slices(entries, income: income, by: key)
-        let previous = store.db.slices(store.db.entries(ledgerID: ledger, in: interval(-1)), income: income, by: key)
+        let previous = store.db.slices(old, income: income, by: key)
         Picker("Show", selection: $income) { Text("Expense").tag(false); Text("Income").tag(true) }.pickerStyle(.segmented)
         Picker("Group by", selection: $key) { ForEach(SliceKey.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0) } }
         if slices.isEmpty {
@@ -95,7 +126,7 @@ struct StatsView: View {
                 NavigationLink {
                     SliceRecords(slice: slice, entries: entries, income: income, key: key)
                 } label: {
-                    SliceRow(slice: slice, before: previous.first { $0.id == slice.id }?.amount, tint: income ? .income : .expense)
+                    SliceRow(slice: slice, before: previous.first { $0.id == slice.id }?.amount, tint: income ? .income : .expense, yearAgo: against == .lastYear && span != .year)
                 }
             }
         }
@@ -111,9 +142,60 @@ struct SliceRecords: View {
 
     var body: some View {
         let ids = Set(entries.filter { store.db.slices([$0], income: income, by: key).contains { $0.id == slice.id } }.map(\.transactionID))
-        RecordList(transactions: store.db.transactions.filter { ids.contains($0.id) }.sorted { $0.date > $1.date }) { EmptyView() }
+        let mine = entries.filter { ids.contains($0.transactionID) }
+        // Subcategories, or for any other grouping the categories, inside this part.
+        let inside = store.db.slices(mine, income: income, by: key == .category ? .subcategory : .category)
+        RecordList(transactions: store.db.transactions.filter { ids.contains($0.id) }.sorted { $0.date > $1.date }) {
+            if !mine.isEmpty {
+                Section {
+                    let total = mine.reduce(Decimal(0)) { $0 + $1.amount }
+                    LabeledContent("Total") { MoneyText(total, store.db.settings.baseCurrency) }
+                    LabeledContent("Average record") { MoneyText((total / Decimal(mine.count)).rounded(), store.db.settings.baseCurrency) }
+                    SliceHistory(slice: slice, income: income, key: key)
+                }
+                if inside.count > 1, key != .subcategory {
+                    Section(key == .category ? "Subcategories" : "Categories") { ForEach(inside) { SliceRow(slice: $0, before: nil, tint: income ? .income : .expense) } }
+                }
+            }
+        }
             .navigationTitle(slice.name)
             .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// The last twelve months of one category, payee, tag or account.
+struct SliceHistory: View {
+    @Environment(Store.self) private var store
+    var slice: Slice
+    var income: Bool
+    var key: SliceKey
+
+    var body: some View {
+        let db = store.db, p = db.periods
+        let month = p.interval(.month, containing: Date()), first = p.neighbour(.month, of: month, offset: -11)
+        let span = DateInterval(start: first.start, end: month.end)
+        let points = db.trend(db.entries(ledgerID: nil, in: span).filter { belongs($0, db) }, in: span, by: .month)
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Last 12 months, all ledgers").font(.caption).foregroundStyle(.secondary)
+            Chart(points) { point in
+                BarMark(x: .value("Month", point.date, unit: .month), y: .value("Amount", (income ? point.income : point.expense).double))
+                    .foregroundStyle(income ? Color.income : Color.expense).cornerRadius(3)
+            }
+            .chartYAxis { AxisMarks(format: FloatingPointFormatStyle<Double>.number.notation(.compactName)) }
+            .frame(height: 130)
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func belongs(_ e: StatEntry, _ db: Database) -> Bool {
+        guard e.isIncome == income else { return false }
+        switch key {
+        case .category: return e.categoryID == slice.categoryID || e.categoryID.flatMap { db.category($0)?.parentID }.map { $0 == slice.categoryID } ?? false
+        case .subcategory: return e.categoryID == slice.categoryID
+        case .payee: return e.payee == slice.id
+        case .tag: return slice.id.isEmpty ? e.tags.isEmpty : e.tags.contains(slice.id)
+        case .account: return (e.accountID?.uuidString ?? "none") == slice.id
+        }
     }
 }
 
@@ -121,6 +203,7 @@ struct SummaryTiles: View {
     var totals: Totals
     var before: Totals
     var currency: String
+    var yearAgo = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -138,7 +221,7 @@ struct SummaryTiles: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.subheadline).foregroundStyle(.secondary)
             MoneyText(value, currency).font(.system(small ? .title3 : .largeTitle, design: .rounded).weight(.semibold))
-            if let old { Change(now: value, before: old) }
+            if let old { Change(now: value, before: old, yearAgo: yearAgo) }
         }
     }
 }
@@ -147,12 +230,15 @@ struct SummaryTiles: View {
 struct Change: View {
     var now: Decimal
     var before: Decimal
+    var yearAgo = false
     var body: some View {
         if before > 0 {
             let change = ((now - before) / before).double
             let size = abs(change).formatted(.percent.precision(.fractionLength(0)))
-            Label(abs(change) < 0.005 ? "About the same as the period before" : change >= 0 ? "\(size) more than the period before" : "\(size) less than the period before",
-                  systemImage: abs(change) < 0.005 ? "equal" : change >= 0 ? "arrow.up.right" : "arrow.down.right")
+            let text: LocalizedStringKey = yearAgo
+                ? (abs(change) < 0.005 ? "About the same as a year before" : change >= 0 ? "\(size) more than a year before" : "\(size) less than a year before")
+                : (abs(change) < 0.005 ? "About the same as the period before" : change >= 0 ? "\(size) more than the period before" : "\(size) less than the period before")
+            Label(text, systemImage: abs(change) < 0.005 ? "equal" : change >= 0 ? "arrow.up.right" : "arrow.down.right")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -164,7 +250,7 @@ struct TrendChart: View {
     var currency: String
     @State private var picked: Date?
 
-    private var component: Calendar.Component { unit == .day ? .day : unit == .week ? .weekOfYear : .month }
+    private var component: Calendar.Component { unit == .day ? .day : unit == .week ? .weekOfYear : unit == .year ? .year : .month }
     private var chosen: TrendPoint? {
         guard let picked else { return nil }
         return points.last { $0.date <= picked }
@@ -174,7 +260,7 @@ struct TrendChart: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 if let chosen {
-                    Text(unit == .month ? chosen.date.formatted(.dateTime.month(.wide).year()) : chosen.date.formatted(.dateTime.day().month()))
+                    Text(unit == .year ? chosen.date.formatted(.dateTime.year()) : unit == .month ? chosen.date.formatted(.dateTime.month(.wide).year()) : chosen.date.formatted(.dateTime.day().month()))
                     MoneyText(chosen.income, currency)
                     Text("in,")
                     MoneyText(chosen.expense, currency)
@@ -260,6 +346,7 @@ struct SliceRow: View {
     var slice: Slice
     var before: Decimal?
     var tint: Color
+    var yearAgo = false
 
     var body: some View {
         let category = store.db.category(slice.categoryID)
@@ -273,7 +360,7 @@ struct SliceRow: View {
                     MoneyText(slice.amount, store.db.settings.baseCurrency)
                 }
                 ProgressView(value: min(slice.share, 1)).tint(category.map { Color.named($0.color) } ?? tint)
-                if let before, before > 0 { Change(now: slice.amount, before: before) }
+                if let before, before > 0 { Change(now: slice.amount, before: before, yearAgo: yearAgo) }
             }
         }
         .padding(.vertical, 2)

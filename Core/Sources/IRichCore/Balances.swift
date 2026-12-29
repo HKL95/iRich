@@ -97,7 +97,7 @@ public extension Database {
 
     /// Net worth at each of `dates`, which must be in order, in a single pass over the records.
     func netWorth(at dates: [Date]) -> [NetWorth] {
-        let counted = accounts.filter { !$0.excludeFromNetWorth && !$0.archived }
+        let counted = accounts.filter { !$0.excludeFromNetWorth && !$0.archived && $0.type != .allowance }
         let currencies = Dictionary(uniqueKeysWithValues: counted.map { ($0.id, $0.currency) })
         var changes = [[UUID: Decimal]](repeating: [:], count: dates.count)
         for t in transactions {

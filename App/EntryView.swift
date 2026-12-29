@@ -9,13 +9,20 @@ struct EntryView: View {
     private let isNew: Bool
     /// When set, the result goes back to the caller instead of into the records.
     private let onDone: ((Transaction) -> Void)?
+    /// Templates may leave the amount open.
+    private let allowsZero: Bool
+    @AppStorage(Locator.key) private var findsPlace = false
+    @State private var choosingAccount = false
+    @State private var splitting: Transaction?
+    @State private var savedCount = 0
     @State private var t: Transaction
     @State private var calculator: Calculator
     @State private var details = false
     @State private var problem: String?
     @FocusState private var noteFocused: Bool
 
-    init(request: EntryRequest, onDone: ((Transaction) -> Void)? = nil) {
+    init(request: EntryRequest, allowsZero: Bool = false, onDone: ((Transaction) -> Void)? = nil) {
+        self.allowsZero = allowsZero
         isNew = request.isNew
         self.onDone = onDone
         _t = State(initialValue: request.transaction)
@@ -40,10 +47,10 @@ struct EntryView: View {
                 if t.kind == .transfer {
                     TransferPanel(t: $t)
                 } else {
-                    CategoryGrid(kind: t.kind == .income ? .income : .expense, selection: $t.categoryID)
+                    CategoryGrid(kind: t.kind == .income ? .income : .expense, ledger: t.ledgerID, selection: $t.categoryID)
                 }
                 controls
-                if !noteFocused { Keypad(calculator: $calculator, save: save) }
+                if !noteFocused { Keypad(calculator: $calculator, save: save, next: isNew && onDone == nil ? saveAndStartNext : nil) }
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle(isNew ? "New record" : "Edit record")
@@ -53,6 +60,20 @@ struct EntryView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).bold() }
             }
             .onChange(of: t.kind) { _, _ in t.categoryID = nil }
+            // A typed amount for the account belongs to that account and currency only.
+            .onChange(of: t.accountID) { _, _ in t.accountAmount = nil }
+            .onChange(of: t.currency) { _, _ in t.accountAmount = nil }
+            .sensoryFeedback(.success, trigger: savedCount)
+            .task { await addPlace() }
+            .sheet(isPresented: $choosingAccount) {
+                AccountChooser(ledger: t.ledgerID, selection: t.accountID, split: isNew && onDone == nil && !isLinked ? { startSplit() } : nil) { choose($0) }
+            }
+            .sheet(item: $splitting) { whole in
+                SplitSheet(whole: whole) { parts in
+                    store.change { $0.saveSplit(whole, parts: parts) }
+                    dismiss()
+                }
+            }
             .sheet(isPresented: $details) { EntryDetails(t: $t) }
             .alert("Can't save yet", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
                 Button("OK") {}
@@ -87,12 +108,17 @@ struct EntryView: View {
                     .submitLabel(.done)
                     .padding(.horizontal, 12).padding(.vertical, 9)
                     .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityIdentifier("note")
                 Button { details = true } label: { Label("Details", systemImage: "slider.horizontal.3") }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.bordered)
             }
+            if noteFocused { Suggestions(options: store.db.noteSuggestions(for: t.categoryID, matching: t.note), text: t.note) { t.note = $0; noteFocused = false } }
+            if let account = store.db.account(t.accountID), t.kind != .transfer, account.currency != t.currency, let value = calculator.value, value > 0 {
+                ChargedRow(t: $t, amount: value.rounded(4), account: account)
+            }
             HStack(spacing: 8) {
-                if t.kind != .transfer { accountMenu }
+                if t.kind != .transfer { accountButton }
                 Spacer(minLength: 0)
                 DatePicker("Date", selection: $t.date).labelsHidden().fixedSize()
             }
@@ -101,38 +127,81 @@ struct EntryView: View {
         .padding(.vertical, 10)
     }
 
-    private var accountMenu: some View {
-        Menu {
-            Button("No account") { t.accountID = nil }
-            ForEach(store.db.accounts.filter { !$0.archived }) { a in
-                Button { choose(a) } label: { Label(a.name, systemImage: a.icon) }
+    private var accountButton: some View {
+        Button { choosingAccount = true } label: {
+            HStack(spacing: 6) {
+                IconImage(icon: store.db.account(t.accountID)?.icon ?? "creditcard").frame(maxWidth: 22, maxHeight: 22)
+                Text(store.db.account(t.accountID)?.name ?? String(localized: "No account")).lineLimit(1)
             }
-        } label: {
-            Label(store.db.account(t.accountID)?.name ?? String(localized: "No account"), systemImage: store.db.account(t.accountID)?.icon ?? "creditcard")
-                .lineLimit(1)
         }
         .buttonStyle(.bordered)
+        .accessibilityIdentifier("account")
     }
 
-    private func choose(_ account: Account) {
-        t.accountID = account.id
-        if isNew { t.currency = account.currency }
+    private func choose(_ id: UUID?) {
+        t.accountID = id
+        if isNew, let account = store.db.account(id) { t.currency = account.currency }
+    }
+
+    /// Looks up the place for a new record when the user has turned that on.
+    private func addPlace() async {
+        guard findsPlace, isNew, onDone == nil, t.place.isEmpty, t.latitude == nil, !store.isDemo, let here = await Locator.here() else { return }
+        let name = await Locator.name(of: here)
+        // The user may have filled it in meanwhile.
+        guard t.place.isEmpty, t.latitude == nil else { return }
+        t.latitude = here.coordinate.latitude
+        t.longitude = here.coordinate.longitude
+        t.place = name
+    }
+
+    /// The record as it should be saved, or nil after telling the user what is wrong.
+    private func checked() -> Transaction? {
+        guard let value = calculator.value else { problem = "You can't divide by zero."; return nil }
+        var draft = t
+        draft.amount = value.rounded(4)
+        let isOpen = allowsZero && draft.amount == 0
+        if isOpen { draft.amount = 1; draft.discount = 0 }
+        do {
+            draft = try store.db.checked(draft)
+        } catch {
+            problem = (error as? EntryProblem)?.rawValue ?? error.localizedDescription
+            return nil
+        }
+        if isOpen { draft.amount = 0 }
+        return draft
     }
 
     private func save() {
-        guard let value = calculator.value else { return problem = "You can't divide by zero." }
-        t.amount = value.rounded(4)
-        do {
-            t = try store.db.checked(t)
-        } catch { return problem = (error as? EntryProblem)?.rawValue ?? error.localizedDescription }
-        if let onDone { onDone(t) } else { store.change { $0.save(t) } }
+        guard let done = checked() else { return }
+        if let onDone { onDone(done) } else { store.change { $0.save(done) } }
         dismiss()
+    }
+
+    /// Saves and stays open for the next one, keeping the account, date and ledger.
+    private func saveAndStartNext() {
+        guard let done = checked() else { return }
+        store.change { $0.save(done) }
+        savedCount += 1
+        var next = Transaction(ledgerID: done.ledgerID, kind: done.kind, amount: 0, currency: done.currency, date: done.date)
+        next.accountID = done.accountID
+        next.toAccountID = done.toAccountID
+        (next.place, next.latitude, next.longitude) = (done.place, done.latitude, done.longitude)
+        t = next
+        calculator = Calculator(value: 0)
+    }
+
+    private func startSplit() {
+        choosingAccount = false
+        guard let whole = checked() else { return }
+        // The account list has to close before another sheet can open.
+        Task { try? await Task.sleep(for: .milliseconds(500)); splitting = whole }
     }
 }
 
 struct CategoryGrid: View {
     @Environment(Store.self) private var store
     var kind: CategoryKind
+    var ledger: UUID?
     @Binding var selection: UUID?
 
     private var openParent: UUID? {
@@ -143,11 +212,13 @@ struct CategoryGrid: View {
     var body: some View {
         ScrollView {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 5), spacing: 12) {
-                ForEach(store.db.topCategories(kind)) { c in
+                ForEach(store.db.topCategories(kind, in: ledger)) { c in
                     Button { Layout.shared.animate { selection = c.id } } label: {
                         VStack(spacing: 5) {
-                            Image(systemName: c.icon)
+                            IconImage(icon: c.icon)
+                                .font(c.icon.isEmojiIcon ? .title2 : .body)
                                 .frame(width: 46, height: 46)
+                                .clipShape(RoundedRectangle(cornerRadius: 14))
                                 .foregroundStyle(openParent == c.id ? Color.white : Color.named(c.color))
                                 .background(openParent == c.id ? Color.named(c.color) : Color.named(c.color).opacity(0.15), in: RoundedRectangle(cornerRadius: 14))
                             Text(c.name).font(.caption2).lineLimit(1).minimumScaleFactor(0.8)
@@ -161,10 +232,10 @@ struct CategoryGrid: View {
             .padding(.top, 4)
         }
         .frame(maxHeight: .infinity)
-        if let parent = openParent, !store.db.children(of: parent).isEmpty {
+        if let parent = openParent, !store.db.children(of: parent, in: ledger).isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
-                    ForEach(store.db.children(of: parent)) { child in
+                    ForEach(store.db.children(of: parent, in: ledger)) { child in
                         Button(child.name) { selection = selection == child.id ? parent : child.id }
                             .buttonStyle(.bordered)
                             .tint(selection == child.id ? Color.income : Color.secondary)
@@ -210,6 +281,7 @@ struct TransferPanel: View {
 struct Keypad: View {
     @Binding var calculator: Calculator
     var save: () -> Void
+    var next: (() -> Void)?
     private let rows: [[Character]] = [["7", "8", "9", "÷"], ["4", "5", "6", "×"], ["1", "2", "3", "−"], [".", "0", "⌫", "+"]]
 
     var body: some View {
@@ -219,10 +291,16 @@ struct Keypad: View {
                     ForEach(row, id: \.self) { key($0) }
                 }
             }
-            Button { calculator.hasOperator ? calculator.equals() : save() } label: {
-                Text(calculator.hasOperator ? "=" : "Save").font(.headline).frame(maxWidth: .infinity, minHeight: 34)
+            HStack(spacing: 7) {
+                if let next, !calculator.hasOperator {
+                    Button(action: next) { Text("Save and add another").font(.subheadline).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, minHeight: 34) }
+                        .buttonStyle(.bordered)
+                }
+                Button { calculator.hasOperator ? calculator.equals() : save() } label: {
+                    Text(calculator.hasOperator ? "=" : "Save").font(.headline).frame(maxWidth: .infinity, minHeight: 34)
+                }
+                .buttonStyle(.borderedProminent)
             }
-            .buttonStyle(.borderedProminent)
         }
         .padding(.horizontal)
         .padding(.bottom, 8)
@@ -260,7 +338,7 @@ struct EntryDetails: View {
                 Section {
                     TextField("Payee", text: $t.payee)
                     Suggestions(options: store.db.allPayees, text: t.payee) { t.payee = $0 }
-                    TextField("Place", text: $t.place)
+                    PlaceField(t: $t)
                 }
                 TagSection(tags: $t.tags)
                 Section {
@@ -311,7 +389,7 @@ struct TagSection: View {
             TextField("Add a tag", text: $text).onSubmit { add(text) }.submitLabel(.done)
                 // Keep a tag that was typed but not confirmed with Return.
                 .onDisappear { add(text) }
-            Suggestions(options: store.db.allTags.filter { !tags.contains($0) }, text: text) { add($0) }
+            Suggestions(options: store.db.offeredTags.filter { !tags.contains($0) }, text: text) { add($0) }
         }
     }
 

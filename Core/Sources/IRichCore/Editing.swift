@@ -47,7 +47,8 @@ public extension Database {
         let refunds = refunded(t.id)
         guard refunds == 0 || (t.kind == .expense && t.net >= refunds) else { throw EntryProblem.hasRefunds }
         // A plan can set its own effect on the account. That only holds while the money details are unchanged.
-        if let old, t.amount != old.amount || t.accountID != old.accountID || t.currency != old.currency
+        // An amount the user typed for the account just now is kept.
+        if let old, t.accountAmount == old.accountAmount, t.amount != old.amount || t.accountID != old.accountID || t.currency != old.currency
             || t.discount != old.discount || t.fee != old.fee || t.kind != old.kind { t.accountAmount = nil }
         t.note = t.note.trimmingCharacters(in: .whitespacesAndNewlines)
         t.payee = t.payee.trimmingCharacters(in: .whitespaces)
@@ -83,11 +84,12 @@ public extension Database {
 
     /// Records a refund, capped at what is left of the original expense.
     @discardableResult
-    mutating func refund(_ id: UUID, amount: Decimal, to accountID: UUID?, date: Date = Date()) -> Bool {
+    mutating func refund(_ id: UUID, amount: Decimal, to accountID: UUID?, date: Date = Date(), accountAmount: Decimal? = nil) -> Bool {
         guard let original = transaction(id), original.kind == .expense, amount > 0,
               amount <= original.net - refunded(id) else { return false }
         var t = Transaction(ledgerID: original.ledgerID, kind: .income, amount: amount, currency: original.currency, date: date)
         t.accountID = accountID
+        t.accountAmount = accountAmount
         t.payee = original.payee
         t.note = tr("Refund") + (original.note.isEmpty ? "" : ": \(original.note)")
         t.refundOf = id
@@ -104,7 +106,7 @@ public extension Database {
 
     /// Settles a claimed expense with the amount actually paid back.
     @discardableResult
-    mutating func settleClaim(_ id: UUID, received: Decimal, to accountID: UUID?, shortfall: ClaimShortfall, date: Date = Date()) -> Bool {
+    mutating func settleClaim(_ id: UUID, received: Decimal, to accountID: UUID?, shortfall: ClaimShortfall, date: Date = Date(), accountAmount: Decimal? = nil) -> Bool {
         guard let i = transactions.firstIndex(where: { $0.id == id }), transactions[i].claim == .pending,
               received > 0, date >= transactions[i].date else { return false }
         let original = transactions[i]
@@ -137,6 +139,7 @@ public extension Database {
         transactions[i].claim = .settled
         var payment = Transaction(ledgerID: original.ledgerID, kind: .income, amount: received, currency: original.currency, date: date)
         payment.accountID = accountID
+        payment.accountAmount = accountAmount
         payment.payee = original.payee
         payment.note = tr("Claim received") + (original.note.isEmpty ? "" : ": \(original.note)")
         payment.claimOf = id
@@ -147,12 +150,13 @@ public extension Database {
 
     // MARK: Categories, accounts and ledgers
 
-    func topCategories(_ kind: CategoryKind) -> [Category] {
-        categories.filter { $0.kind == kind && $0.parentID == nil && !$0.archived }.sorted { $0.order < $1.order }
+    /// With a ledger, leaves out what is kept for other ledgers.
+    func topCategories(_ kind: CategoryKind, in ledger: UUID? = nil) -> [Category] {
+        categories.filter { $0.kind == kind && $0.parentID == nil && !$0.archived && $0.isOffered(in: ledger) }.sorted { $0.order < $1.order }
     }
 
-    func children(of id: UUID) -> [Category] {
-        categories.filter { $0.parentID == id && !$0.archived }.sorted { $0.order < $1.order }
+    func children(of id: UUID, in ledger: UUID? = nil) -> [Category] {
+        categories.filter { $0.parentID == id && !$0.archived && $0.isOffered(in: ledger) }.sorted { $0.order < $1.order }
     }
 
     /// Moves everything in one category to another, then deletes it.
@@ -197,6 +201,8 @@ public extension Database {
         copy.name = name
         copy.archived = false
         ledgers.append(copy)
+        for i in accounts.indices where accounts[i].ledgerIDs?.contains(id) == true { accounts[i].ledgerIDs!.append(copy.id) }
+        for i in categories.indices where categories[i].ledgerIDs?.contains(id) == true { categories[i].ledgerIDs!.append(copy.id) }
         budgets += budgets.filter { $0.ledgerID == id }.map { var b = $0; b.id = UUID(); b.ledgerID = copy.id; return b }
         if withTransactions {
             let originals = transactions.filter { $0.ledgerID == id }
@@ -230,6 +236,8 @@ public extension Database {
         recurring.removeAll { $0.template.ledgerID == id }
         templates.removeAll { $0.transaction.ledgerID == id }
         installments.removeAll { $0.ledgerID == id }
+        for i in accounts.indices { accounts[i].ledgerIDs = accounts[i].ledgerIDs.without(id) }
+        for i in categories.indices { categories[i].ledgerIDs = categories[i].ledgerIDs.without(id) }
         let fallback = ledgers.first { !$0.archived }!.id
         for i in accounts.indices where accounts[i].loan?.ledgerID == id { accounts[i].loan!.ledgerID = fallback }
         if settings.defaultLedgerID == id { settings.defaultLedgerID = fallback }
@@ -257,13 +265,14 @@ public extension Database {
             if let v = filter.tag, !t.tags.contains(v) { return false }
             if let v = filter.minAmount, t.net < v { return false }
             if let v = filter.maxAmount, t.net > v { return false }
+            if !filter.matchesMore(t) { return false }
             if let v = filter.interval, t.date < v.start || t.date >= v.end { return false }
             if words.isEmpty { return true }
             let text = ([t.note, t.payee, t.place, "\(t.net)"] + t.tags).joined(separator: " ").lowercased()
                 + " " + (t.categoryID.flatMap { names[$0] } ?? "") + " " + (t.accountID.flatMap { accountNames[$0] } ?? "")
                 + " " + (t.toAccountID.flatMap { accountNames[$0] } ?? "")
             return words.allSatisfy { text.contains($0) }
-        }.sorted { $0.date > $1.date }
+        }.sorted(by: filter.order.areInOrder)
     }
 
     var allTags: [String] { Set(transactions.flatMap(\.tags)).sorted() }
@@ -275,7 +284,7 @@ public extension Database {
     }
 }
 
-public struct SearchFilter: Hashable, Sendable {
+public struct SearchFilter: Codable, Hashable, Sendable {
     public var text = ""
     public var ledgerID: UUID?
     public var kind: TransactionKind?
@@ -285,5 +294,17 @@ public struct SearchFilter: Hashable, Sendable {
     public var minAmount: Decimal?
     public var maxAmount: Decimal?
     public var interval: DateInterval?
+    /// Further tags, on top of `tag`.
+    public var tags: Set<String> = []
+    public var needsEveryTag = false
+    public var payee: String?
+    public var currency: String?
+    public var claim: ClaimState?
+    public var noAccount = false
+    public var noCategory = false
+    public var hasPhotos = false
+    public var isExcluded = false
+    public var hasDiscount = false
+    public var order = RecordOrder.newest
     public init() {}
 }

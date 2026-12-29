@@ -58,6 +58,24 @@ The lists come from each app's App Store page and iCost's help site.
 | English and Chinese interface | Yes | Not listed |
 | Reminders to record, and before a card is due | Not listed | Not listed |
 | Your own layout: colours, row size, icons, lettering, movable cards and tab order | Not listed | Not listed |
+| One expense paid from several accounts | Yes | Not listed |
+| Map of where you spent, and filling in the place automatically | Yes | Not listed |
+| Suggestions from your earlier notes | Yes | Not listed |
+| Change the exchange rate or charged amount on a record, refund or claim | Yes | Not listed |
+| Tag groups, colours and archiving | Yes | Not listed |
+| Emoji and photos as icons | Yes | Not listed |
+| Account search and folding groups | Yes | Not listed |
+| Accounts and categories shown only in chosen ledgers | Yes | Not listed |
+| Cards someone else pays, with a monthly limit | Yes | Not listed |
+| Paying a card bill in installments | Yes | Not listed |
+| Lending and borrowing, with repayments and forgiven amounts | Yes | Not listed |
+| Notes on savings deposits, and withdrawals | Yes | Not listed |
+| Statistics for all time, against the same period last year, and by subcategory | Yes | Not listed |
+| Widget options for ledger and hiding income | Yes | Not listed |
+| Undo after deleting or changing records | Not listed | Not listed |
+| Coming up: what recurring records will do next, with skip and record now | Not listed | Not listed |
+| Search that can keep your last filters | Yes | Not listed |
+| Filters for claims, photos, currency and missing details | Not listed | Not listed |
 | Check GitHub for new versions and update through SideStore | Not listed | Not listed |
 
 ## Charts iCost doesn't list
@@ -86,3 +104,4 @@ These come from installing the app outside the App Store, without a paid Apple d
 - **The Apple Watch app** comes in its own IPA, `iRich-with-watch.ipa`. A free Apple ID or some installers may refuse it.
 - **Computer editing** uses an unencrypted connection, protected by a code. Use it on Wi-Fi you trust. iRich has to stay open on the iPhone, because iOS stops the connection when you leave the app.
 - **Recording Apple Pay payments** needs a one-time automation in the Shortcuts app. Apple gives apps no other way to see payments.
+- **The map** uses Apple Maps, so the address of a record is sent to Apple when you ask iRich to find its position. iRich only reads your location if you turn on automatic places or tap the button for it.

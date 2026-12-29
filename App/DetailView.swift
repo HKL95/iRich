@@ -41,12 +41,8 @@ struct TransactionDetail: View {
                 if t.kind == .expense, t.claim == .none { Button("Add to claims") { store.change { $0.batch([id]) { $0.claim = .pending } } } }
                 if t.kind == .expense, t.claim != .settled, store.db.refunded(id) < t.net { Button("Record a refund") { refunding = t } }
                 if t.refundOf == nil, t.claimOf == nil {
-                    Button("Record it again today") {
-                        var copy = t
-                        copy.id = UUID(); copy.date = Date(); copy.source = nil; copy.sourceID = nil; copy.sourceIndex = nil
-                        copy.accountAmount = nil; copy.claim = .none; copy.photos = []
-                        editing = EntryRequest(transaction: copy, isNew: true)
-                    }
+                    Button("Record it again today") { editing = EntryRequest(transaction: t.repeated(on: Date()), isNew: true) }
+                    Button("Copy with the same date") { editing = EntryRequest(transaction: t.repeated(on: t.date), isNew: true) }
                     Button("Save as a template") { name = t.payee.isEmpty ? store.db.category(t.categoryID)?.name ?? "" : t.payee; naming = true }
                 }
                 Button("Delete", role: .destructive) { confirming = true }
@@ -68,13 +64,20 @@ struct TransactionDetail: View {
             Button("Cancel", role: .cancel) {}
         }
         .confirmationDialog("Delete this record? Its refunds and claim payments are deleted too.", isPresented: $confirming, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) { store.change { $0.delete([id]) }; dismiss() }
+            Button("Delete", role: .destructive) { store.change(undo: String(localized: "Record deleted")) { $0.delete([id]) }; dismiss() }
+            let others = store.db.otherParts(of: t)
+            if !others.isEmpty {
+                Button("Delete every part of this payment", role: .destructive) {
+                    store.change(undo: String(localized: "Payment deleted")) { $0.delete(Set(others.map(\.id) + [id])) }
+                    dismiss()
+                }
+            }
         }
     }
 
     private func saveTemplate(_ t: Transaction) {
         var clean = t
-        clean.source = nil; clean.sourceID = nil; clean.sourceIndex = nil; clean.accountAmount = nil; clean.photos = []
+        clean.splitID = nil; clean.source = nil; clean.sourceID = nil; clean.sourceIndex = nil; clean.accountAmount = nil; clean.photos = []
         if clean.claim == .settled { clean.claim = .none }
         var template = Template(name: name.isEmpty ? "Template" : name, transaction: clean)
         template.order = store.db.templates.count
@@ -92,13 +95,18 @@ struct TransactionDetail: View {
             LabeledContent("Ledger", value: db.ledger(t.ledgerID)?.name ?? "")
             if t.discount > 0 { LabeledContent("Discount") { MoneyText(t.discount, t.currency) } }
             if t.fee > 0 { LabeledContent("Fee") { MoneyText(t.fee, t.currency) } }
+            if let account = db.account(t.accountID), account.currency != t.currency, let moved = db.movements(of: t).first?.amount {
+                LabeledContent("Amount in \(account.currency)") { MoneyText(abs(moved), account.currency) }
+            }
         }
         if !(t.payee + t.note + t.place).isEmpty || !t.tags.isEmpty || t.excludeFromStats || t.excludeFromBudget {
             Section {
                 if !t.payee.isEmpty { LabeledContent("Payee", value: t.payee) }
                 if !t.note.isEmpty { Text(t.note) }
                 if !t.tags.isEmpty { LabeledContent("Tags", value: t.tags.map { "#\($0)" }.joined(separator: " ")) }
-                if !t.place.isEmpty { LabeledContent("Place", value: t.place) }
+                if !t.place.isEmpty {
+                    if let link = t.mapsLink { Link(destination: link) { LabeledContent("Place") { HStack { Text(t.place); Image(systemName: "map") } } } } else { LabeledContent("Place", value: t.place) }
+                }
                 if t.excludeFromStats { Text("Excluded from income/expense").foregroundStyle(.secondary) }
                 if t.excludeFromBudget { Text("Excluded from budget").foregroundStyle(.secondary) }
             }
@@ -108,6 +116,13 @@ struct TransactionDetail: View {
     @ViewBuilder private func related(_ t: Transaction) -> some View {
         let linked = store.db.transactions.filter { $0.refundOf == id || $0.claimOf == id || ($0.source == .claimDifference && $0.sourceID == id) }
         let origin = store.db.transaction(t.refundOf ?? t.claimOf)
+        let parts = store.db.otherParts(of: t)
+        if !parts.isEmpty {
+            Section("Paid together") {
+                ForEach(parts) { TransactionRow(t: $0, showsDate: true) }
+                LabeledContent("Total") { MoneyText(parts.reduce(t.net) { $0 + $1.net }, t.currency) }
+            }
+        }
         if !linked.isEmpty || origin != nil {
             Section("Linked records") {
                 if let origin { TransactionRow(t: origin, showsDate: true) }
@@ -124,6 +139,7 @@ struct RefundSheet: View {
     @State private var amount: Decimal = 0
     @State private var account: UUID?
     @State private var date = Date()
+    @State private var arrived: Decimal?
 
     private var most: Decimal { expense.net - store.db.refunded(expense.id) }
 
@@ -133,7 +149,8 @@ struct RefundSheet: View {
                 Section {
                     AmountField(title: "Refund (\(expense.currency))", value: $amount)
                     AccountPicker(title: "Received into", selection: $account)
-                    DatePicker("Date", selection: $date)
+                    ForeignAmountField(currency: expense.currency, account: account, value: $arrived)
+                    DatePicker("Date", selection: $date, in: expense.date...max(Date(), expense.date))
                 } footer: { Text("Up to \(most.money(expense.currency)). A refund lowers the spending in the original category.") }
             }
             .navigationTitle("Refund")
@@ -142,7 +159,7 @@ struct RefundSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        store.change { $0.refund(expense.id, amount: amount, to: account, date: date) }
+                        store.change { $0.refund(expense.id, amount: amount, to: account, date: date, accountAmount: store.db.account(account)?.currency == expense.currency ? nil : arrived) }
                         dismiss()
                     }
                     .disabled(amount <= 0 || amount > most)
@@ -162,6 +179,7 @@ struct ClaimSheet: View {
     @State private var account: UUID?
     @State private var date = Date()
     @State private var keep = true
+    @State private var arrived: Decimal?
 
     private var owed: Decimal { expense.net - store.db.refunded(expense.id) }
 
@@ -171,6 +189,7 @@ struct ClaimSheet: View {
                 Section {
                     AmountField(title: "Received (\(expense.currency))", value: $amount)
                     AccountPicker(title: "Received into", selection: $account)
+                    ForeignAmountField(currency: expense.currency, account: account, value: $arrived)
                     DatePicker("Date", selection: $date, in: min(expense.date, Date())...Date())
                 }
                 if amount > 0, amount < owed {
@@ -191,13 +210,27 @@ struct ClaimSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        store.change { $0.settleClaim(expense.id, received: amount, to: account, shortfall: keep ? .keepPending : .recordExpense, date: max(date, expense.date)) }
+                        store.change { $0.settleClaim(expense.id, received: amount, to: account, shortfall: keep ? .keepPending : .recordExpense, date: max(date, expense.date), accountAmount: store.db.account(account)?.currency == expense.currency ? nil : arrived) }
                         dismiss()
                     }
                     .disabled(amount <= 0)
                 }
             }
             .onAppear { amount = owed; account = expense.accountID }
+        }
+    }
+}
+
+/// Asks what really arrived when money comes back in another currency than the account's.
+struct ForeignAmountField: View {
+    @Environment(Store.self) private var store
+    var currency: String
+    var account: UUID?
+    @Binding var value: Decimal?
+
+    var body: some View {
+        if let account = store.db.account(account), account.currency != currency {
+            OptionalAmountField(title: "Arrived in \(account.currency), if you know", value: $value)
         }
     }
 }

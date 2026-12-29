@@ -28,6 +28,10 @@ public struct Slice: Identifiable, Hashable, Sendable {
     public var amount: Decimal
     public var count: Int
     public var share: Double
+
+    public init(id: String, categoryID: UUID? = nil, name: String, amount: Decimal, count: Int, share: Double) {
+        (self.id, self.categoryID, self.name, self.amount, self.count, self.share) = (id, categoryID, name, amount, count, share)
+    }
 }
 
 public struct TrendPoint: Identifiable, Hashable, Sendable {

@@ -16,7 +16,7 @@ struct Backup: Codable, Sendable {
         content = try database.encoded()
         photos = [:]
         if withPhotos {
-            for name in Set(database.transactions.flatMap(\.photos)) {
+            for name in database.allPhotos {
                 photos[name] = try? Data(contentsOf: Store.photoFolder.appendingPathComponent(name))
             }
         }
@@ -120,7 +120,7 @@ enum BackupFolder {
         try access(folder) {
             guard (try? folder.checkResourceIsReachable()) == true else { throw BackupProblem.folderMissing }
             // Photos go first, so a backup never counts on one that isn't there yet.
-            try copyPhotos(Set(db.transactions.flatMap(\.photos)), to: folder.appendingPathComponent("Photos", isDirectory: true))
+            try copyPhotos(db.allPhotos, to: folder.appendingPathComponent("Photos", isDirectory: true))
             try SyncFolder.coordinatedWrite(Backup(database: db, withPhotos: false).data(), to: folder.appendingPathComponent(file.name))
             for old in BackupFile.surplus(names(in: folder), device: file.device) {
                 try? FileManager.default.removeItem(at: folder.appendingPathComponent(old))
@@ -153,7 +153,7 @@ enum BackupFolder {
         for (name, data) in backup.photos where isPlain(name) {
             try data.write(to: Store.photoFolder.appendingPathComponent(name), options: .atomic)
         }
-        let absent = Set(backup.database.transactions.flatMap(\.photos)).filter {
+        let absent = backup.database.allPhotos.filter {
             isPlain($0) && !FileManager.default.fileExists(atPath: Store.photoFolder.appendingPathComponent($0).path)
         }
         guard let folder, !absent.isEmpty else { return absent.count }
