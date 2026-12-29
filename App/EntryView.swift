@@ -297,12 +297,19 @@ struct CategoryGrid: View {
         var id: UUID { parent?.id ?? Self.single }
         /// The group of categories that have no subcategories.
         static let single = UUID()
+        /// Differs from the icon in the top row, which would otherwise be scrolled to instead.
+        var place: String { "group " + id.uuidString }
     }
 
     private var groups: [CategoryGroup] {
         let all = store.db.topCategories(kind, in: ledger).map { CategoryGroup(parent: $0, items: store.db.children(of: $0.id, in: ledger)) }
         let alone = all.filter(\.items.isEmpty).compactMap(\.parent)
         return all.filter { !$0.items.isEmpty } + (alone.isEmpty ? [] : [CategoryGroup(parent: nil, items: alone)])
+    }
+
+    /// Categories without subcategories share the last group.
+    private func place(of category: UUID, in groups: [CategoryGroup]) -> String? {
+        (groups.first { $0.id == category } ?? groups.last)?.place
     }
 
     @ViewBuilder private var grouped: some View {
@@ -314,9 +321,9 @@ struct CategoryGrid: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(alignment: .top, spacing: 2) {
                             ForEach(store.db.topCategories(kind, in: ledger)) { c in
-                                CategoryButton(category: c, isOn: openParent == c.id, size: 38) {
+                                CategoryButton(category: c, isOn: openParent == c.id, size: 38, lines: 1) {
                                     selection = c.id
-                                    Layout.shared.animate { scroll.scrollTo(groups.contains { $0.id == c.id } ? c.id : CategoryGroup.single, anchor: .top) }
+                                    Layout.shared.animate { scroll.scrollTo(place(of: c.id, in: groups), anchor: .top) }
                                 }
                                 .frame(width: 66)
                             }
@@ -327,15 +334,15 @@ struct CategoryGrid: View {
                     .padding(.bottom, 8)
                 }
                 ScrollView {
-                    LazyVStack(spacing: 10) {
-                        ForEach(groups) { group in card(group).id(group.id) }
+                    LazyVStack(spacing: 8) {
+                        ForEach(groups) { group in card(group).id(group.place) }
                     }
                     .padding(.horizontal, 12)
                     .padding(.bottom, 10)
                 }
                 .onAppear {
                     // Changing a record opens on its own category.
-                    if let openParent { scroll.scrollTo(groups.contains { $0.id == openParent } ? openParent : CategoryGroup.single, anchor: .top) }
+                    if let openParent { scroll.scrollTo(place(of: openParent, in: groups), anchor: .top) }
                 }
             }
             .frame(maxHeight: .infinity)
@@ -365,7 +372,7 @@ struct CategoryGrid: View {
                 }
             }
         }
-        .padding(12)
+        .padding(10)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
     }
 
@@ -401,6 +408,7 @@ struct CategoryButton: View {
     var category: Category
     var isOn: Bool
     var size: CGFloat = 46
+    var lines = 2
     var act: () -> Void
 
     var body: some View {
@@ -414,7 +422,7 @@ struct CategoryButton: View {
                     .clipShape(RoundedRectangle(cornerRadius: size * 0.3))
                     .foregroundStyle(isOn ? Color.white : color)
                     .background(isOn ? color : color.opacity(0.15), in: RoundedRectangle(cornerRadius: size * 0.3))
-                Text(category.name).font(.caption2).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
+                Text(category.name).font(.caption2).lineLimit(lines).multilineTextAlignment(.center).minimumScaleFactor(0.75)
             }
             .frame(maxWidth: .infinity)
         }
