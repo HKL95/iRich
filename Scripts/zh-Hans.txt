@@ -1484,7 +1484,6 @@ How it moves=切换方式
 Next one after=切换间隔
 %lld seconds=%lld 秒
 Only when tapped=仅在轻点时
-Movement=动画
 Back to the standard panel=恢复标准面板
 Prices and rates come from Yahoo Finance, headlines from Google News and the weather from Open-Meteo.com. They only see which symbols, currencies, topic and town you chose, never your amounts.=价格和汇率来自 Yahoo Finance，新闻来自 Google 新闻，天气来自 Open-Meteo.com。它们只会看到你选择的代码、货币、主题和城市，绝不会看到你的金额。
 Live panel=实时面板
