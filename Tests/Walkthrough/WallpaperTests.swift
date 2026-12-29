@@ -85,9 +85,13 @@ final class WallpaperTests: XCTestCase {
         XCTAssertTrue(photos.firstMatch.waitForExistence(timeout: 30), app.debugDescription)
         sleep(2)
         shoot("wallpaper-photos")
-        photos.element(boundBy: 0).tap()
-        photos.element(boundBy: 1).tap()
-        app.navigationBars.buttons["Add"].firstMatch.tap()
+        // The chooser runs outside the app, so its parts count as out of reach. Touching their place on screen works.
+        let middle = CGVector(dx: 0.5, dy: 0.5)
+        photos.element(boundBy: 0).coordinate(withNormalizedOffset: middle).tap()
+        photos.element(boundBy: 1).coordinate(withNormalizedOffset: middle).tap()
+        sleep(1)
+        shoot("wallpaper-photos-chosen")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.904, dy: 0.165)).tap()
         let mine = app.buttons.matching(identifier: "wallpaper-picture")
         for _ in 0..<30 where mine.count < 2 { sleep(1) }
         XCTAssertEqual(mine.count, 2)

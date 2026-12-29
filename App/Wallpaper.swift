@@ -292,7 +292,10 @@ struct WallpaperBackground: View {
     @State private var savesPower = ProcessInfo.processInfo.isLowPowerModeEnabled
 
     var body: some View {
-        let layout = Layout.shared, moves = phase == .active && layout.animates && !reducesMotion && !savesPower
+        let layout = Layout.shared
+        // While cards are being moved around, only they move.
+        let isArranging = CardBoard.records.isArranging || CardBoard.statistics.isArranging || CardBoard.accounts.isArranging
+        let moves = phase == .active && layout.animates && !reducesMotion && !savesPower && !isArranging
         GeometryReader { space in
             WallpaperArt(backdrop: layout.backdrop, look: layout.wallpaper, isMoving: moves)
                 .frame(width: space.size.width, height: max(space.size.height, Self.windowHeight))

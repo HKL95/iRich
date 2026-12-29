@@ -201,25 +201,31 @@ final class WalkthroughTests: XCTestCase {
     func testCustomiseTheRecordsPage() {
         open("home")
         app.buttons["Switch ledger"].firstMatch.tap()
-        app.buttons["Customise this page"].firstMatch.tap()
+        app.buttons["Layout and look"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Layout and look"].waitForExistence(timeout: 5))
         app.buttons["purple"].firstMatch.tap()
-        for card in ["Account balances", "Top categories"] {
-            let toggle = app.switches[card].firstMatch
-            for _ in 0..<4 where !toggle.exists || toggle.frame.maxY > app.frame.height - 110 { app.swipeUp(velocity: .slow) }
-            toggle.switches.firstMatch.tap()
-        }
         shoot("layout-page")
         app.buttons["Done"].firstMatch.tap()
+        let add = app.buttons["add-card"].firstMatch
+        for _ in 0..<5 where !add.exists || add.frame.maxY > app.frame.height - 110 { app.swipeUp(velocity: .slow) }
+        add.tap()
+        for card in ["categories", "accounts"] {
+            let plus = app.buttons["add-page.\(card)"].firstMatch
+            for _ in 0..<14 where !plus.exists || plus.frame.maxY > app.frame.height - 60 { app.swipeUp(velocity: .slow) }
+            plus.tap()
+        }
+        app.buttons["Done"].firstMatch.tap()
+        app.swipeUp(velocity: .slow)
         XCTAssertTrue(app.buttons.containing(NSPredicate(format: "label CONTAINS 'Rainy Day'")).firstMatch.waitForExistence(timeout: 5))
         shoot("layout-home")
         // Moves to another month and back with a swipe and with the arrows.
         let month = app.buttons["Next month"].firstMatch
+        for _ in 0..<4 where !month.exists || !month.isHittable { app.swipeDown(velocity: .slow) }
         app.buttons["Previous month"].firstMatch.tap()
         month.tap()
         // Leave the choices as they were for the next test.
         app.buttons["Switch ledger"].firstMatch.tap()
-        app.buttons["Customise this page"].firstMatch.tap()
+        app.buttons["Layout and look"].firstMatch.tap()
         let reset = app.buttons["Back to the standard layout"].firstMatch
         for _ in 0..<6 where !reset.exists || reset.frame.maxY > app.frame.height - 60 { app.swipeUp() }
         reset.tap()

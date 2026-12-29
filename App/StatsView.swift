@@ -15,7 +15,6 @@ struct StatsView: View {
     @State private var account: UUID?
     @State private var today = Calendar.current.startOfDay(for: Date())
     @AppStorage("statsAgainst") private var against = Against.before
-    @AppStorage("statsFolded") private var folded = false
     @Environment(\.scenePhase) private var phase
 
     private var yearAgo: Bool { against == .lastYear && span != .year }
@@ -32,12 +31,6 @@ struct StatsView: View {
         return DateInterval(start: back(now.start), end: back(now.end))
     }
 
-    private func found(_ interval: DateInterval?) -> [StatEntry] {
-        guard let interval else { return [] }
-        let list = store.db.entries(ledgerID: ledger, in: interval)
-        return account == nil ? list : list.filter { $0.accountID == account }
-    }
-
     private func interval(_ shift: Int = 0) -> DateInterval {
         if span == .all { return store.db.allTime() }
         if span == .custom {
@@ -50,23 +43,12 @@ struct StatsView: View {
     var body: some View {
         NavigationStack {
             let db = store.db, now = interval()
-            let entries = found(now), old = found(earlier())
-            let totals = db.totals(entries), before = db.totals(old)
             List {
                 if !db.currenciesMissingRates.isEmpty {
                     Label("No exchange rate for \(db.currenciesMissingRates.joined(separator: ", ")). Those amounts are counted one for one. Add rates under More, Currencies.",
                           systemImage: "exclamationmark.triangle.fill").font(.footnote).listRowBackground(Color.cardRow)
                 }
-                Section {
-                    VStack(alignment: .leading, spacing: 10) {
-                        periodBar(now)
-                        if folded { foldedFigures(totals) } else { SummaryTiles(totals: totals, before: before, daily: totals.expense / Decimal(daysPassed(now)), currency: db.settings.baseCurrency, yearAgo: yearAgo) }
-                    }
-                    .overlay(alignment: .topTrailing) { foldButton.padding(.top, 42) }
-                    .foregroundStyle(.white)
-                    .padding(.vertical, 4)
-                    .listRowBackground(HeroFill())
-                }
+                Section { periodBar(now).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
                 if span == .custom { Section { DateRangeRows(interval: $custom) }.listRowBackground(Color.cardRow) }
                 CardRows(board: .statistics)
             }
@@ -111,29 +93,6 @@ struct StatsView: View {
         return scope
     }
 
-    private func foldedFigures(_ totals: Totals) -> some View {
-        HStack(alignment: .top, spacing: 24) {
-            Figure("Expense", totals.expense, store.db.settings.baseCurrency)
-            Figure("Balance left", totals.balance, store.db.settings.baseCurrency)
-        }
-        .padding(.trailing, 36)
-    }
-
-    private var foldButton: some View {
-        Button { Layout.shared.animate { folded.toggle() } } label: {
-            Image(systemName: "chevron.down").font(.caption.bold()).rotationEffect(.degrees(folded ? -90 : 0)).frame(width: 34, height: 34).contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
-        .accessibilityLabel(folded ? Text("Unfold") : Text("Fold"))
-        .accessibilityIdentifier("fold-summary")
-    }
-
-    /// Days since the first record that have already come, so the average isn't watered down.
-    private func daysPassed(_ now: DateInterval) -> Int {
-        let start = max(now.start, store.db.firstDay(ledgerID: ledger, accountID: account)), end = min(now.end, Date())
-        return max(1, Int((end.timeIntervalSince(start) / 86400).rounded(.up)))
-    }
-
     /// One line: the arrows move through time, and the title in the middle changes what a step is.
     @ViewBuilder private func periodBar(_ now: DateInterval) -> some View {
         if span == .all || span == .custom {
@@ -160,7 +119,7 @@ struct StatsView: View {
                 }
                 if let filter { Text(filter).font(.caption).opacity(0.8).lineLimit(1) }
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(Color.primary)
             .contentShape(Rectangle())
         }
         .accessibilityIdentifier("period")
@@ -235,30 +194,6 @@ struct SliceHistory: View {
         case .payee: return e.payee == slice.id
         case .tag: return slice.id.isEmpty ? e.tags.isEmpty : e.tags.contains(slice.id)
         case .account: return (e.accountID?.uuidString ?? "none") == slice.id
-        }
-    }
-}
-
-/// The figures in the main card, in white.
-struct SummaryTiles: View {
-    var totals: Totals
-    var before: Totals
-    var daily: Decimal
-    var currency: String
-    var yearAgo = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Expense").font(.subheadline).opacity(0.8)
-                MoneyText(totals.expense, currency).font(.system(.largeTitle, design: .rounded).weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
-                Change(now: totals.expense, before: before.expense, yearAgo: yearAgo, color: .white.opacity(0.85))
-            }
-            HStack(alignment: .top) {
-                Figure("Income", totals.income, currency).frame(maxWidth: .infinity, alignment: .leading)
-                Figure("Balance left", totals.balance, currency).frame(maxWidth: .infinity, alignment: .leading)
-                Figure("Daily average", daily.rounded(), currency).frame(maxWidth: .infinity, alignment: .leading)
-            }
         }
     }
 }

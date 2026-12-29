@@ -73,7 +73,7 @@ enum CardPeriod: String, CaseIterable, Identifiable {
 
 extension EnvironmentValues {
     @Entry var pageScope = PageScope()
-    /// Large cards draw their charts taller.
+    /// Large and tall cards draw their charts taller.
     @Entry var chartScale: CGFloat = 1
 }
 
@@ -115,6 +115,8 @@ struct ChartBlock<Content: View>: View {
 enum ChartKind: String, CaseIterable, Identifiable {
     case bars, pace, balance, steps, flow, shape, map, days, heat, years, rhythm, trend, changes, kept, sizes, largest, budgets
     var id: String { rawValue }
+    /// Whether the small form still looks full at twice the height.
+    var fillsTall: Bool { ![.shape, .days, .budgets].contains(self) }
 
     var title: LocalizedStringKey {
         switch self {
@@ -261,6 +263,8 @@ struct ChartPage: View {
 /// Works out the figures for one chart and draws it.
 struct ChartBody: View {
     @Environment(Store.self) private var store
+    @Environment(\.shortChart) private var short
+    @Environment(\.chartScale) private var scale
     var kind: ChartKind
     var scope: ChartScope
 
@@ -293,7 +297,7 @@ struct ChartBody: View {
         case .pace:
             PaceSection(pace: db.spendingPace(ledgerID: scope.ledger, accountID: scope.account, unit: unit, containing: now.start), budget: budget(now), unit: unit, currency: base)
         case .flow:
-            FlowSection(flow: db.moneyFlow(entries), entries: entries, currency: base).id(scope)
+            FlowSection(flow: db.moneyFlow(entries, limit: short ? (scale > 2 ? 9 : scale > 1 ? 6 : 4) : 9), entries: entries, currency: base).id(scope)
         case .map:
             MapSection(entries: entries, currency: base).id(scope)
         case .heat:

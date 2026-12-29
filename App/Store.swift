@@ -530,6 +530,15 @@ enum Demo {
                 db.accounts.append(account)
             }
         }
+        // Many categories, a few very large and most very small, as real records often are.
+        if ProcessInfo.processInfo.arguments.contains("-uneven") {
+            for (i, one) in db.topCategories(.expense).enumerated() {
+                var t = Transaction(ledgerID: ledger, kind: .expense, amount: [Decimal(6840), 1912, 604, 188, 96, 41, 23, 12, 7, 3, 2][min(i, 10)], currency: "SGD", date: ago(i % 4))
+                t.categoryID = one.id; t.accountID = card.id
+                db.transactions.append(t)
+            }
+            add(.income, "380", "Interest", 1, pot.id)
+        }
         db.lend(150, isBorrowed: false, person: "Ben", account: bank.id, date: ago(12), settleBy: c.date(byAdding: .day, value: 14, to: c.startOfDay(for: now)))
         return db
     }
