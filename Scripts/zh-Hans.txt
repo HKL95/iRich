@@ -869,3 +869,5 @@ Now %@=当前 %@
 Balance in iCost=iCost 余额
 Balances matched.=余额已核对。
 Exchange rates could not be loaded, so records in another currency may be off. Check your connection and choose the file again.=无法获取汇率，其他货币的记录可能不准确。请检查网络后重新选择文件。
+1 category=1 个分类
+1 account=1 个账户

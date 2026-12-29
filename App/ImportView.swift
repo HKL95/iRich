@@ -84,7 +84,8 @@ struct ImportView: View {
 
     private var whatIsNew: String {
         let accounts = options.accounts.filter(\.isNew).count
-        let first = String(localized: "\(toCreate.count) categories"), second = String(localized: "\(accounts) accounts")
+        let first = toCreate.count == 1 ? String(localized: "1 category") : String(localized: "\(toCreate.count) categories")
+        let second = accounts == 1 ? String(localized: "1 account") : String(localized: "\(accounts) accounts")
         if toCreate.isEmpty { return second }
         return accounts == 0 ? first : String(localized: "\(first) and \(second)")
     }
