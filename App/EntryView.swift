@@ -275,6 +275,7 @@ struct EntryView: View {
     }
 }
 
+/// The categories to choose from: the main ones in a row, and under them each group with its subcategories.
 struct CategoryGrid: View {
     @Environment(Store.self) private var store
     var kind: CategoryKind
@@ -287,22 +288,99 @@ struct CategoryGrid: View {
     }
 
     var body: some View {
-        ScrollView {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 5), spacing: 12) {
-                ForEach(store.db.topCategories(kind, in: ledger)) { c in
-                    Button { Layout.shared.animate { selection = c.id } } label: {
-                        VStack(spacing: 5) {
-                            IconImage(icon: c.icon)
-                                .font(c.icon.isEmojiIcon ? .title2 : .body)
-                                .frame(width: 46, height: 46)
-                                .clipShape(RoundedRectangle(cornerRadius: 14))
-                                .foregroundStyle(openParent == c.id ? Color.white : Color.named(c.color))
-                                .background(openParent == c.id ? Color.named(c.color) : Color.named(c.color).opacity(0.15), in: RoundedRectangle(cornerRadius: 14))
-                            Text(c.name).font(.caption2).lineLimit(1).minimumScaleFactor(0.8)
+        if Layout.shared.groupsCategories { grouped } else { compact }
+    }
+
+    private struct CategoryGroup: Identifiable {
+        var parent: Category?
+        var items: [Category]
+        var id: UUID { parent?.id ?? Self.single }
+        /// The group of categories that have no subcategories.
+        static let single = UUID()
+        /// Differs from the icon in the top row, which would otherwise be scrolled to instead.
+        var place: String { "group " + id.uuidString }
+    }
+
+    private var groups: [CategoryGroup] {
+        let all = store.db.topCategories(kind, in: ledger).map { CategoryGroup(parent: $0, items: store.db.children(of: $0.id, in: ledger)) }
+        let alone = all.filter(\.items.isEmpty).compactMap(\.parent)
+        return all.filter { !$0.items.isEmpty } + (alone.isEmpty ? [] : [CategoryGroup(parent: nil, items: alone)])
+    }
+
+    /// Categories without subcategories share the last group.
+    private func place(of category: UUID, in groups: [CategoryGroup]) -> String? {
+        (groups.first { $0.id == category } ?? groups.last)?.place
+    }
+
+    @ViewBuilder private var grouped: some View {
+        let groups = self.groups
+        if groups.contains(where: { $0.parent != nil }) {
+            ScrollViewReader { scroll in
+                // With only one or two groups there is nothing to jump to.
+                if groups.count > 2 {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(alignment: .top, spacing: 2) {
+                            ForEach(store.db.topCategories(kind, in: ledger)) { c in
+                                CategoryButton(category: c, isOn: openParent == c.id, size: 38, lines: 1) {
+                                    selection = c.id
+                                    Layout.shared.animate { scroll.scrollTo(place(of: c.id, in: groups), anchor: .top) }
+                                }
+                                .frame(width: 66)
+                            }
                         }
+                        .padding(.horizontal, 10)
                     }
-                    .buttonStyle(PressStyle())
-                    .accessibilityAddTraits(openParent == c.id ? .isSelected : [])
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 8)
+                }
+                ScrollView {
+                    LazyVStack(spacing: 8) {
+                        ForEach(groups) { group in card(group).id(group.place) }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 10)
+                }
+                .onAppear {
+                    // Changing a record opens on its own category.
+                    if let openParent { scroll.scrollTo(place(of: openParent, in: groups), anchor: .top) }
+                }
+            }
+            .frame(maxHeight: .infinity)
+        } else { compact }
+    }
+
+    private func card(_ group: CategoryGroup) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let parent = group.parent {
+                Button { Layout.shared.animate { selection = parent.id } } label: {
+                    HStack(spacing: 8) {
+                        IconBadge(icon: parent.icon, color: parent.color, size: 24)
+                        Text(parent.name).font(.subheadline.weight(.semibold))
+                        if selection == parent.id { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.named(parent.color)) }
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+            } else {
+                Text("More categories").font(.subheadline.weight(.semibold))
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4, alignment: .top), count: 5), spacing: 10) {
+                ForEach(group.items) { c in
+                    // A second tap on a subcategory goes back to the whole category.
+                    CategoryButton(category: c, isOn: selection == c.id) { Layout.shared.animate { selection = selection == c.id ? group.parent?.id : c.id } }
+                }
+            }
+        }
+        .padding(10)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+    }
+
+    @ViewBuilder private var compact: some View {
+        ScrollView {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4, alignment: .top), count: 5), spacing: 12) {
+                ForEach(store.db.topCategories(kind, in: ledger)) { c in
+                    CategoryButton(category: c, isOn: openParent == c.id) { Layout.shared.animate { selection = c.id } }
                 }
             }
             .padding(.horizontal, 12)
@@ -313,7 +391,7 @@ struct CategoryGrid: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
                     ForEach(store.db.children(of: parent, in: ledger)) { child in
-                        Button(child.name) { selection = selection == child.id ? parent : child.id }
+                        Button { selection = selection == child.id ? parent : child.id } label: { IconLabel(child.name, child.icon) }
                             .buttonStyle(.bordered)
                             .tint(selection == child.id ? Color.income : Color.secondary)
                     }
@@ -322,6 +400,35 @@ struct CategoryGrid: View {
             }
             .padding(.vertical, 8)
         }
+    }
+}
+
+/// A category's icon over its name. The chosen one is filled with its colour.
+struct CategoryButton: View {
+    var category: Category
+    var isOn: Bool
+    var size: CGFloat = 46
+    var lines = 2
+    var act: () -> Void
+
+    var body: some View {
+        let color = Color.named(category.color)
+        Button(action: act) {
+            VStack(spacing: 5) {
+                IconImage(icon: category.icon)
+                    .symbolVariant(.fill)
+                    .font(.system(size: size * (category.icon.isEmojiIcon ? 0.55 : 0.42)))
+                    .frame(width: size, height: size)
+                    .clipShape(RoundedRectangle(cornerRadius: size * 0.3))
+                    .foregroundStyle(isOn ? Color.white : color)
+                    .background(isOn ? color : color.opacity(0.15), in: RoundedRectangle(cornerRadius: size * 0.3))
+                Text(category.name).font(.caption2).lineLimit(lines).multilineTextAlignment(.center).minimumScaleFactor(0.75)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(category.name)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 

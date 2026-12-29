@@ -230,6 +230,7 @@ final class Store {
         if copy.postDue() > 0 { change { $0.postDue() } }
         guard !isDemo else { return }
         sortAccountsOnce()
+        matchIconsOnce()
         // The rest can wait until the app has finished opening, and mostly runs away from the main thread.
         refreshTask?.cancel()
         refreshTask = Task {
@@ -255,6 +256,14 @@ final class Store {
         guard count > 0 else { return }
         change { $0.sortAccounts() }
         defaults.set(count, forKey: "sortedCount")
+    }
+
+    /// Subcategories used to share their parent's icon. Gives those nobody chose an icon for one that fits their name, the first time this version opens.
+    private func matchIconsOnce() {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: "matchedIconsOnce") else { return }
+        defaults.set(true, forKey: "matchedIconsOnce")
+        if !db.categoriesToMatch.isEmpty { change { $0.matchCategoryIcons() } }
     }
 
     func replace(with new: Database) {

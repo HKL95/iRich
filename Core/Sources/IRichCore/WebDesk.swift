@@ -215,7 +215,7 @@ public struct WebDesk: Sendable {
             let parent = db.category(parentID)
             guard parentID == nil || (parent?.kind == kind && parent?.parentID == nil) else { throw Refused(text: "Choose a category of the same type.") }
             let order = (db.categories.filter { $0.kind == kind && $0.parentID == parentID }.map(\.order).max() ?? -1) + 1
-            db.categories.append(Category(kind: kind, name: name, icon: parent?.icon ?? "tag", color: parent?.color ?? "gray", parentID: parentID, order: order))
+            db.categories.append(Category(kind: kind, name: name, icon: CategoryIcon.match(name) ?? parent?.icon ?? "tag", color: parent?.color ?? "gray", parentID: parentID, order: order))
         }
     }
 
