@@ -71,10 +71,11 @@ struct MainView: View {
     var body: some View {
         @Bindable var store = store
         VStack(spacing: 0) {
-            if !Self.isInset { LivePanel() }
-            tabs.safeAreaInset(edge: .top, spacing: 0) { if Self.isInset { LivePanel() } }
+            // Not a safe area inset: the pages' own bars don't move down for one.
+            LivePanel()
+            tabs
         }
-        .background { if !Self.isInset { Color(.systemGroupedBackground).ignoresSafeArea() } }
+        .background { Color(.systemGroupedBackground).ignoresSafeArea() }
         .overlay(alignment: .bottom) { UndoBar().padding(.bottom, 72) }
         .sheet(item: $entry) { EntryView(request: $0) }
         .sheet(isPresented: $smart) { SmartView() }
@@ -113,9 +114,6 @@ struct MainView: View {
         }
         .onChange(of: store.pendingLink) { _, link in follow(link) }
     }
-
-    // Two ways of placing the panel, compared in the simulator.
-    private static let isInset = ProcessInfo.processInfo.arguments.contains("-panelInset")
 
     private var tabs: some View {
         TabView(selection: $tab) {
