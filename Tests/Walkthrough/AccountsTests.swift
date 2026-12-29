@@ -44,6 +44,25 @@ final class AccountsTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Show accounts as"].waitForNonExistence(timeout: 5))
     }
 
+    /// Pictures of every asset card at every size, with accounts of very different sizes.
+    func testEverySizeOfTheAssetCards() throws {
+        let kinds = ["worth", "parts", "history", "balances", "gains", "flow", "balance", "changes", "limits", "cards", "account"]
+        for (size, screens) in [("small", 1), ("tall", 3), ("medium", 3), ("large", 5), ("huge", 7)] {
+            let cards = kinds.map { ["kind": "assets.\($0)", "size": size] }
+            let saved = try JSONSerialization.data(withJSONObject: cards)
+            app = XCUIApplication()
+            app.launchArguments = ["-demo", "-screen", "accounts", "-appearance", "light", "-AppleLanguages", "(en)", "-manyAccounts", "-uneven",
+                                   "-cards.accounts", "<" + saved.map { String(format: "%02x", $0) }.joined() + ">"]
+            app.launch()
+            XCTAssertTrue(app.buttons["menu-assets.worth"].firstMatch.waitForExistence(timeout: 10), size)
+            sleep(1)
+            for i in 0...screens {
+                shoot("assets-size-\(size)-\(i)")
+                if i < screens { app.swipeUp(velocity: .slow) }
+            }
+        }
+    }
+
     func testAccountsAsCharts() {
         open()
         resetCards()
