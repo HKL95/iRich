@@ -2,6 +2,8 @@ import Charts
 import IRichCore
 import SwiftUI
 
+private struct LedgerPick: Identifiable { var id: UUID }
+
 private enum AccountsPage: Hashable { case account(UUID), group(String, [UUID]), types }
 
 struct AccountsView: View {
@@ -21,9 +23,9 @@ struct AccountsView: View {
     @AppStorage("accountsSortedBy") private var sort = AssetSort.own
     @State private var problem: String?
     @State private var choosingStyle = false
-    @State private var choosingAccounts = false
     @AppStorage("accountsAllLedgers") private var allLedgers = false
-    @State private var choiceLedger: UUID?
+    /// The ledger whose tick list is open. The sheet is built from it, so it is never empty.
+    @State private var choosing: LedgerPick?
 
     /// The page follows the ledger chosen for records, unless the user asked for all. With one ledger there is nothing to choose.
     private var ledger: UUID? {
@@ -81,7 +83,7 @@ struct AccountsView: View {
                 if let ledger, db.accounts.allSatisfy(\.archived), !searching {
                     ContentUnavailableView {
                         Label("No accounts in this ledger", systemImage: "book.closed")
-                    } actions: { Button("Choose accounts") { choiceLedger = ledger; choosingAccounts = true } }
+                    } actions: { Button("Choose accounts") { choosing = LedgerPick(id: ledger) } }
                 }
                 if visible.isEmpty, searching { ContentUnavailableView.search(text: text) }
                 if db.accounts.contains(where: { $0.hidden && !$0.archived }) { Toggle("Show hidden accounts", isOn: $showHidden).listRowBackground(Color.cardRow) }
@@ -116,7 +118,7 @@ struct AccountsView: View {
                     Button("Add account", systemImage: "plus") { adding = true }
                 }
             }
-            .sheet(isPresented: $choosingAccounts) { if let choiceLedger { LedgerAccountsView(ledger: choiceLedger) } }
+            .sheet(item: $choosing) { LedgerAccountsView(ledger: $0.id) }
             .sheet(isPresented: $choosingStyle) { AccountsStylePicker(style: $style, accounts: visible, grouping: grouping) }
             .sheet(isPresented: $adding) { AccountEditor(account: nil) }
             .sheet(item: $editing) { AccountEditor(account: $0) }
@@ -138,7 +140,7 @@ struct AccountsView: View {
             }
             if let ledger {
                 Divider()
-                Button("Choose accounts", systemImage: "checklist") { choiceLedger = ledger; choosingAccounts = true }
+                Button("Choose accounts", systemImage: "checklist") { choosing = LedgerPick(id: ledger) }
             }
         } label: {
             HStack(spacing: 6) {

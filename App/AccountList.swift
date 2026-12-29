@@ -273,7 +273,8 @@ struct CompactGroup<Menu: View>: View {
             GroupHeader(group: group, currency: base, isClosed: isClosed, fold: fold)
             shares(db)
             if !isClosed {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                // One account alone takes the whole width.
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: min(group.accounts.count, 2)), spacing: 8) {
                     ForEach(group.accounts) { account in
                         Button { open(account.id) } label: { box(account) }
                             .buttonStyle(PressStyle())
