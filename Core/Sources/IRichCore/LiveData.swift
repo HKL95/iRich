@@ -216,6 +216,8 @@ public struct Weather: Codable, Hashable, Sendable {
         public var high: Double
         public var low: Double
         public var id: String { date }
+
+        public init(date: String, code: Int, high: Double, low: Double) { self.date = date; self.code = code; self.high = high; self.low = low }
     }
     /// Celsius.
     public var now: Double
