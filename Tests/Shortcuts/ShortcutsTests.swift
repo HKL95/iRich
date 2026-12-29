@@ -17,6 +17,10 @@ final class ShortcutsTests: XCTestCase {
         return try XCTUnwrap(found.first)
     }
 
+    func testEverySuggestedIconExists() {
+        for symbol in CategoryIcon.symbols { XCTAssertNotNil(UIImage(systemName: symbol), symbol) }
+    }
+
     func testExpenseWithDetails() async throws {
         let intent = AddExpenseIntent()
         intent.amount = 18.4

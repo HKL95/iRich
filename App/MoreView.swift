@@ -327,16 +327,24 @@ struct CategoriesView: View {
             Section {
                 ForEach(db.topCategories(kind)) { c in
                     NavigationLink { SubcategoriesView(parentID: c.id) } label: {
+                        let children = db.children(of: c.id)
                         HStack(spacing: 12) {
-                            IconBadge(icon: c.icon, color: c.color, size: 32)
-                            Text(c.name)
+                            IconBadge(icon: c.icon, color: c.color, size: 36)
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(c.name)
+                                if !children.isEmpty { HStack(spacing: 5) { ForEach(children.prefix(8)) { IconBadge(icon: $0.icon, color: $0.color, size: 22) } } }
+                            }
                             Spacer()
-                            let count = db.children(of: c.id).count
-                            if count > 0 { Text("\(count)").foregroundStyle(.secondary) }
+                            if !children.isEmpty { Text("\(children.count)").foregroundStyle(.secondary) }
                         }
                     }
                 }
                 .onMove { from, to in reorder(db.topCategories(kind), from, to) }
+            }
+            if !db.categoriesToMatch.isEmpty {
+                Section {
+                    Button("Match icons to names", systemImage: "wand.and.stars") { store.change(undo: String(localized: "Icons changed")) { $0.matchCategoryIcons() } }
+                } footer: { Text("Categories that never got an icon of their own get one that fits their name.") }
             }
             let archived = db.categories.filter { $0.kind == kind && $0.archived }
             if !archived.isEmpty { Section("Archived") { ForEach(archived) { c in Button(c.name) { editing = c } } } }
@@ -386,7 +394,7 @@ struct SubcategoriesView: View {
                     }
                 }
                 Section("Subcategories") {
-                    ForEach(children) { c in Button { editing = c } label: { IconLabel(c.name, c.icon) }.foregroundStyle(.primary) }
+                    ForEach(children) { c in Button { editing = c } label: { HStack(spacing: 12) { IconBadge(icon: c.icon, color: c.color, size: 32); Text(c.name) } }.foregroundStyle(.primary) }
                         .onMove { from, to in store.reorder(children, from, to) }
                     Button("Add subcategory", systemImage: "plus") {
                         editing = Category(kind: parent.kind, name: "", icon: parent.icon, color: parent.color, parentID: parentID, order: children.count)
@@ -406,6 +414,8 @@ struct CategoryEditor: View {
     @State var category: Category
     @State private var merging = false
     @State private var target: UUID?
+    /// The icon that iRich filled in, until the user picks another.
+    @State private var filledIn: String?
 
     private var exists: Bool { store.db.category(category.id) != nil }
     private var used: Int { store.db.transactions.filter { $0.categoryID == category.id }.count }
@@ -430,6 +440,13 @@ struct CategoryEditor: View {
                         Button("Delete or merge", role: .destructive) { merging = true }
                     } footer: { Text("\(used) records use this category. You can move them to another one.") }
                 }
+            }
+            .onAppear { if !exists, filledIn == nil { filledIn = category.icon } }
+            .onChange(of: category.name) { _, name in
+                // Follows the name of a new category while it is typed.
+                guard !exists, category.icon == filledIn, let icon = CategoryIcon.match(name) else { return }
+                category.icon = icon
+                filledIn = icon
             }
             .navigationTitle(exists ? "Edit category" : "New category")
             .navigationBarTitleDisplayMode(.inline)
