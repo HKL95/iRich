@@ -389,7 +389,7 @@ private struct PartsWidget: View {
 
     var body: some View {
         let db = store.db, base = db.settings.baseCurrency
-        let parts = db.assetParts(by: grouping, limit: isSmall ? 3 : 6), colors = PartColors(parts, in: db, by: grouping)
+        let parts = db.assetParts(by: grouping, limit: isSmall ? 4 : 6), colors = PartColors(parts, in: db, by: grouping)
         if parts.isEmpty { WidgetNote("Nothing to show yet.") } else if isSmall {
             VStack(alignment: .leading, spacing: 10) {
                 PartsBar(parts: parts, colors: colors)

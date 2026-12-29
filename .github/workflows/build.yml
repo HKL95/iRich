@@ -28,9 +28,6 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
-      - name: TEMPORARY which banks' sites offer a logo
-        continue-on-error: true
-        run: cd Core && LIVE_LOGOS=1 swift test --filter LiveLogos 2>&1 | grep -E "LOGO|error" | head -200
       - name: Make the Xcode project
         run: brew install xcodegen && xcodegen
       - name: Build for iPhone

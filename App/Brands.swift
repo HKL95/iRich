@@ -28,20 +28,21 @@ enum BankLogos {
         settings.timeoutIntervalForRequest = 12
         let session = URLSession(configuration: settings)
         defer { session.finishTasksAndInvalidate() }
-        var html = "", from = page
+        var html = "", from = page, small: Data?
         if let (data, response) = try? await session.data(from: page), data.count < 8_000_000 {
             html = String(decoding: data, as: UTF8.self)
             from = response.url ?? page
         }
         for link in SiteIcon.links(in: html, page: from).prefix(5) {
             guard let (data, response) = try? await session.data(from: link), (response as? HTTPURLResponse)?.statusCode == 200, data.count < 4_000_000,
-                  // Anything smaller looks blurred.
                   let image = UIImage(data: data), image.size.width * image.scale >= 48 else { continue }
-            return data
+            // Anything smaller looks blurred, so it is only used when the App Store has nothing.
+            if image.size.width * image.scale >= 120 { return data }
+            small = small ?? data
         }
         if let search = SiteIcon.appSearch(brand), let (answer, _) = try? await session.data(from: search), let link = SiteIcon.appIcon(in: answer, for: brand),
            let (data, response) = try? await session.data(from: link), (response as? HTTPURLResponse)?.statusCode == 200, UIImage(data: data) != nil { return data }
-        return nil
+        return small
     }
 
     /// Swaps the tiles of every account of these banks for their logos. Returns the names of those that had none.
