@@ -82,7 +82,14 @@ final class WallpaperTests: XCTestCase {
         find("add-wallpaper").tap()
         // The iPhone's own picture chooser, with the simulator's sample pictures.
         let photos = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info'"))
-        XCTAssertTrue(photos.firstMatch.waitForExistence(timeout: 30), app.debugDescription)
+        // On a new simulator the chooser sometimes stays empty the first time, so it gets one more go.
+        if !photos.firstMatch.waitForExistence(timeout: 60) {
+            shoot("wallpaper-photos-empty")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.096, dy: 0.165)).tap()
+            sleep(3)
+            find("add-wallpaper").tap()
+        }
+        XCTAssertTrue(photos.firstMatch.waitForExistence(timeout: 60), app.debugDescription)
         sleep(2)
         shoot("wallpaper-photos")
         // The chooser runs outside the app, so its parts count as out of reach. Touching their place on screen works.
