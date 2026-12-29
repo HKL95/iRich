@@ -1,8 +1,13 @@
 import Foundation
 
-public enum AssetGrouping: String, Codable, CaseIterable, Sendable { case heading, currency, account }
+public enum AssetGrouping: String, Codable, CaseIterable, Sendable { case heading, currency, bank, account }
 
-/// One part of what the user owns, in the base currency.
+/// The order of accounts, or of parts of them. `own` is the order the user dragged them into.
+public enum AssetSort: String, Codable, CaseIterable, Sendable { case own, amount, name, recent }
+
+public enum AssetSide: String, Codable, CaseIterable, Sendable { case owned, owed }
+
+/// One part of what the user owns or owes, in the base currency.
 public struct AssetPart: Identifiable, Hashable, Sendable {
     public var id: String
     public var name: String
@@ -39,6 +44,39 @@ public struct DatedWorth: Identifiable, Hashable, Sendable {
     public var id: Date { date }
 }
 
+/// What went into an account or a group of them, and what came out, in the base currency.
+public struct AssetFlow: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var name: String
+    public var accounts: [UUID]
+    public var received: Decimal
+    public var spent: Decimal
+}
+
+/// How much of a card's limit is used.
+public struct CreditUse: Identifiable, Hashable, Sendable {
+    public var id: UUID
+    /// Both in the card's own currency.
+    public var owed: Decimal
+    public var limit: Decimal
+    public var share: Double { limit > 0 ? (owed / limit).double : 0 }
+}
+
+public extension Account {
+    /// The part of a chart that the account belongs to.
+    func part(by grouping: AssetGrouping) -> (id: String, name: String) {
+        switch grouping {
+        case .heading: return (heading, heading)
+        case .currency: return (currency, currency)
+        case .bank:
+            // A bank the user gave another icon is still found by the account's name.
+            guard let brand = icon.iconBrand ?? Brand.match(name) else { return ("nobank", tr("Without a bank")) }
+            return (brand.id, brand.name)
+        case .account: return (id.uuidString, name)
+        }
+    }
+}
+
 public extension Database {
     /// The start of each of the last `count` months, and the moment its balance is taken. The running month stops now.
     func monthEnds(_ count: Int, now: Date = Date()) -> [(start: Date, end: Date)] {
@@ -54,25 +92,34 @@ public extension Database {
         return zip(ends, netWorth(at: ends.map(\.end))).map { DatedWorth(date: $0.start, worth: $1) }
     }
 
-    /// What the user owns, largest first. Accounts that are owed on are left out, since a part can't be less than nothing.
+    /// What the user owns or owes, largest first. The two are kept apart, since a part can't be less than nothing.
     /// More than `limit` parts are folded into one at the end.
-    func assetParts(by grouping: AssetGrouping, limit: Int = 6, now: Date = Date()) -> [AssetPart] {
-        parts(by: grouping, limit: limit, values: accountValues(at: [now])[0])
+    func assetParts(by grouping: AssetGrouping, side: AssetSide = .owned, limit: Int = 6, now: Date = Date()) -> [AssetPart] {
+        let values = accountValues(at: [now])[0]
+        return parts(by: grouping, limit: limit, values: side == .owned ? values : values.mapValues { -$0 })
+    }
+
+    /// What each account was worth at the end of each month, for small charts. Every account is in it, also those that net worth leaves out.
+    func accountTrends(months: Int, now: Date = Date()) -> [UUID: [Double]] {
+        let values = accountValues(at: monthEnds(months, now: now).map(\.end), all: true)
+        return Dictionary(uniqueKeysWithValues: accounts.map { account in (account.id, values.map { ($0[account.id] ?? 0).double }) })
+    }
+
+    /// How much net worth rose or fell in each month.
+    func worthChanges(months: Int, now: Date = Date()) -> [WorthPoint] {
+        let history = worthHistory(months: months + 1, now: now)
+        return zip(history, history.dropFirst()).map { WorthPoint(date: $1.date, value: $1.worth.total - $0.worth.total) }
     }
 
     private func parts(by grouping: AssetGrouping, limit: Int, values: [UUID: Decimal]) -> [AssetPart] {
         var found: [String: AssetPart] = [:]
         for account in accounts.sorted(by: { $0.order < $1.order }) {
             guard let value = values[account.id], value > 0 else { continue }
-            let key: (String, String) = switch grouping {
-            case .heading: (account.heading, account.heading)
-            case .currency: (account.currency, account.currency)
-            case .account: (account.id.uuidString, account.name)
-            }
-            if found[key.0] == nil { found[key.0] = AssetPart(id: key.0, name: key.1, amount: 0, share: 0, accounts: [], type: account.type) }
-            found[key.0]!.amount += value
-            found[key.0]!.accounts.append(account.id)
-            if found[key.0]!.type != account.type { found[key.0]!.type = nil }
+            let key = account.part(by: grouping)
+            if found[key.id] == nil { found[key.id] = AssetPart(id: key.id, name: key.name, amount: 0, share: 0, accounts: [], type: account.type) }
+            found[key.id]!.amount += value
+            found[key.id]!.accounts.append(account.id)
+            if found[key.id]!.type != account.type { found[key.id]!.type = nil }
         }
         let total = found.values.reduce(Decimal(0)) { $0 + $1.amount }
         var list = found.values.sorted { ($0.amount, $1.name) > ($1.amount, $0.name) }
@@ -113,5 +160,108 @@ public extension Database {
     /// One account's balance at the end of each month, in its own currency.
     func balanceHistory(_ accountID: UUID, months: Int, now: Date = Date()) -> [WorthPoint] {
         monthEnds(months, now: now).map { WorthPoint(date: $0.start, value: balance(accountID, asOf: $0.end)) }
+    }
+
+    /// What every part holds, less than nothing when it is owed on. `share` compares it with the biggest one.
+    func assetBalances(by grouping: AssetGrouping, sort: AssetSort = .amount, now: Date = Date()) -> [AssetPart] {
+        let values = accountValues(at: [now])[0], used = lastUsed()
+        var list: [AssetPart] = [], places: [String: Int] = [:]
+        for account in accounts.sorted(by: { $0.order < $1.order }) {
+            guard let value = values[account.id], value != 0 else { continue }
+            let key = account.part(by: grouping)
+            if let i = places[key.id] {
+                list[i].amount += value
+                list[i].accounts.append(account.id)
+                if list[i].type != account.type { list[i].type = nil }
+            } else {
+                places[key.id] = list.count
+                list.append(AssetPart(id: key.id, name: key.name, amount: value, share: 0, accounts: [account.id], type: account.type))
+            }
+        }
+        let most = list.map { abs($0.amount) }.max() ?? 0
+        for i in list.indices { list[i].share = most > 0 ? (abs(list[i].amount) / most).double : 0 }
+        func last(_ part: AssetPart) -> Date { part.accounts.compactMap { used[$0] }.max() ?? .distantPast }
+        switch sort {
+        case .own: return list
+        case .amount: return list.sorted { ($0.amount, $1.name) > ($1.amount, $0.name) }
+        case .name: return list.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        case .recent: return list.sorted { (last($0), $1.name) > (last($1), $0.name) }
+        }
+    }
+
+    /// The date of the newest record of each account.
+    func lastUsed(now: Date = Date()) -> [UUID: Date] {
+        var result: [UUID: Date] = [:]
+        for t in transactions where t.date <= now {
+            for id in [t.accountID, t.kind == .transfer ? t.toAccountID : nil].compactMap({ $0 }) where t.date > result[id] ?? .distantPast { result[id] = t.date }
+        }
+        return result
+    }
+
+    /// Accounts in the order the user asked for.
+    func arranged(_ list: [Account], by sort: AssetSort) -> [Account] {
+        let own = list.sorted { $0.order < $1.order }
+        switch sort {
+        case .own: return own
+        case .name: return own.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        case .amount:
+            let balances = balances(), worth = Dictionary(uniqueKeysWithValues: own.map { ($0.id, toBase(balances[$0.id] ?? 0, $0.currency)) })
+            return own.sorted { (worth[$0.id]!, $1.order) > (worth[$1.id]!, $0.order) }
+        case .recent:
+            let used = lastUsed()
+            return own.sorted { (used[$0.id] ?? .distantPast, $1.order) > (used[$1.id] ?? .distantPast, $0.order) }
+        }
+    }
+
+    /// What each part received and spent over the last `months` months, the busiest first.
+    /// Money moved between two accounts of the same part neither came in nor went out.
+    func assetFlows(by grouping: AssetGrouping, months: Int, now: Date = Date()) -> [AssetFlow] {
+        let start = monthEnds(months, now: now)[0].start
+        let counted = accounts.filter { !$0.excludeFromNetWorth && !$0.archived && $0.type != .allowance }.sorted { $0.order < $1.order }
+        var found: [String: AssetFlow] = [:], keys: [UUID: String] = [:]
+        for account in counted {
+            let key = account.part(by: grouping)
+            keys[account.id] = key.id
+            found[key.id, default: AssetFlow(id: key.id, name: key.name, accounts: [], received: 0, spent: 0)].accounts.append(account.id)
+        }
+        let currencies = Dictionary(uniqueKeysWithValues: counted.map { ($0.id, $0.currency) })
+        for t in transactions where t.date >= start && t.date <= now {
+            if t.kind == .transfer, let from = t.accountID, let to = t.toAccountID, let a = keys[from], a == keys[to] { continue }
+            for move in movements(of: t) {
+                guard let key = keys[move.account], let currency = currencies[move.account] else { continue }
+                let amount = toBase(move.amount, currency)
+                if amount > 0 { found[key]!.received += amount } else { found[key]!.spent -= amount }
+            }
+        }
+        return found.values.filter { $0.received != 0 || $0.spent != 0 }.sorted { ($0.received + $0.spent, $1.name) > ($1.received + $1.spent, $0.name) }
+    }
+
+    /// Cards with a limit, the fullest first.
+    func creditUse() -> [CreditUse] {
+        let balances = balances(asOf: Date())
+        return accounts.filter { $0.type == .creditCard && !$0.archived && $0.creditLimit ?? 0 > 0 }
+            .map { CreditUse(id: $0.id, owed: max(0, -(balances[$0.id] ?? 0)), limit: $0.creditLimit!) }
+            .sorted { $0.share > $1.share }
+    }
+}
+
+/// Divides a rectangle into blocks whose sizes match the parts of a whole.
+public enum Blocks {
+    public struct Block: Hashable, Sendable { public var x, y, width, height: Double }
+
+    /// `shares` go from large to small. The blocks come back in the same order and fill the rectangle.
+    public static func layout(_ shares: [Double], width: Double, height: Double) -> [Block] {
+        func divide(_ list: ArraySlice<Double>, _ space: Block) -> [Block] {
+            guard list.count > 1 else { return list.map { _ in space } }
+            let total = list.reduce(0, +)
+            // Cut where the two halves are closest in size.
+            var cut = list.startIndex + 1, sum = list[list.startIndex]
+            while cut < list.endIndex - 1, abs(total / 2 - (sum + list[cut])) < abs(total / 2 - sum) { sum += list[cut]; cut += 1 }
+            let part = total > 0 ? sum / total : 0.5
+            var one = space, two = space
+            if space.width >= space.height { one.width *= part; two.x += one.width; two.width -= one.width } else { one.height *= part; two.y += one.height; two.height -= one.height }
+            return divide(list[..<cut], one) + divide(list[cut...], two)
+        }
+        return divide(shares[...], Block(x: 0, y: 0, width: width, height: height))
     }
 }

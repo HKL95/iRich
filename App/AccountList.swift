@@ -1,0 +1,234 @@
+import IRichCore
+import SwiftUI
+
+/// How the Accounts page shows the accounts. Kept per device.
+enum AccountsStyle: String, CaseIterable {
+    case tiles, wallet, list
+    var title: LocalizedStringKey { switch self { case .tiles: "Tiles"; case .wallet: "Bank cards"; case .list: "List" } }
+    var icon: String { switch self { case .tiles: "square.grid.2x2"; case .wallet: "rectangle.stack"; case .list: "list.bullet" } }
+}
+
+extension AssetGrouping {
+    /// As a way to divide the account list, where every account on its own means no groups.
+    var listTitle: LocalizedStringKey { self == .account ? "No groups" : title }
+}
+
+extension AssetSort {
+    var title: LocalizedStringKey {
+        switch self {
+        case .own: "My order"
+        case .amount: "Largest first"
+        case .name: "A to Z"
+        case .recent: "Recently used"
+        }
+    }
+}
+
+/// The accounts under one heading.
+struct AccountGroup: Identifiable {
+    var id: String
+    var name: String
+    var icon: String
+    var accounts: [Account]
+    var total: Decimal
+
+    static func all(_ accounts: [Account], by grouping: AssetGrouping, sort: AssetSort, _ balances: [UUID: Decimal], in db: Database) -> [AccountGroup] {
+        func total(_ list: [Account]) -> Decimal { list.reduce(0) { $0 + ($1.type == .allowance ? 0 : db.toBase(balances[$1.id] ?? 0, $1.currency)) } }
+        let sorted = db.arranged(accounts, by: sort)
+        if grouping == .account {
+            return sorted.isEmpty ? [] : [AccountGroup(id: "all", name: String(localized: "All accounts"), icon: "tray.full", accounts: sorted, total: total(sorted))]
+        }
+        var groups: [AccountGroup] = [], places: [String: Int] = [:]
+        for account in sorted {
+            let key = account.part(by: grouping)
+            if let i = places[key.id] { groups[i].accounts.append(account); continue }
+            places[key.id] = groups.count
+            let icon = grouping == .heading ? db.icon(of: key.name) : grouping == .currency ? "dollarsign.circle" : Brand.find(key.id)?.icon ?? "building.columns"
+            groups.append(AccountGroup(id: key.id, name: key.name, icon: icon, accounts: [account], total: 0))
+        }
+        for i in groups.indices { groups[i].total = total(groups[i].accounts) }
+        switch sort {
+        case .amount: groups.sort { $0.total > $1.total }
+        case .name: groups.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        case .own, .recent: break
+        }
+        // Accounts without a bank say the least, so they go last.
+        if let i = groups.firstIndex(where: { $0.id == "nobank" && grouping == .bank }) { groups.append(groups.remove(at: i)) }
+        return groups
+    }
+}
+
+/// Chooses the look, the groups and the order of the list below it.
+struct AccountsBar: View {
+    @Binding var style: AccountsStyle
+    @Binding var grouping: AssetGrouping
+    @Binding var sort: AssetSort
+    var arrange: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Menu {
+                Picker("Group by", selection: $grouping) { ForEach(AssetGrouping.allCases, id: \.self) { Text($0.listTitle).tag($0) } }.pickerStyle(.inline)
+                Picker("Sort by", selection: $sort) { ForEach(AssetSort.allCases, id: \.self) { Text($0.title).tag($0) } }.pickerStyle(.inline)
+                Divider()
+                Button("Types and icons", systemImage: "square.grid.2x2", action: arrange)
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "line.3.horizontal.decrease").font(.subheadline)
+                    Text(grouping.listTitle).fontWeight(.semibold)
+                    Text(verbatim: "·").foregroundStyle(.secondary)
+                    Text(sort.title).foregroundStyle(.secondary)
+                }
+                .font(.subheadline).lineLimit(1).minimumScaleFactor(0.8)
+                .padding(.horizontal, 14).frame(height: 38)
+                .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+            }
+            .accessibilityIdentifier("group-and-sort")
+            Spacer(minLength: 0)
+            HStack(spacing: 2) {
+                ForEach(AccountsStyle.allCases, id: \.self) { one in
+                    Button { Layout.shared.animate { style = one } } label: {
+                        Label(one.title, systemImage: one.icon).labelStyle(.iconOnly).font(.subheadline.weight(.semibold))
+                            .frame(width: 40, height: 32)
+                            .foregroundStyle(style == one ? Color.white : Color.secondary)
+                            .background(style == one ? Layout.shared.accentColor : Color.clear, in: Capsule())
+                    }
+                    .accessibilityIdentifier("style-\(one.rawValue)")
+                    .accessibilityAddTraits(style == one ? .isSelected : [])
+                }
+            }
+            .padding(3)
+            .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+        }
+        .buttonStyle(.borderless)
+    }
+}
+
+/// A group's name and total. Tapping it folds the group, which leaves only the icons of its accounts.
+struct GroupHeader: View {
+    var group: AccountGroup
+    var currency: String
+    var isClosed: Bool
+    var fold: () -> Void
+
+    var body: some View {
+        Button(action: fold) {
+            HStack(spacing: 10) {
+                IconImage(icon: group.icon).font(.subheadline.weight(.semibold)).frame(width: 24, height: 24).clipShape(RoundedRectangle(cornerRadius: 7))
+                    .foregroundStyle(Layout.shared.accentColor).accessibilityHidden(true)
+                Text(verbatim: group.name).font(.headline).lineLimit(1)
+                if isClosed {
+                    HStack(spacing: -8) {
+                        ForEach(group.accounts.prefix(4)) { account in
+                            IconBadge(icon: account.icon, color: account.color, size: 24)
+                                .background(Color(.systemGroupedBackground), in: RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
+                }
+                Text(verbatim: "\(group.accounts.count)").font(.caption).foregroundStyle(.secondary)
+                Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary).rotationEffect(.degrees(isClosed ? -90 : 0))
+                Spacer(minLength: 4)
+                MoneyText(group.total, currency).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(isClosed ? "Opens the group" : "Folds the group")
+    }
+}
+
+extension Account {
+    /// The bank's own colour, or else the one the account was given.
+    var tint: Color { icon.iconBrand?.tint ?? .named(color) }
+}
+
+/// A line without axes or labels, drawn by hand because a page can hold dozens of them.
+struct MiniLine: View {
+    var values: [Double]
+    var color: Color
+
+    var body: some View {
+        GeometryReader { space in
+            let low = values.min() ?? 0, high = values.max() ?? 0, range = high - low, step = space.size.width / CGFloat(max(values.count - 1, 1))
+            let points = values.enumerated().map { i, value in
+                CGPoint(x: CGFloat(i) * step, y: range > 0 ? space.size.height * (1 - CGFloat((value - low) / range)) : space.size.height / 2)
+            }
+            if let first = points.first, let last = points.last {
+                Path { path in
+                    path.move(to: CGPoint(x: first.x, y: space.size.height))
+                    points.forEach { path.addLine(to: $0) }
+                    path.addLine(to: CGPoint(x: last.x, y: space.size.height))
+                }
+                .fill(LinearGradient(colors: [color.opacity(0.28), color.opacity(0)], startPoint: .top, endPoint: .bottom))
+                Path { path in path.addLines(points) }.stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// One account as a tile: its logo, its balance, and how that moved over half a year.
+struct AccountTile: View {
+    var account: Account
+    var balance: Decimal
+    var trend: [Double]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top) {
+                IconBadge(icon: account.icon, color: account.color, size: 36)
+                Spacer(minLength: 12)
+                if Set(trend).count > 1 { MiniLine(values: trend, color: (trend.last ?? 0) >= (trend.first ?? 0) ? .income : .expense).frame(maxWidth: 74).frame(height: 30) }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: account.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                AccountAmount(account: account, balance: balance, alignment: .leading).font(.headline).lineLimit(1).minimumScaleFactor(0.6)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 104, maxHeight: .infinity, alignment: .topLeading)
+        .padding(14)
+        .background {
+            Color(.secondarySystemGroupedBackground)
+            LinearGradient(colors: [account.tint.opacity(0.20), account.tint.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 22))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// One account as a bank card in the bank's colour.
+struct WalletCard: View {
+    @Environment(Store.self) private var store
+    var account: Account
+    var balance: Decimal
+    var trend: [Double]
+
+    var body: some View {
+        // Dark enough for white text on every colour, yellow included.
+        let color = account.tint.mix(with: .black, by: account.icon.iconBrand?.isLight == true || ["yellow", "mint", "cyan", "green", "orange", "teal"].contains(account.color) ? 0.45 : 0.18)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                IconBadge(icon: account.icon, color: account.color, size: 34).background(Color.white.opacity(0.9), in: RoundedRectangle(cornerRadius: 11))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: account.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(verbatim: account.heading).font(.caption2).opacity(0.85).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            Spacer(minLength: 8)
+            if let limit = account.creditLimit, limit > 0, account.type == .creditCard {
+                let used = min(max((-balance / limit).double, 0), 1)
+                Capsule().fill(.white.opacity(0.3)).frame(height: 5).overlay(alignment: .leading) { GeometryReader { Capsule().fill(.white).frame(width: $0.size.width * used) } }
+                    .accessibilityHidden(true)
+                Text("\(used.formatted(.percent.precision(.fractionLength(0)))) of your limit used").font(.caption2).opacity(0.85).padding(.top, 4)
+            } else if Set(trend).count > 1 { MiniLine(values: trend, color: .white).frame(height: 34) }
+            Spacer(minLength: 8)
+            AccountAmount(account: account, balance: balance, alignment: .leading, isOnColor: true).font(.system(.title3, design: .rounded).weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .foregroundStyle(.white)
+        .padding(16)
+        .frame(width: 256, height: 162)
+        .background(LinearGradient(colors: [color, color.mix(with: .black, by: 0.35)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 20))
+        .accessibilityElement(children: .combine)
+    }
+}

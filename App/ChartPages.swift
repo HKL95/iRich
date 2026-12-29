@@ -35,7 +35,7 @@ struct PaceSection: View {
                     chart
                     if !short { Text("Touch the chart and slide to read any day.").font(.caption).foregroundStyle(.secondary) }
                 }
-                .padding(.vertical, 6)
+                .chartPadding()
             }
             if !short {
                 Section {
@@ -86,7 +86,7 @@ struct PaceSection: View {
             }
         }
         .moneyAxis()
-        .frame(height: short ? 190 : 240)
+        .chartHeight(short ? 190 : 240)
         .sensoryFeedback(.selection, trigger: picked == nil ? nil : chosen?.date)
         .animation(.smooth, value: pace)
     }
@@ -128,7 +128,7 @@ struct FlowSection: View {
                     GeometryReader { diagram($0.size) }.frame(height: height)
                     if picked == nil, !short { Text("Tap a stream or a name to follow it.").font(.caption).foregroundStyle(.secondary) }
                 }
-                .padding(.vertical, 6)
+                .chartPadding()
             }
             .onAppear { withAnimation(still ? nil : .smooth(duration: 0.7)) { shown = true } }
             .sensoryFeedback(.selection, trigger: picked)
@@ -265,12 +265,12 @@ struct MapSection: View {
                             ForEach(Array(zip(slices, tiles)), id: \.0.id) { slice, rect in tile(slice, rect, total) }
                         }
                     }
-                    .frame(height: short ? 260 : 380)
+                    .chartHeight(short ? 260 : 380)
                     .id(opened?.id ?? "all")
                     .transition(.scale(scale: 0.92).combined(with: .opacity))
                     if opened == nil, !short { Text("Tap a category to see what is inside it.").font(.caption).foregroundStyle(.secondary) }
                 }
-                .padding(.vertical, 6)
+                .chartPadding()
             }
             .sensoryFeedback(.selection, trigger: opened)
             if let opened {
@@ -353,7 +353,7 @@ struct HeatSection: View {
                         HeatKey()
                     }
                 }
-                .padding(.vertical, 6)
+                .chartPadding()
             }
             .sensoryFeedback(.selection, trigger: picked)
             if let picked {
@@ -461,7 +461,7 @@ struct RhythmSection: View {
     var body: some View {
         if isEmpty { NoChart() } else {
             if short {
-                VStack(alignment: .leading, spacing: 10) { readout; bars }.padding(.vertical, 6)
+                VStack(alignment: .leading, spacing: 10) { readout; bars }.chartPadding()
             } else { full }
         }
     }
@@ -522,7 +522,7 @@ struct RhythmSection: View {
                 if byCount || !hidden, let v = mark.as(Double.self) { AxisValueLabel { Text(v.formatted(.number.notation(.compactName))) } }
             }
         }
-        .frame(height: 180)
+        .chartHeight(180)
         .animation(.smooth, value: byCount)
     }
 
@@ -600,7 +600,7 @@ struct CategoryTrendSection: View {
                     chart(month)
                     if !short { Text("Touch a month to read it. Tap a category below to see it alone.").font(.caption).foregroundStyle(.secondary) }
                 }
-                .padding(.vertical, 6)
+                .chartPadding()
             }
             .sensoryFeedback(.selection, trigger: month)
             .sensoryFeedback(.selection, trigger: alone)
@@ -629,7 +629,7 @@ struct CategoryTrendSection: View {
         }
         .chartXSelection(value: $picked)
         .moneyAxis()
-        .frame(height: short ? 190 : 240)
+        .chartHeight(short ? 190 : 240)
         .animation(.smooth, value: alone)
         .animation(.smooth, value: trend)
     }
@@ -655,6 +655,7 @@ struct CategoryTrendSection: View {
 
 struct ChangesSection: View {
     @Environment(\.shortChart) private var short
+    @Environment(\.chartScale) private var scale
     @Environment(Store.self) private var store
     var changes: [CategoryChange]
     var entries: [StatEntry]
@@ -663,7 +664,7 @@ struct ChangesSection: View {
 
     var body: some View {
         if changes.isEmpty { NoChart() } else {
-            let shown = changes.prefix(short ? 4 : 12), most = shown.map { abs($0.difference.double) }.max() ?? 1
+            let shown = changes.prefix(!short ? 12 : scale > 1 ? 8 : 4), most = shown.map { abs($0.difference.double) }.max() ?? 1
             ChartBlock(note: isRunning ? "This period is still running, so it is compared with the same number of days of the one before." : nil) {
                 HStack(alignment: .top) {
                     KeyFigure(name: "Rose by", color: .expense, amount: changes.reduce(Decimal(0)) { $0 + max($1.difference, 0) }, currency: currency)
@@ -760,7 +761,7 @@ struct KeptSection: View {
                     chart(months, overall, chosen?.id)
                     if !short { Text("Touch a month to read it. Below zero, you spent more than you earned.").font(.caption).foregroundStyle(.secondary) }
                 }
-                .padding(.vertical, 6)
+                .chartPadding()
             }
             .sensoryFeedback(.selection, trigger: chosen?.id)
         }
@@ -785,7 +786,7 @@ struct KeptSection: View {
         .chartXSelection(value: $picked)
         .chartYScale(domain: low...1)
         .chartYAxis { AxisMarks(format: Self.percent) }
-        .frame(height: short ? 170 : 220)
+        .chartHeight(short ? 170 : 220)
         .animation(.smooth, value: points)
     }
 }
@@ -809,7 +810,7 @@ struct SizesSection: View {
                     chart(sizes, chosen)
                     if !short { Text("Tap a bar to see its records.").font(.caption).foregroundStyle(.secondary) }
                 }
-                .padding(.vertical, 6)
+                .chartPadding()
                 if let chosen {
                     NavigationLink { RecordsPage(title: name(chosen), ids: chosen.transactionIDs) } label: {
                         LabeledContent { MoneyText(chosen.amount, currency) } label: {

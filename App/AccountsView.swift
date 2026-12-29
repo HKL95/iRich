@@ -2,11 +2,12 @@ import Charts
 import IRichCore
 import SwiftUI
 
+private enum AccountsPage: Hashable { case account(UUID), types }
+
 struct AccountsView: View {
     @Environment(Store.self) private var store
-    @State private var path = NavigationPath()
+    @State private var page: AccountsPage?
     @State private var adding = false
-    @State private var arranging = false
     @State private var showHidden = false
     @State private var text = ""
     @State private var editing: Account?
@@ -15,32 +16,41 @@ struct AccountsView: View {
     @AppStorage("foldedGroups") private var folded = ""
     /// How many accounts iRich sorted by itself, until the user has seen it.
     @AppStorage("sortedCount") private var sortedCount = 0
+    @AppStorage("accountsStyle") private var style = AccountsStyle.tiles
+    @AppStorage("accountsGroupedBy") private var grouping = AssetGrouping.heading
+    @AppStorage("accountsSortedBy") private var sort = AssetSort.own
+    @State private var problem: String?
 
     var body: some View {
-        NavigationStack(path: $path) {
-            let db = store.db, base = db.settings.baseCurrency, layout = AccountsLayout.shared
+        NavigationStack {
+            let db = store.db, base = db.settings.baseCurrency
             let balances = db.balances()
             let searching = !text.isEmpty
             let visible = db.accounts.filter { !$0.archived && (showHidden || searching || !$0.hidden) && (!searching || $0.name.localizedCaseInsensitiveContains(text) || $0.heading.localizedCaseInsensitiveContains(text) || $0.note.localizedCaseInsensitiveContains(text)) }.sorted { $0.order < $1.order }
-            let groups = Dictionary(grouping: visible, by: \.heading), closed = Set(folded.split(separator: "\n").map(String.init))
-            let order = visible.map(\.heading).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+            let groups = AccountGroup.all(visible, by: grouping, sort: sort, balances, in: db), closed = Set(folded.split(separator: "\n").map(String.init))
+            let trends = style == .list ? [:] : db.accountTrends(months: 6)
             List {
                 if !searching {
                     if sortedCount > 0 { sortedNote }
-                    ForEach(layout.rows, id: \.first!.id) { row in Section { widgets(row) } }
+                    CardRows(board: .accounts)
                 }
-                ForEach(order, id: \.self) { name in
-                    let isClosed = closed.contains(name) && !searching, list = groups[name] ?? []
+                if !visible.isEmpty {
+                    Section { AccountsBar(style: $style, grouping: $grouping, sort: $sort) { page = .types }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
+                }
+                ForEach(groups) { group in
+                    let isClosed = closed.contains(group.name) && !searching
                     Section {
-                        header(name, list, isClosed: isClosed, total: list.reduce(0) { $0 + ($1.type == .allowance ? 0 : db.toBase(balances[$1.id] ?? 0, $1.currency)) }, base) { fold(name, closed) }
+                        GroupHeader(group: group, currency: base, isClosed: isClosed) { fold(group.name, closed) }
+                            .listRowBackground(style == .list ? nil : Color.clear)
+                            .listRowInsets(style == .list ? nil : EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+                            .listRowSeparator(style == .list ? .automatic : .hidden)
                         if !isClosed {
-                            if layout.tiles { tiles(list, balances) } else {
-                                ForEach(list) { account in
-                                    NavigationLink(value: AccountsPage.account(account.id)) { AccountRow(account: account, balance: balances[account.id] ?? 0) }
-                                        .accessibilityIdentifier("account-\(account.name)")
-                                        .swipeActions(edge: .trailing) { actions(account) }
+                            Group {
+                                switch style {
+                                case .tiles: tiles(group.accounts, balances, trends)
+                                case .wallet: wallet(group.accounts, balances, trends)
+                                case .list: rows(group.accounts, balances)
                                 }
-                                .onMove { from, to in move(list, from, to) }
                             }
                         }
                     }
@@ -50,7 +60,7 @@ struct AccountsView: View {
                 let archived = db.accounts.filter(\.archived)
                 if !archived.isEmpty {
                     Section("Archived") {
-                        ForEach(archived) { a in NavigationLink(value: AccountsPage.account(a.id)) { AccountRow(account: a, balance: balances[a.id] ?? 0) } }
+                        ForEach(archived) { a in NavigationLink { AccountDetail(id: a.id) } label: { AccountRow(account: a, balance: balances[a.id] ?? 0) } }
                     }
                 }
             }
@@ -59,11 +69,11 @@ struct AccountsView: View {
             .animation(Layout.shared.motion, value: visible.map(\.id))
             .navigationTitle("Accounts")
             .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(for: AccountsPage.self) { page in
+            .cardBoard(.accounts)
+            .navigationDestination(item: $page) { page in
                 switch page {
                 case .account(let id): AccountDetail(id: id)
-                case .widget(let widget): WidgetPage(widget: widget)
-                case .sort: SortAccountsView().onDisappear { sortedCount = 0 }
+                case .types: AccountTypesView().onDisappear { sortedCount = 0 }
                 }
             }
             .toolbar {
@@ -71,13 +81,14 @@ struct AccountsView: View {
                     Button(hidesAmounts ? "Show amounts" : "Hide amounts", systemImage: hidesAmounts ? "eye.slash" : "eye") { hidesAmounts.toggle() }
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
-                    Button("Arrange accounts", systemImage: "square.grid.2x2") { arranging = true }
+                    AddCardButton(board: .accounts)
                     Button("Add account", systemImage: "plus") { adding = true }
                 }
             }
             .sheet(isPresented: $adding) { AccountEditor(account: nil) }
-            .sheet(isPresented: $arranging) { AccountsLayoutSheet() }
             .sheet(item: $editing) { AccountEditor(account: $0) }
+            .alert("Not moved", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) { Button("OK") {} } message: { Text(problem ?? "") }
+            .task(id: db.brandsInUse) { await Logos.shared.want(db.brandsInUse) }
         }
     }
 
@@ -86,7 +97,7 @@ struct AccountsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Label("iRich sorted \(sortedCount) imported accounts into groups and gave them icons.", systemImage: "wand.and.stars").font(.subheadline)
                 HStack(spacing: 20) {
-                    Button("Check them") { path.append(AccountsPage.sort) }
+                    Button("Check them") { page = .types }
                     Button("Looks right") { Layout.shared.animate { sortedCount = 0 } }
                 }
                 .buttonStyle(.borderless).font(.subheadline.weight(.semibold))
@@ -94,52 +105,59 @@ struct AccountsView: View {
         }
     }
 
-    /// One wide widget, or two narrow ones side by side.
-    @ViewBuilder private func widgets(_ row: [AccountWidget]) -> some View {
-        if let first = row.first, !first.isSmall {
-            WidgetCard(widget: first) { path.append($0) }
-                .padding(.vertical, 6)
-                .listRowBackground(first.kind == .worth ? AnyView(HeroFill()) : nil)
-        } else {
-            HStack(spacing: 12) {
-                ForEach(row) { widget in
-                    WidgetCard(widget: widget) { path.append($0) }
-                        .padding(14)
-                        .frame(maxWidth: .infinity, minHeight: 150, maxHeight: .infinity, alignment: .topLeading)
-                        .background { if widget.kind == .worth { HeroFill() } else { Color(.secondarySystemGroupedBackground) } }
-                        .clipShape(RoundedRectangle(cornerRadius: 26))
+    private func rows(_ list: [Account], _ balances: [UUID: Decimal]) -> some View {
+        // Any other order comes from the accounts themselves, so dragging would do nothing.
+        let reorder: ((IndexSet, Int) -> Void)? = grouping != .heading || sort != .own ? nil : { from, to in
+            var ids = list.map(\.id)
+            ids.move(fromOffsets: from, toOffset: to)
+            store.change { $0.arrange(ids) }
+        }
+        return ForEach(list) { account in
+            NavigationLink { AccountDetail(id: account.id) } label: { AccountRow(account: account, balance: balances[account.id] ?? 0) }
+                .accessibilityIdentifier("account-\(account.name)")
+                .swipeActions(edge: .trailing) { actions(account) }
+                .contextMenu { menu(account) }
+        }
+        .onMove(perform: reorder)
+    }
+
+    private func tiles(_ list: [Account], _ balances: [UUID: Decimal], _ trends: [UUID: [Double]]) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+            ForEach(list) { account in
+                Button { page = .account(account.id) } label: { AccountTile(account: account, balance: balances[account.id] ?? 0, trend: trends[account.id] ?? []) }
+                    .buttonStyle(PressStyle())
+                    .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 22))
+                    .contextMenu { menu(account) }
+                    .accessibilityIdentifier("account-\(account.name)")
+            }
+        }
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
+    }
+
+    private func wallet(_ list: [Account], _ balances: [UUID: Decimal], _ trends: [UUID: [Double]]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 12) {
+                ForEach(list) { account in
+                    Button { page = .account(account.id) } label: { WalletCard(account: account, balance: balances[account.id] ?? 0, trend: trends[account.id] ?? []) }
+                        .buttonStyle(PressStyle())
+                        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 20))
+                        .contextMenu { menu(account) }
+                        .accessibilityIdentifier("account-\(account.name)")
                 }
             }
-            .fixedSize(horizontal: false, vertical: true)
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
+            .scrollTargetLayout()
         }
+        .scrollTargetBehavior(.viewAligned)
+        .scrollClipDisabled()
+        .frame(height: 162)
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
     }
 
-    private func header(_ name: String, _ list: [Account], isClosed: Bool, total: Decimal, _ base: String, fold: @escaping () -> Void) -> some View {
-        Button(action: fold) {
-            HStack(spacing: 6) {
-                Text(verbatim: name).font(.headline)
-                Text(verbatim: "\(list.count)").font(.caption).foregroundStyle(.secondary)
-                Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary).rotationEffect(.degrees(isClosed ? -90 : 0))
-                Spacer()
-                MoneyText(total, base).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint(isClosed ? "Opens the group" : "Folds the group")
-    }
-
-    private func tiles(_ list: [Account], _ balances: [UUID: Decimal]) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
-            ForEach(list) { account in
-                Button { path.append(AccountsPage.account(account.id)) } label: { AccountTile(account: account, balance: balances[account.id] ?? 0) }
-                    .buttonStyle(PressStyle())
-                    .contextMenu { actions(account) }
-            }
-        }
-        .padding(.vertical, 4)
+    @ViewBuilder private func menu(_ account: Account) -> some View {
+        Menu("Move to…", systemImage: "folder") { HomeChoices { home in Layout.shared.animate { problem = moveAccounts([account.id], to: home, in: store) } } }
+        actions(account)
     }
 
     @ViewBuilder private func actions(_ account: Account) -> some View {
@@ -154,21 +172,6 @@ struct AccountsView: View {
 
     private func fold(_ name: String, _ closed: Set<String>) {
         Layout.shared.animate { folded = closed.symmetricDifference([name]).sorted().joined(separator: "\n") }
-    }
-
-    private func move(_ group: [Account], _ from: IndexSet, _ to: Int) {
-        var ids = group.map(\.id)
-        ids.move(fromOffsets: from, toOffset: to)
-        let slots = group.map(\.order).sorted()
-        // Accounts made before sorting can share a number, so renumber everything when that happens.
-        store.change { db in
-            if Set(db.accounts.map(\.order)).count != db.accounts.count {
-                let rest = db.accounts.sorted { $0.order < $1.order }.map(\.id).filter { !ids.contains($0) }
-                for (n, id) in (rest + ids).enumerated() { if let i = db.accounts.firstIndex(where: { $0.id == id }) { db.accounts[i].order = n } }
-            } else {
-                for (slot, id) in zip(slots, ids) { if let i = db.accounts.firstIndex(where: { $0.id == id }) { db.accounts[i].order = slot } }
-            }
-        }
     }
 }
 
@@ -204,6 +207,8 @@ struct AccountAmount: View {
     var account: Account
     var balance: Decimal
     var alignment: HorizontalAlignment
+    /// On a coloured card everything stays white.
+    var isOnColor = false
 
     var body: some View {
         let db = store.db, base = db.settings.baseCurrency
@@ -211,33 +216,14 @@ struct AccountAmount: View {
             // A shared card has no balance of its own, only what is left to spend.
             if let left = db.allowance(account.id)?.left {
                 MoneyText(left, account.currency)
-                Text("left to spend").font(.caption2).foregroundStyle(.secondary)
+                Text("left to spend").font(.caption2).foregroundStyle(isOnColor ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
             } else {
                 MoneyText(balance, account.currency)
                 if account.currency != base, balance != 0, db.rate(account.currency) != nil {
-                    HStack(spacing: 2) { Text(verbatim: "≈"); MoneyText(db.toBase(balance, account.currency), base) }.font(.caption2).foregroundStyle(.secondary)
+                    HStack(spacing: 2) { Text(verbatim: "≈"); MoneyText(db.toBase(balance, account.currency), base) }.font(.caption2).foregroundStyle(isOnColor ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
                 }
             }
         }
-    }
-}
-
-struct AccountTile: View {
-    var account: Account
-    var balance: Decimal
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            IconBadge(icon: account.icon, color: account.color, size: 32)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: account.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                AccountAmount(account: account, balance: balance, alignment: .leading).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: 92, alignment: .topLeading)
-        .padding(12)
-        .background(Color.named(account.color).opacity(0.10), in: RoundedRectangle(cornerRadius: 16))
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -417,6 +403,20 @@ struct AccountEditor: View {
     @State private var confirming = false
     /// What the name last suggested. Anything the user picks instead stays.
     @State private var guess = AccountGuess("")
+    @State private var naming = false
+    @State private var newType = ""
+
+    /// The type the account sits under, whether iRich's or the user's own.
+    private var home: Binding<AccountHome> {
+        Binding(get: { a.home }, set: { new in
+            switch new {
+            case .type(let type): a.group = ""; a.type = type
+            case .kind(let name):
+                a.group = name
+                if !a.hasTerms, let type = store.db.kind(name)?.worksLike { a.type = type }
+            }
+        })
+    }
 
     init(account: Account?) {
         isNew = account == nil
@@ -429,8 +429,23 @@ struct AccountEditor: View {
             Form {
                 Section {
                     TextField("Name", text: $a.name)
-                    Picker("Type", selection: $a.type) { ForEach(AccountType.allCases, id: \.self) { Label($0.title, systemImage: $0.icon).tag($0) } }
-                        .disabled(!isNew && a.loan != nil)
+                    Picker("Type", selection: home) {
+                        let kinds = store.db.kinds, extra = !a.group.isEmpty && !kinds.contains { $0.name == a.group }
+                        if !kinds.isEmpty || extra {
+                            Section("My types") {
+                                ForEach(kinds) { IconLabel($0.name, $0.icon).tag(AccountHome.kind($0.name)) }
+                                if extra { Text(verbatim: a.group).tag(AccountHome.kind(a.group)) }
+                            }
+                        }
+                        Section("Types") {
+                            // The type of a loan is fixed once it has terms, but it can still move under a type of the user's own.
+                            ForEach(AccountType.allCases.filter { isNew || a.loan == nil || $0 == .loan }, id: \.self) { Label($0.title, systemImage: $0.icon).tag(AccountHome.type($0)) }
+                        }
+                    }
+                    if !a.group.isEmpty {
+                        Picker("Works like", selection: $a.type) { ForEach(AccountType.allCases, id: \.self) { Label($0.title, systemImage: $0.icon).tag($0) } }.disabled(!isNew && a.loan != nil)
+                    }
+                    Button("New type", systemImage: "plus") { newType = ""; naming = true }
                     if !a.currency.isEmpty { CurrencyPicker(selection: $a.currency).disabled(!isNew && store.db.isUsed(account: a.id)) }
                     if a.type != .loan, a.type != .allowance {
                         AmountField(title: "Starting balance", value: $a.openingBalance, allowsNegative: true)
@@ -451,7 +466,6 @@ struct AccountEditor: View {
                 }
                 if a.type == .loan, let terms = Binding($loan) { LoanFields(loan: terms, isNew: isNew) }
                 Section {
-                    TextField("Group, such as Family or Overseas", text: $a.group)
                     TextField("Note", text: $a.note)
                     Toggle("Exclude from net worth", isOn: $a.excludeFromNetWorth)
                     Toggle("Hide from account list", isOn: $a.hidden)
@@ -469,6 +483,11 @@ struct AccountEditor: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(!isValid) }
+            }
+            .alert("New type", isPresented: $naming) {
+                TextField("Name of the type", text: $newType)
+                Button("Cancel", role: .cancel) {}
+                Button("Add") { let name = newType.trimmingCharacters(in: .whitespaces); if !name.isEmpty { a.group = name } }
             }
             .onAppear { if a.currency.isEmpty { a.currency = store.db.settings.baseCurrency } }
             .onChange(of: a.name) { _, name in if isNew { follow(name) } }
