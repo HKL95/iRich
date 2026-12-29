@@ -62,6 +62,22 @@ public struct CreditUse: Identifiable, Hashable, Sendable {
     public var share: Double { limit > 0 ? (owed / limit).double : 0 }
 }
 
+/// Some accounts divided into parts, all in the base currency.
+public struct AccountSplit: Sendable {
+    public var parts: [AssetPart] = []
+    /// Accounts with money in a currency that has no exchange rate. Counting them one for one would draw them far too big or too small.
+    public var unrated: [UUID] = []
+    /// Accounts with money that the user keeps out of net worth.
+    public var uncounted: [UUID] = []
+    public var total: Decimal { parts.reduce(0) { $0 + $1.amount } }
+
+    public init(parts: [AssetPart] = [], unrated: [UUID] = [], uncounted: [UUID] = []) {
+        self.parts = parts
+        self.unrated = unrated
+        self.uncounted = uncounted
+    }
+}
+
 public extension Account {
     /// The part of a chart that the account belongs to.
     func part(by grouping: AssetGrouping) -> (id: String, name: String) {
@@ -109,6 +125,21 @@ public extension Database {
     func worthChanges(months: Int, now: Date = Date()) -> [WorthPoint] {
         let history = worthHistory(months: months + 1, now: now)
         return zip(history, history.dropFirst()).map { WorthPoint(date: $1.date, value: $1.worth.total - $0.worth.total) }
+    }
+
+    /// What the accounts in `list` own or owe, divided into parts, largest first. `balances` are in each account's own currency.
+    /// Every balance is converted to the base currency first, so the parts can be compared.
+    func split(_ list: [Account], by grouping: AssetGrouping, side: AssetSide = .owned, limit: Int = 8, balances: [UUID: Decimal]) -> AccountSplit {
+        var result = AccountSplit(), values: [UUID: Decimal] = [:]
+        for account in list where account.type != .allowance {
+            let balance = (side == .owned ? 1 : -1) * (balances[account.id] ?? 0)
+            guard balance > 0 else { continue }
+            if account.excludeFromNetWorth { result.uncounted.append(account.id); continue }
+            guard let rate = rate(account.currency), rate > 0 else { result.unrated.append(account.id); continue }
+            values[account.id] = toBase(balance, account.currency)
+        }
+        result.parts = parts(by: grouping, limit: limit, values: values)
+        return result
     }
 
     private func parts(by grouping: AssetGrouping, limit: Int, values: [UUID: Decimal]) -> [AssetPart] {
