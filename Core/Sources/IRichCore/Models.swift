@@ -60,6 +60,10 @@ public struct Transaction: Codable, Identifiable, Hashable, Sendable {
 
     /// What was actually paid or received.
     public var net: Decimal { kind == .transfer ? amount : amount - discount }
+
+    /// Part of a reimbursement, which has to be undone before this can change.
+    /// Settled claims from an import have no payment tied to them, so those stay free.
+    public var isLocked: Bool { claim == .settled && source != .imported || claimOf != nil }
 }
 
 public enum CategoryKind: String, Codable, CaseIterable, Sendable { case expense, income }
