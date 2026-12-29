@@ -143,7 +143,8 @@ struct AccountsView: View {
     private func pies(_ groups: [AccountGroup], _ visible: [Account], _ balances: [UUID: Decimal]) -> some View {
         Section {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
-                ForEach(groups) { group in
+                // Cards someone else pays hold no money of the user's own.
+                ForEach(groups.filter { !$0.accounts.allSatisfy { $0.type == .allowance } }) { group in
                     Button { page = .group(group.name, group.accounts.map(\.id)) } label: { GroupPie(group: group, balances: balances) }
                         .buttonStyle(PressStyle())
                         .accessibilityIdentifier("pie-\(group.name)")
