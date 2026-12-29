@@ -66,6 +66,7 @@ public extension SyncLog {
         compare(old.templates, new.templates, now)
         compare(old.installments, new.installments, now)
         compare(old.savings, new.savings, now)
+        compare(old.tagStyles ?? [], new.tagStyles ?? [], now)
         if !old.settings.sameShared(as: new.settings) { settings = now }
     }
 
@@ -120,6 +121,8 @@ public extension Database {
         templates = combine(templates, other.templates)
         installments = combine(installments, other.installments)
         savings = combine(savings, other.savings)
+        let styles = combine(tagStyles ?? [], other.tagStyles ?? [])
+        tagStyles = styles.isEmpty ? nil : styles
         // Remember deletions of things this device never had.
         for (id, stamp) in theirs.stamps where merged.stamps[id] == nil { merged.stamps[id] = stamp }
 

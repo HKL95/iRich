@@ -165,8 +165,7 @@ public extension Database {
                 guard alreadyBilled || part.date <= now else { break }
                 installments[i].nextIndex = part.index + 1
                 if alreadyBilled && !plan.recordPostedPeriods { continue }
-                let bill = installmentBill(plan, part)
-                if !known.contains(bill.id) { transactions.append(bill) }
+                transactions += installmentBills(plan, part).filter { !known.contains($0.id) }
             }
         }
 
@@ -192,6 +191,21 @@ public extension Database {
 
     // MARK: Installments
 
+    private func installmentBills(_ plan: InstallmentPlan, _ part: InstallmentPart) -> [Transaction] {
+        guard plan.isCardBill == true else { return [installmentBill(plan, part)] }
+        // The purchases were counted when they were made, so the principal only goes back on the card.
+        var principal = installmentBill(plan, part), interest = principal
+        principal.amount = part.principal
+        principal.accountAmount = nil
+        principal.excludeFromStats = true
+        principal.excludeFromBudget = true
+        interest.id = UUID(seed: "installment.\(plan.id).\(part.index).interest")
+        interest.amount = part.interest
+        interest.accountAmount = nil
+        interest.note += " " + tr("interest")
+        return (plan.debt == .perPeriod && part.principal > 0 ? [principal] : []) + (part.interest > 0 ? [interest] : [])
+    }
+
     private func installmentBill(_ plan: InstallmentPlan, _ part: InstallmentPart) -> Transaction {
         var t = Transaction(ledgerID: plan.ledgerID, kind: .expense, amount: part.total, currency: plan.currency, date: part.date)
         t.id = UUID(seed: "installment.\(plan.id).\(part.index)")
@@ -214,7 +228,20 @@ public extension Database {
         var plan = plan
         plan.nextIndex = 0
         installments.append(plan)
-        if plan.debt == .upfront, plan.accountID != nil {
+        if plan.isCardBill == true, plan.debt == .perPeriod, plan.accountID != nil {
+            // Takes what is still to be billed off the card, which frees that much of the limit.
+            let settled = plan.recordPostedPeriods ? 0 : plan.schedule(periods).prefix(plan.postedPeriods).reduce(Decimal(0)) { $0 + $1.principal }
+            var t = Transaction(ledgerID: plan.ledgerID, kind: .income, amount: plan.principal - settled, currency: plan.currency, date: plan.postedPeriods > 0 ? min(now, plan.firstDate) : now)
+            t.id = UUID(seed: "installment.\(plan.id).full")
+            t.accountID = plan.accountID
+            t.note = "\(plan.name) (\(tr("moved to instalments")))"
+            t.excludeFromStats = true
+            t.excludeFromBudget = true
+            t.source = .installment
+            t.sourceID = plan.id
+            if t.amount > 0 { transactions.append(t) }
+        }
+        if plan.isCardBill != true, plan.debt == .upfront, plan.accountID != nil {
             // Principal billed before the plan was added is settled, unless those bills are recorded here too.
             let settled = plan.recordPostedPeriods ? 0 : plan.schedule(periods).prefix(plan.postedPeriods).reduce(Decimal(0)) { $0 + $1.principal }
             if plan.principal > settled {
@@ -295,10 +322,11 @@ public extension Database {
     // MARK: Savings
 
     /// Ticks off a planned step or adds a free deposit, moving real money when `from` is given.
-    mutating func deposit(_ amount: Decimal, to goalID: UUID, step: Int?, from accountID: UUID?, date: Date = Date()) {
+    mutating func deposit(_ amount: Decimal, to goalID: UUID, step: Int?, from accountID: UUID?, date: Date = Date(), note: String = "") {
         guard let i = savings.firstIndex(where: { $0.id == goalID }), amount > 0 else { return }
         if let step, savings[i].isDone(step) { return }
         var deposit = SavingDeposit(step: step, amount: amount, date: date)
+        deposit.note = note.isEmpty ? nil : note
         if let accountID, let target = savings[i].accountID, accountID != target {
             var t = Transaction(ledgerID: settings.defaultLedgerID, kind: .transfer, amount: amount, currency: savings[i].currency, date: date)
             t.accountID = accountID

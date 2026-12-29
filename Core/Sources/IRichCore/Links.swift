@@ -79,6 +79,36 @@ public struct WidgetSnapshot: Codable, Hashable, Sendable {
     public var budgetFraction: Double?
     public var payables: [Payable]
 
+    /// One ledger's figures, for widgets that show a ledger other than the one in use.
+    public struct Book: Codable, Hashable, Sendable {
+        public var id: UUID
+        public var name: String
+        public var todayExpense: Decimal
+        public var monthIncome: Decimal
+        public var monthExpense: Decimal
+        public var budgetLeft: Decimal?
+    }
+    public struct Goal: Codable, Hashable, Sendable {
+        public var name: String
+        public var color: String
+        public var saved: Decimal
+        public var target: Decimal
+        public var currency: String
+    }
+    public var books: [Book]?
+    public var goals: [Goal]?
+
+    /// The same figures for another ledger. A ledger that is gone falls back to the one in use.
+    public func showing(_ ledger: UUID?) -> WidgetSnapshot {
+        guard let ledger, let book = books?.first(where: { $0.id == ledger }) else { return self }
+        var copy = self
+        copy.todayExpense = book.todayExpense
+        copy.monthIncome = book.monthIncome
+        copy.monthExpense = book.monthExpense
+        copy.budgetLeft = book.budgetLeft
+        return copy
+    }
+
     public init(_ db: Database, now: Date = Date()) {
         let p = db.periods
         let ledger = db.settings.defaultLedgerID
@@ -97,5 +127,14 @@ public struct WidgetSnapshot: Codable, Hashable, Sendable {
             guard let credit = db.creditStatus(account.id, now: now), credit.statementDue > 0 else { return nil }
             return Payable(name: account.name, amount: credit.statementDue, currency: account.currency, due: credit.dueDate)
         }.sorted { $0.due < $1.due }
+        books = db.ledgers.filter { !$0.archived }.map { book in
+            let totals = db.totals(ledgerID: book.id, in: month)
+            let budget = db.budgets.first { $0.ledgerID == book.id && $0.categoryID == nil && $0.period == .month }
+            return Book(id: book.id, name: book.name, todayExpense: db.totals(ledgerID: book.id, in: day).expense, monthIncome: totals.income,
+                        monthExpense: totals.expense, budgetLeft: budget.map { db.budgetStatus($0, on: now).remaining })
+        }
+        goals = db.savings.filter { $0.archived != true && $0.target > 0 }.map {
+            Goal(name: $0.name, color: $0.color, saved: $0.saved, target: $0.target, currency: $0.currency)
+        }
     }
 }
