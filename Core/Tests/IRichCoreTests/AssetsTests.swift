@@ -142,6 +142,27 @@ final class AssetsTests: XCTestCase {
         XCTAssertEqual(db.split([], by: .heading, balances: [:]).parts, [])
     }
 
+    func testAccountsByLedger() {
+        var db = Database(baseCurrency: "SGD")
+        db.ledgers = [Ledger(name: "Home"), Ledger(name: "Work")]
+        let home = db.ledgers[0].id, work = db.ledgers[1].id
+        var own = Account(name: "Own", type: .bank, currency: "SGD"), office = Account(name: "Office", type: .bank, currency: "SGD")
+        own.openingBalance = 100; office.openingBalance = 40
+        db.accounts = [own, office]
+        XCTAssertEqual(db.scoped(to: work).accounts.count, 2)
+        db.show(account: own.id, in: work, false)
+        XCTAssertEqual(db.accounts[0].ledgerIDs, [home])
+        XCTAssertEqual(db.scoped(to: work).netWorth().total, 40)
+        XCTAssertEqual(db.scoped(to: home).netWorth().total, 140)
+        XCTAssertEqual(db.scoped(to: nil).netWorth().total, 140)
+        db.show(account: own.id, in: home, false)
+        XCTAssertEqual(db.accounts[0].ledgerIDs, [])
+        XCTAssertEqual(db.scoped(to: home).accounts.map(\.name), ["Office"])
+        db.show(account: own.id, in: home, true)
+        db.show(account: own.id, in: work, true)
+        XCTAssertNil(db.accounts[0].ledgerIDs)
+    }
+
     func testMoreCharts() {
         var (db, now, ids) = sample()
         XCTAssertEqual(db.assetParts(by: .heading, side: .owed, now: now).map(\.amount), [40])

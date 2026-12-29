@@ -542,6 +542,13 @@ enum Demo {
         var shared = Account(name: "Family card", type: .allowance, currency: "SGD", color: "pink")
         shared.creditLimit = 500; shared.statementDay = 1; shared.order = 9
         db.accounts.append(shared)
+        // A second ledger that shows only some of the accounts.
+        if ProcessInfo.processInfo.arguments.contains("-twoLedgers") {
+            let work = Ledger(name: "Work", icon: "briefcase", color: "blue")
+            db.ledgers.append(work)
+            let shown = Set(db.accounts.prefix(2).map(\.id))
+            for account in db.accounts where !shown.contains(account.id) { db.show(account: account.id, in: work.id, false) }
+        }
         // For pictures and tests of a long account list.
         if ProcessInfo.processInfo.arguments.contains("-manyAccounts") {
             let more: [(String, String, String, Bool)] = [("OCBC 360", "SGD", "12450", false), ("DBS Multiplier", "SGD", "8300", false), ("UOB One Card", "SGD", "-640", true), ("Maybank", "MYR", "5200", false),
