@@ -20,7 +20,7 @@ The IPA is not signed by Apple, because that needs a developer certificate. Inst
 
 ## Updating
 
-About, under More, looks for a new build here once a day and hands it to SideStore or [BariStore](https://github.com/barismd/BariStore), whichever is chosen under Install with. It can turn on LocalDevVPN first, which SideStore needs for installing. Either app still asks before it installs, because iOS doesn't let an app update itself.
+About, under More, looks for a new build here once a day and hands it to SideStore or [BariStore](https://github.com/barismd/BariStore), or downloads the IPA. It asks first in a window showing the new version and the method it detected, which can be changed there. It can turn on LocalDevVPN first, which SideStore needs for installing. Either app still asks before it installs, because iOS doesn't let an app update itself.
 
 BariStore runs inside a-Shell or a-Shell mini, and replaces the installed iRich only when it signs with the same Apple ID as before.
 

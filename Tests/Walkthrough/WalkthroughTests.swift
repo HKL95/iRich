@@ -150,20 +150,19 @@ final class WalkthroughTests: XCTestCase {
         let update = app.buttons["Update to iRich 0.1.999"].firstMatch
         XCTAssertTrue(update.waitForExistence(timeout: 5))
         update.tap()
-        XCTAssertTrue(app.navigationBars["Update"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Update iRich?"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Update with SideStore"].waitForExistence(timeout: 5))
         shoot("flow-update")
         app.swipeUp()
-        XCTAssertTrue(app.buttons["Install with SideStore"].waitForExistence(timeout: 5))
         shoot("flow-update-install")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Install with,")).firstMatch.tap()
-        app.buttons["BariStore"].firstMatch.tap()
-        app.swipeUp()
-        XCTAssertTrue(app.buttons["Install with BariStore"].waitForExistence(timeout: 5))
-        shoot("flow-update-baristore")
-        // Puts the usual choice back for the tests that follow.
         app.swipeDown()
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Install with,")).firstMatch.tap()
-        app.buttons["SideStore"].firstMatch.tap()
+        let method = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Update method")).firstMatch
+        for (choice, confirm) in [("BariStore", "Update with BariStore"), ("Manual download", "Download the IPA"), ("SideStore", "Update with SideStore")] {
+            method.tap()
+            app.buttons[choice].firstMatch.tap()
+            XCTAssertTrue(app.buttons[confirm].waitForExistence(timeout: 5), "\(choice) was not picked")
+            shoot("flow-update-\(choice)")
+        }
         app.buttons["Later"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 5))
     }

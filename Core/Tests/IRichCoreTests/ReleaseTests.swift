@@ -50,6 +50,28 @@ final class ReleaseTests: XCTestCase {
                        "ashellmini://baristore%20open%20sourceapp%20https%3A%2F%2Fgithub.com%2FHKL95%2FiRich%2Freleases%2Flatest%2Fdownload%2Fapps.json%20com.irich.app")
     }
 
+    func testDetectsHowThisCopyWasInstalled() {
+        func way(_ schemes: [String], groups: Bool = false, sideStore: Bool = false, aShell: Bool = false) -> Installer {
+            Installer.detect(schemes: schemes, hasAppGroupList: groups, hasSideStore: sideStore, hasAShell: aShell).0
+        }
+        XCTAssertEqual(way(["irich", "sidestore-com.irich.app.TEAM"], groups: true, aShell: true), .sideStore)
+        XCTAssertEqual(way(["irich"], groups: true, sideStore: true, aShell: true), .bariStore)
+        XCTAssertEqual(way(["irich", "altstore-com.irich.app.TEAM"], groups: true, aShell: true), .manual)
+        XCTAssertEqual(way(["irich"], sideStore: true, aShell: true), .sideStore)
+        XCTAssertEqual(way(["irich"], aShell: true), .bariStore)
+        XCTAssertEqual(way(["irich"]), .manual)
+    }
+
+    func testReadsWhenABuildWasPublished() throws {
+        let json = item(9).replacingOccurrences(of: #""draft""#, with: #""published_at":"2026-12-29T09:00:00Z","draft""#)
+        XCTAssertEqual(try list(json)[0].published, ISO8601DateFormatter().date(from: "2026-12-29T09:00:00Z"))
+    }
+
+    func testAManualDownloadIsTheFileItself() throws {
+        let release = try list(item(9))[0]
+        XCTAssertEqual(release.installLink(.manual), release.file)
+    }
+
     func testRecognisesTheVPN() {
         XCTAssertTrue(Tunnel.matches(interface: "utun4", address: "10.7.0.0"))
         XCTAssertFalse(Tunnel.matches(interface: "en0", address: "10.7.0.5"))
