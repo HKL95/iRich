@@ -44,21 +44,23 @@ enum IconPhotos {
 
     /// Cuts a picture to a small square and keeps it. Returns the icon to use.
     static func add(_ data: Data) -> String? {
+        let name = UUID().uuidString + ".jpg"
+        guard let jpeg = square(data), (try? jpeg.write(to: Store.photoFolder.appendingPathComponent(name))) != nil else { return nil }
+        return "photo:" + name
+    }
+
+    static func square(_ data: Data) -> Data? {
         guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else { return nil }
         let side: CGFloat = 192, scale = side / min(image.size.width, image.size.height)
         let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        let square = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { canvas in
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { canvas in
             // Logos are often see-through, and a JPEG would turn that black.
             UIColor.white.setFill()
             canvas.fill(CGRect(x: 0, y: 0, width: side, height: side))
             image.draw(in: CGRect(x: (side - size.width) / 2, y: (side - size.height) / 2, width: size.width, height: size.height))
-        }
-        let name = UUID().uuidString + ".jpg"
-        guard let jpeg = square.jpegData(compressionQuality: 0.85),
-              (try? jpeg.write(to: Store.photoFolder.appendingPathComponent(name))) != nil else { return nil }
-        return "photo:" + name
+        }.jpegData(compressionQuality: 0.85)
     }
 }
 
@@ -69,8 +71,9 @@ struct IconGrid: View {
     /// The account's name, to offer its bank first.
     var name = ""
     @State private var text = ""
-    @State private var loading = false
-    @State private var failed = false
+    @State private var searching = false
+    /// What the App Store answered. nil until the user asks.
+    @State private var apps: [BankLogos.App]?
     @State private var photo: PhotosPickerItem?
 
     /// Each symbol with words that find it. Symbols this version of iOS doesn't have are left out.
@@ -107,13 +110,10 @@ struct IconGrid: View {
         return word.count < 2 ? [] : Array(Brand.all.filter { $0.isNamed(word) }.prefix(12))
     }
 
-    private func load(_ brand: Brand) {
-        loading = true
-        failed = false
-        Task {
-            if let data = await BankLogos.fetch(brand), let icon = IconPhotos.add(data) { selection = icon } else { failed = true }
-            loading = false
-        }
+    private func searchApps() {
+        let words = text.trimmingCharacters(in: .whitespaces)
+        searching = true
+        Task { apps = await BankLogos.search(words); searching = false }
     }
 
     private var shown: [String] {
@@ -126,6 +126,7 @@ struct IconGrid: View {
             IconBadge(icon: selection, color: color, size: 42)
             TextField("Search, or type an emoji", text: $text)
                 .onChange(of: text) { _, new in
+                    apps = nil
                     guard let emoji = new.first(where: { $0.unicodeScalars.first.map { $0.properties.isEmoji && !$0.isASCII } ?? false }) else { return }
                     selection = String(emoji)
                     text = ""
@@ -138,13 +139,35 @@ struct IconGrid: View {
             photo = nil
             Task { if let data = try? await item.loadTransferable(type: Data.self), let icon = IconPhotos.add(data) { selection = icon } }
         }
-        if let brand = selection.iconBrand, !brand.site.isEmpty {
-            Button { load(brand) } label: { HStack { Label("Use the bank's own logo", systemImage: "photo.badge.arrow.down"); if loading { Spacer(); ProgressView() } } }.disabled(loading)
-            if failed { Text("No logo found for \(brand.name). You can use a photo instead.").font(.footnote).foregroundStyle(.secondary) }
+        let word = text.trimmingCharacters(in: .whitespaces)
+        if word.count > 1 {
+            Button(action: searchApps) {
+                HStack { Label("Find a logo for “\(word)” in the App Store", systemImage: "magnifyingglass"); if searching { Spacer(); ProgressView() } }
+            }
+            .disabled(searching)
+        }
+        if let apps {
+            if apps.isEmpty { Text("No app found. You can use a photo instead.").font(.footnote).foregroundStyle(.secondary) } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 14) {
+                        ForEach(apps) { app in
+                            Button { Task { if let icon = await BankLogos.keep(app) { selection = icon } } } label: {
+                                VStack(spacing: 4) {
+                                    AsyncImage(url: app.icon) { $0.resizable().scaledToFill() } placeholder: { Color(.tertiarySystemFill) }
+                                        .frame(width: 52, height: 52).clipShape(RoundedRectangle(cornerRadius: 12))
+                                    Text(verbatim: app.name).font(.caption2).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.center)
+                                }
+                                .frame(width: 72)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
         }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))], spacing: 10) {
             ForEach(brands) { brand in
-                Button { selection = brand.icon; failed = false } label: {
+                Button { selection = brand.icon } label: {
                     BrandTile(brand: brand, size: 42)
                         .overlay { if selection == brand.icon { RoundedRectangle(cornerRadius: 14).stroke(Color.primary, lineWidth: 2).padding(-3) } }
                 }
@@ -163,5 +186,10 @@ struct IconGrid: View {
             }
         }
         .padding(.vertical, 6)
+        .task(id: selection + name) {
+            // Not for every bank a search passes by, only for the one in the name or the one chosen.
+            try? await Task.sleep(for: .milliseconds(600))
+            if !Task.isCancelled { await Logos.shared.want([Brand.match(name), selection.iconBrand].compactMap { $0 }) }
+        }
     }
 }

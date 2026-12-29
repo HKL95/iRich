@@ -18,7 +18,7 @@ extension CardKind {
         }
 
     private static let stocks = CardKind("live.stocks", "Stock prices", "Shares, funds, indexes and coins you follow", icon: "chart.line.uptrend.xyaxis", group: .everyday) { StocksContent(card: $0) }
-        .choices { $card in RangePicker(range: $card.choice("range", Quote.Range.day)) }
+        .choices { $card in QuoteRangePicker(range: $card.choice("range", Quote.Range.day)) }
         .form { $card in
             ChosenRows(title: "Following", items: $card.list("symbols", Card.usualSymbols), name: { LiveCenter.shared.fullName($0) }) { SymbolPicker(chosen: $card.list("symbols", Card.usualSymbols)) }
             Section {} footer: { Text("Prices come from Yahoo Finance and can be 15 minutes late or more, depending on the exchange. Only the symbols you follow are sent, never your accounts or amounts.") }
@@ -154,7 +154,7 @@ private struct ClockContent: View {
         return HStack {
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: zone.city).lineLimit(1)
-                Text("\(day), \(gap) h").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                Group { if hours == 0 { Text("Same time") } else { Text("\(day), \(gap) h") } }.font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
             Text(now.formatted(style)).fontWeight(.medium).monospacedDigit()
@@ -280,7 +280,7 @@ private struct StocksPage: View {
     var body: some View {
         let symbols = card.symbols, live = LiveCenter.shared
         List {
-            Section { RangePicker(range: $range).pickerStyle(.segmented) }
+            Section { QuoteRangePicker(range: $range).pickerStyle(.segmented) }
             ForEach(symbols, id: \.self) { symbol in Section { StockDetail(symbol: symbol, quote: live.quote(symbol, range)) } }
             if !symbols.isEmpty { Section {} footer: { LiveStatus(keys: symbols.map { LiveCenter.quoteKey($0, range) }) } }
         }
@@ -411,6 +411,23 @@ private func degrees(_ celsius: Double) -> String {
         .formatted(.measurement(width: .narrow, usage: .weather, numberFormatStyle: FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0))))
 }
 
+/// The system's own colours draw clouds white, which can't be seen on a white card.
+private struct WeatherIcon: View {
+    var code: Int
+    var isDay = true
+
+    var body: some View {
+        let name = Weather.icon(code, isDay: isDay), cloud = Color(light: 0x8E9BAE, dark: 0xC3CCD8), sun = Color(light: 0xF2A600, dark: 0xF7B733), rain = Color(light: 0x257DE0, dark: 0x5AA5F2)
+        switch name {
+        case "sun.max.fill": Image(systemName: name).foregroundStyle(sun)
+        case "moon.stars.fill": Image(systemName: name).foregroundStyle(cloud)
+        case "cloud.sun.fill": Image(systemName: name).symbolRenderingMode(.palette).foregroundStyle(cloud, sun)
+        case "cloud.bolt.rain.fill": Image(systemName: name).symbolRenderingMode(.palette).foregroundStyle(cloud, sun, rain)
+        default: Image(systemName: name).symbolRenderingMode(.palette).foregroundStyle(cloud, rain)
+        }
+    }
+}
+
 private struct WeatherFigure: View {
     var card: Card
 
@@ -418,7 +435,7 @@ private struct WeatherFigure: View {
         let live = LiveCenter.shared, town = card.town
         HStack(spacing: 5) {
             if let weather = live.weather(town) {
-                Image(systemName: Weather.icon(weather.code, isDay: weather.isDay)).symbolRenderingMode(.multicolor)
+                WeatherIcon(code: weather.code, isDay: weather.isDay)
                 Text(verbatim: degrees(weather.now))
             }
         }
@@ -436,7 +453,7 @@ private struct WeatherContent: View {
             Text(verbatim: town.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             if let weather = live.weather(town) {
                 HStack(spacing: 12) {
-                    Image(systemName: Weather.icon(weather.code, isDay: weather.isDay)).symbolRenderingMode(.multicolor).font(isSmall ? .title2 : .largeTitle).accessibilityHidden(true)
+                    WeatherIcon(code: weather.code, isDay: weather.isDay).font(isSmall ? .title2 : .largeTitle).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(degrees(weather.now)).font(.system(isSmall ? .title2 : .title, design: .rounded).weight(.bold))
                         Text(verbatim: Weather.words(weather.code)).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
@@ -452,7 +469,7 @@ private struct WeatherContent: View {
                         ForEach(weather.days.dropFirst()) { day in
                             VStack(spacing: 5) {
                                 Text(verbatim: weekday(day.date)).font(.caption2).foregroundStyle(.secondary)
-                                Image(systemName: Weather.icon(day.code)).symbolRenderingMode(.multicolor).frame(height: 20)
+                                WeatherIcon(code: day.code).frame(height: 20)
                                 Text(degrees(day.high)).font(.caption.weight(.medium))
                                 Text(degrees(day.low)).font(.caption2).foregroundStyle(.secondary)
                             }
@@ -539,7 +556,7 @@ private struct CountdownContent: View {
 
 // MARK: Options
 
-private struct RangePicker: View {
+private struct QuoteRangePicker: View {
     @Binding var range: Quote.Range
 
     var body: some View {

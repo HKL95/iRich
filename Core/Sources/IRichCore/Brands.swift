@@ -1,7 +1,7 @@
 import Foundation
 
 /// A bank, broker or wallet that iRich knows by name. It is drawn as its short name on a plain tile.
-/// No company's logo ships with the app: `BankLogos` reads those from the company's own site when the user asks.
+/// No company's logo ships with the app: `BankLogos` reads those from the company's own site or its app in the App Store, and the user can turn that off.
 public struct Brand: Identifiable, Hashable, Sendable {
     public enum Kind: Sendable { case bank, broker, wallet, card, prepaid, pension, studentLoan, phone }
 
@@ -126,6 +126,24 @@ public struct Brand: Identifiable, Hashable, Sendable {
         Brand("bigpay", "Big", "BigPay", .wallet, 0x00A6CE, "www.bigpayme.com", ["bigpay"]),
         Brand("cashapp", "$", "Cash App", .wallet, 0x00B140, "cash.app", ["cash app", "cashapp"]),
         Brand("venmo", "V", "Venmo", .wallet, 0x008CFF, "venmo.com", ["venmo"]),
+        Brand("gcash", "G", "GCash", .wallet, 0x0B5CFF, "www.gcash.com", ["gcash"]),
+        Brand("maya", "maya", "Maya", .wallet, 0x00B464, "www.maya.ph", ["paymaya", "maya wallet", "maya bank"]),
+        Brand("truemoney", "TM", "TrueMoney", .wallet, 0xF47B20, "www.truemoney.com", ["truemoney", "true money"]),
+        Brand("kakaopay", "Pay", "KakaoPay", .wallet, 0xFFEB00, "www.kakaopay.com", ["kakaopay", "kakao pay", "카카오페이"]),
+        Brand("momo", "MoMo", "MoMo", .wallet, 0xA50064, "www.momo.vn", ["momo"]),
+        Brand("zalopay", "Zalo", "Zalopay", .wallet, 0x0068FF, "zalopay.vn", ["zalopay", "zalo pay"]),
+        Brand("instarem", "In", "Instarem", .wallet, 0x7B2CBF, "www.instarem.com", ["instarem", "amaze"]),
+        Brand("shopback", "SB", "ShopBack", .wallet, 0xF5333F, "www.shopback.sg", ["shopback"]),
+        Brand("atome", "A", "Atome", .wallet, 0xF0FF5F, "www.atome.sg", ["atome"]),
+        Brand("setel", "setel", "Setel", .wallet, 0x00B2A9, "www.setel.com", ["setel"]),
+        Brand("googlewallet", "G", "Google Wallet", .wallet, 0x4285F4, "wallet.google", ["google wallet", "google pay", "gpay"]),
+        Brand("payme", "PayMe", "PayMe", .wallet, 0xDB0011, "payme.hsbc.com.hk", ["payme"]),
+        Brand("paytm", "Paytm", "Paytm", .wallet, 0x00296B, "paytm.com", ["paytm"]),
+        Brand("phonepe", "Pe", "PhonePe", .wallet, 0x5F259F, "www.phonepe.com", ["phonepe"]),
+        Brand("aeonbank", "AEON", "AEON Bank", .bank, 0xB4007C, "www.aeonbank.com.my", ["aeon bank", "aeon"]),
+        Brand("rytbank", "Ryt", "Ryt Bank", .bank, 0x1B1BFF, "www.rytbank.my", ["ryt bank", "ryt"]),
+        Brand("gotyme", "Go", "GoTyme Bank", .bank, 0x00C4D8, "www.gotyme.com.ph", ["gotyme"]),
+        Brand("cryptocom", "CRO", "Crypto.com", .broker, 0x03316C, "crypto.com", ["crypto com"]),
         // Prepaid
         Brand("ezlink", "EZ", "EZ-Link", .prepaid, 0x0072BC, "www.ezlink.com.sg", ["ez link", "ezlink", "simplygo"]),
         Brand("octopus", "8", "Octopus", .prepaid, 0xF08300, "www.octopus.com.hk", ["octopus", "八达通", "八達通"]),
@@ -230,12 +248,26 @@ public enum SiteIcon {
 
     /// The App Store search that finds a bank's own app, for banks whose site offers no picture large enough.
     public static func appSearch(_ brand: Brand) -> URL? {
-        let endings = [".sg": "sg", ".my": "my", ".id": "id", ".jp": "jp", ".cn": "cn", ".hk": "hk", ".th": "th", ".uk": "gb", ".au": "au"]
-        let known = ["ocbc": "sg", "sc": "sg", "singtel": "sg", "starhub": "sg", "youtrip": "sg", "cimb": "my", "bankislam": "my", "boost": "my", "publicbank": "my", "rhb": "my", "kasikorn": "th", "bangkokbank": "th", "jago": "id"]
+        let endings = [".sg": "sg", ".my": "my", ".id": "id", ".jp": "jp", ".cn": "cn", ".hk": "hk", ".th": "th", ".uk": "gb", ".au": "au", ".ph": "ph", ".vn": "vn"]
+        let known = ["ocbc": "sg", "sc": "sg", "singtel": "sg", "starhub": "sg", "youtrip": "sg", "cimb": "my", "bankislam": "my", "boost": "my", "publicbank": "my", "rhb": "my", "kasikorn": "th", "bangkokbank": "th", "jago": "id", "gcash": "ph", "truemoney": "th", "kakaopay": "kr", "instarem": "sg", "setel": "my", "paytm": "in", "phonepe": "in"]
         let store = known[brand.id] ?? endings.first { brand.site.hasSuffix($0.key) }?.value ?? "us"
+        return appSearch(brand.name, in: store)
+    }
+
+    /// The App Store search for any words, in the store of a country such as "sg".
+    public static func appSearch(_ words: String, in store: String) -> URL? {
         var url = URLComponents(string: "https://itunes.apple.com/search")
-        url?.queryItems = [URLQueryItem(name: "term", value: brand.name), URLQueryItem(name: "entity", value: "software"), URLQueryItem(name: "country", value: store), URLQueryItem(name: "limit", value: "10")]
+        url?.queryItems = [URLQueryItem(name: "term", value: words), URLQueryItem(name: "entity", value: "software"), URLQueryItem(name: "country", value: store), URLQueryItem(name: "limit", value: "10")]
         return url?.url
+    }
+
+    /// Every app in the answer that has a picture, for the user to choose from.
+    public static func apps(in answer: Data) -> [(name: String, icon: URL)] {
+        struct Answer: Decodable { struct App: Decodable { var trackName: String?; var artworkUrl512: String? }; var results: [App] }
+        return ((try? JSONDecoder().decode(Answer.self, from: answer))?.results ?? []).compactMap { app in
+            guard let name = app.trackName, let icon = app.artworkUrl512.flatMap(URL.init), icon.scheme == "https" else { return nil }
+            return (name, icon)
+        }
     }
 
     /// The icon of the first app in the answer that carries the bank's name, or was made by it.

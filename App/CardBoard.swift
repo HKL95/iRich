@@ -132,6 +132,7 @@ enum CardCatalog {
     /// One line for each file that brings kinds.
     static let all: [CardKind] = [
         CardKind.statistics,
+        CardKind.assets,
         CardKind.live,
     ].flatMap { $0 }
 
