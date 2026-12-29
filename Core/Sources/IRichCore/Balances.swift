@@ -104,8 +104,9 @@ public extension Database {
         return result
     }
 
-    /// Net worth at each of `dates`, which must be in order, in a single pass over the records.
-    func netWorth(at dates: [Date]) -> [NetWorth] {
+    /// What each account that counts towards net worth held at each of `dates`, in the base currency.
+    /// The dates must be in order. One pass over the records covers them all.
+    func accountValues(at dates: [Date]) -> [[UUID: Decimal]] {
         let counted = accounts.filter { !$0.excludeFromNetWorth && !$0.archived && $0.type != .allowance }
         let sides = Dictionary(uniqueKeysWithValues: counted.map { ($0.id, Side($0)) })
         var changes = [[UUID: Decimal]](repeating: [:], count: dates.count)
@@ -116,10 +117,14 @@ public extension Database {
         var balances = Dictionary(uniqueKeysWithValues: counted.map { ($0.id, $0.openingBalance) })
         return changes.map { change in
             balances.merge(change) { $0 + $1 }
-            return counted.reduce(into: NetWorth()) { sum, account in
-                let value = toBase(balances[account.id] ?? 0, account.currency)
-                if value >= 0 { sum.assets += value } else { sum.debts -= value }
-            }
+            return Dictionary(uniqueKeysWithValues: counted.map { ($0.id, toBase(balances[$0.id] ?? 0, $0.currency)) })
+        }
+    }
+
+    /// Net worth at each of `dates`, which must be in order, in a single pass over the records.
+    func netWorth(at dates: [Date]) -> [NetWorth] {
+        accountValues(at: dates).map { values in
+            values.values.reduce(into: NetWorth()) { sum, value in if value >= 0 { sum.assets += value } else { sum.debts -= value } }
         }
     }
 

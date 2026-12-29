@@ -45,6 +45,7 @@ public struct WorthPoint: Identifiable, Hashable, Sendable {
     public var date: Date
     public var value: Decimal
     public var id: Date { date }
+    public init(date: Date, value: Decimal) { self.date = date; self.value = value }
 }
 
 public struct DayGroup: Identifiable, Hashable, Sendable {

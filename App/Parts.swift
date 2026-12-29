@@ -30,8 +30,12 @@ struct IconBadge: View {
     var size: CGFloat = 36
 
     var body: some View {
+        if let brand = icon.iconBrand { BrandTile(brand: brand, size: size, isRound: Layout.shared.icons == .round).accessibilityHidden(true) } else { badge }
+    }
+
+    private var badge: some View {
         let style = Layout.shared.icons, tint = Color.named(color)
-        IconImage(icon: icon)
+        return IconImage(icon: icon)
             .font(.system(size: size * (style == .plain || icon.isEmojiIcon ? 0.58 : 0.45), weight: .semibold))
             .foregroundStyle(style == .solid ? Color.white : tint)
             .frame(width: size, height: size)

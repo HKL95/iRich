@@ -189,7 +189,7 @@ final class ImportTests: XCTestCase {
         options.rates = RateHistory(["2026-03-06": ["MYR": Decimal(string: "0.25")!], "2026-03-20": ["MYR": 1]])
         options.accounts = db.importAccounts(in: preview.rows)
         XCTAssertEqual(options.accounts.map(\.currency), ["SGD", "SGD", "MYR"])
-        XCTAssertEqual(options.accounts.map(\.type), [.bank, .creditCard, .other])
+        XCTAssertEqual(options.accounts.map(\.type), [.bank, .creditCard, .cash])
         db.importRows(preview.rows, options)
 
         // The shortfall and surplus are already part of what was received.

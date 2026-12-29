@@ -229,6 +229,7 @@ final class Store {
         var copy = db
         if copy.postDue() > 0 { change { $0.postDue() } }
         guard !isDemo else { return }
+        sortAccountsOnce()
         // The rest can wait until the app has finished opening, and mostly runs away from the main thread.
         refreshTask?.cancel()
         refreshTask = Task {
@@ -243,6 +244,17 @@ final class Store {
             }
             await sync()
         }
+    }
+
+    /// Earlier imports left most accounts grey and in Other. Puts them right the first time this version opens, and tells the user on the Accounts page.
+    private func sortAccountsOnce() {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: "sortedAccountsOnce") else { return }
+        defaults.set(true, forKey: "sortedAccountsOnce")
+        let count = db.accountsToSort.count
+        guard count > 0 else { return }
+        change { $0.sortAccounts() }
+        defaults.set(count, forKey: "sortedCount")
     }
 
     func replace(with new: Database) {
