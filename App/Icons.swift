@@ -9,6 +9,8 @@ struct IconImage: View {
     var body: some View {
         if let name = icon.iconPhoto {
             if let image = IconPhotos.image(name) { Image(uiImage: image).resizable().scaledToFill() } else { Image(systemName: "photo") }
+        } else if let brand = icon.iconBrand {
+            BrandTile(brand: brand, size: 22)
         } else if icon.isEmojiIcon {
             Text(verbatim: icon)
         } else {
@@ -25,7 +27,7 @@ struct IconLabel: View {
     init(_ name: String, _ icon: String) { self.name = name; self.icon = icon }
 
     var body: some View {
-        if icon.isEmojiIcon { Text(verbatim: "\(icon) \(name)") } else if icon.iconPhoto != nil { Text(verbatim: name) } else { Label(name, systemImage: icon) }
+        if icon.isEmojiIcon { Text(verbatim: "\(icon) \(name)") } else if icon.iconPhoto != nil { Text(verbatim: name) } else { Label(name, systemImage: icon.iconBrand?.symbol ?? icon) }
     }
 }
 
@@ -47,7 +49,10 @@ enum IconPhotos {
         let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        let square = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
+        let square = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { canvas in
+            // Logos are often see-through, and a JPEG would turn that black.
+            UIColor.white.setFill()
+            canvas.fill(CGRect(x: 0, y: 0, width: side, height: side))
             image.draw(in: CGRect(x: (side - size.width) / 2, y: (side - size.height) / 2, width: size.width, height: size.height))
         }
         let name = UUID().uuidString + ".jpg"
@@ -61,7 +66,11 @@ enum IconPhotos {
 struct IconGrid: View {
     @Binding var selection: String
     var color: String
+    /// The account's name, to offer its bank first.
+    var name = ""
     @State private var text = ""
+    @State private var loading = false
+    @State private var failed = false
     @State private var photo: PhotosPickerItem?
 
     /// Each symbol with words that find it. Symbols this version of iOS doesn't have are left out.
@@ -91,6 +100,22 @@ struct IconGrid: View {
         ("square.grid.2x2", "other"), ("ellipsis.circle", "other more"),
     ].filter { UIImage(systemName: $0.0) != nil }.map { (name: $0.0, words: $0.1) }
 
+    /// The bank in the account's name, or those the search finds.
+    private var brands: [Brand] {
+        let word = text.trimmingCharacters(in: .whitespaces).lowercased()
+        if word.isEmpty { return [Brand.match(name)].compactMap { $0 } }
+        return word.count < 2 ? [] : Array(Brand.all.filter { $0.isNamed(word) }.prefix(12))
+    }
+
+    private func load(_ brand: Brand) {
+        loading = true
+        failed = false
+        Task {
+            if let data = await BankLogos.fetch(brand), let icon = IconPhotos.add(data) { selection = icon } else { failed = true }
+            loading = false
+        }
+    }
+
     private var shown: [String] {
         let word = text.trimmingCharacters(in: .whitespaces).lowercased()
         return Self.icons.filter { word.isEmpty || $0.name.contains(word) || $0.words.contains(word) }.map(\.name)
@@ -113,7 +138,19 @@ struct IconGrid: View {
             photo = nil
             Task { if let data = try? await item.loadTransferable(type: Data.self), let icon = IconPhotos.add(data) { selection = icon } }
         }
+        if let brand = selection.iconBrand, !brand.site.isEmpty {
+            Button { load(brand) } label: { HStack { Label("Use the bank's own logo", systemImage: "photo.badge.arrow.down"); if loading { Spacer(); ProgressView() } } }.disabled(loading)
+            if failed { Text("No logo found for \(brand.name). You can use a photo instead.").font(.footnote).foregroundStyle(.secondary) }
+        }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))], spacing: 10) {
+            ForEach(brands) { brand in
+                Button { selection = brand.icon; failed = false } label: {
+                    BrandTile(brand: brand, size: 42)
+                        .overlay { if selection == brand.icon { RoundedRectangle(cornerRadius: 14).stroke(Color.primary, lineWidth: 2).padding(-3) } }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(brand.name)
+            }
             ForEach(shown, id: \.self) { icon in
                 Button { selection = icon } label: {
                     Image(systemName: icon)

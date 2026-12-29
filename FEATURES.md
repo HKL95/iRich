@@ -69,6 +69,8 @@ The lists come from each app's App Store page and iCost's help site.
 | Tag groups, colours and archiving | Yes | Not listed |
 | Emoji and photos as icons | Yes | Not listed |
 | Account search and folding groups | Yes | Not listed |
+| Accounts page made of widgets: net worth, what you own, growth by group, assets and debts, what moved, cards to pay, one account. Add, remove, resize and reorder them | Not listed | Not listed |
+| Imported accounts sorted into groups by name, with tiles for about 90 banks, brokers and wallets, or the bank's own logo from its website | Not listed | Not listed |
 | Accounts and categories shown only in chosen ledgers | Yes | Not listed |
 | Cards someone else pays, with a monthly limit | Yes | Not listed |
 | Paying a card bill in installments | Yes | Not listed |
