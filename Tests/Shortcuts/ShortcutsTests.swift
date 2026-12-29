@@ -155,6 +155,23 @@ final class ShortcutsTests: XCTestCase {
         XCTAssertEqual(store.db.transactions.count, count - 3)
     }
 
+    func testDeleteAllRecordsKeepsTheRestAndACopy() throws {
+        let before = store.db
+        XCTAssertEqual(try store.deleteAllRecords(in: UUID()), 0)
+        XCTAssertEqual(try store.deleteAllRecords(), before.transactions.count)
+        XCTAssertTrue(store.db.transactions.isEmpty)
+        XCTAssertEqual(store.db.accounts.map(\.id), before.accounts.map(\.id))
+        XCTAssertEqual(store.db.categories.count, before.categories.count)
+        XCTAssertEqual(store.db.budgets.count, before.budgets.count)
+        for account in store.db.accounts { XCTAssertEqual(store.db.balance(account.id), account.openingBalance) }
+        // Recurring records that were already made don't come back.
+        store.change { $0.postDue() }
+        XCTAssertTrue(store.db.transactions.isEmpty)
+
+        let copy = try XCTUnwrap(Store.localBackups().first { $0.lastPathComponent.hasSuffix("before-delete.irich") })
+        XCTAssertEqual(try Backup.read(copy).database.transactions.count, before.transactions.count)
+    }
+
     func testExtraDetails() async throws {
         let intent = AddExpenseIntent()
         intent.amount = 40

@@ -193,6 +193,27 @@ struct DeleteRecordsIntent: AppIntent {
     }
 }
 
+struct DeleteAllRecordsIntent: AppIntent {
+    static let title: LocalizedStringResource = "Delete All Records"
+    static let description = IntentDescription("Deletes every record, or every record in one ledger. Accounts, categories and budgets stay. It always asks first, and keeps a copy in iRich under More, Backups.")
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+
+    @Parameter(title: "Ledger", description: "Leave it empty to delete the records in every ledger.") var ledger: LedgerEntity?
+    static var parameterSummary: some ParameterSummary { Summary("Delete all records") { \.$ledger } }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let store = Store.shared
+        let count = store.db.transactions.filter { ledger == nil || $0.ledgerID == ledger?.id }.count
+        guard count > 0 else { return .result(dialog: "There are no records to delete.") }
+        // Always asks: there is no switch to turn this off, so an automation can't empty iRich by mistake.
+        if let ledger { try await requestConfirmation(dialog: "Delete all \(count) records in \(ledger.name)?") }
+        else { try await requestConfirmation(dialog: "Delete all \(count) records in iRich?") }
+        let deleted = try store.deleteAllRecords(in: ledger?.id)
+        return .result(dialog: "Records deleted: \(deleted). To undo it, restore the copy in iRich under More, Backups.")
+    }
+}
+
 struct RecordRefundIntent: AppIntent {
     static let title: LocalizedStringResource = "Record a Refund"
     static let description = IntentDescription("Links a refund to the expense it belongs to, so your spending goes down.")

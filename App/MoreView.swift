@@ -598,6 +598,7 @@ struct PreferencesView: View {
     @Environment(Store.self) private var store
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("quickOpen") private var quickOpen = false
+    @State private var deleting = false
 
     var body: some View {
         Form {
@@ -608,8 +609,18 @@ struct PreferencesView: View {
                 Picker("Week starts on", selection: setting(\.weekStart)) { Text("Sunday").tag(1); Text("Monday").tag(2); Text("Saturday").tag(7) }
             } footer: { Text("Set the month to start on payday to budget from one salary to the next.") }
             AccountPicker(title: "Account for new records", selection: setting(\.defaultAccountID))
+            Section {
+                Button("Delete all records", role: .destructive) { deleting = true }.disabled(store.db.transactions.isEmpty)
+            } footer: { Text("Accounts, categories and budgets stay. You can also run Delete All Records in the Shortcuts app.") }
         }
         .navigationTitle("Preferences")
+        .confirmationDialog("Delete all \(store.db.transactions.count) records in iRich?", isPresented: $deleting, titleVisibility: .visible) {
+            Button("Delete all records", role: .destructive) {
+                do { try store.deleteAllRecords() } catch { store.notice = error.localizedDescription }
+            }
+        } message: {
+            Text("A copy is kept on this iPhone under Backups.") + Text(verbatim: SyncFolder.url == nil ? "" : " " + String(localized: "Devices that sync with this one will change too."))
+        }
     }
 
     private func setting<T>(_ path: WritableKeyPath<Settings, T>) -> Binding<T> {
@@ -624,6 +635,7 @@ struct ShortcutsHelp: View {
                 Text("Search for iRich in the Shortcuts app. Every action has more details under its arrow, such as tags, ledger and currency.")
                 Text("Under Saving, choose whether iRich saves right away, asks you first, or opens the filled-in record.")
                 Text("Find Record filters and sorts your records. Pass what it finds to Change Records, Delete Records or Export Records.")
+                Text("Delete All Records empties iRich in one go. It asks first and keeps a copy under Backups.")
             }
             Section("Ideas for automations") {
                 Text("Every evening: Get Summary, then Show Notification.")
