@@ -1124,3 +1124,4 @@ Find a page or setting=查找页面或设置
 %@ used=已用 %@
 %lld to claim=%lld 笔待报销
 %lld in progress=%lld 项进行中
+Daily average=日均支出

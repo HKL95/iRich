@@ -61,7 +61,7 @@ struct StatsView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 10) {
                         periodBar(now)
-                        SummaryTiles(totals: totals, before: before, currency: db.settings.baseCurrency, yearAgo: yearAgo)
+                        SummaryTiles(totals: totals, before: before, daily: totals.expense / Decimal(daysPassed(now)), currency: db.settings.baseCurrency, yearAgo: yearAgo)
                     }
                     .foregroundStyle(.white)
                     .padding(.vertical, 4)
@@ -108,6 +108,12 @@ struct StatsView: View {
             if kind.takesAnyDates { scope.dates = interval() }
         }
         return scope
+    }
+
+    /// Days since the first record that have already come, so the average isn't watered down.
+    private func daysPassed(_ now: DateInterval) -> Int {
+        let start = max(now.start, store.db.firstDay(ledgerID: ledger, accountID: account)), end = min(now.end, Date())
+        return max(1, Int((end.timeIntervalSince(start) / 86400).rounded(.up)))
     }
 
     private func bucket(_ interval: DateInterval) -> PeriodUnit {
@@ -251,6 +257,7 @@ struct SliceHistory: View {
 struct SummaryTiles: View {
     var totals: Totals
     var before: Totals
+    var daily: Decimal
     var currency: String
     var yearAgo = false
 
@@ -264,6 +271,7 @@ struct SummaryTiles: View {
             HStack(alignment: .top) {
                 Figure("Income", totals.income, currency).frame(maxWidth: .infinity, alignment: .leading)
                 Figure("Balance left", totals.balance, currency).frame(maxWidth: .infinity, alignment: .leading)
+                Figure("Daily average", daily.rounded(), currency).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
