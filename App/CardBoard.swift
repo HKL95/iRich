@@ -474,24 +474,25 @@ struct CardGallery: View {
 
     private func tile(_ kind: CardKind) -> some View {
         let count = board.cards.filter { $0.kind == kind.id }.count
-        return VStack(spacing: 6) {
+        return VStack(spacing: 2) {
             NavigationLink { CardPreviewPage(board: board, kind: kind) } label: { CardPicture(kind: kind, card: kind.card(.small)) }
                 .buttonStyle(PressStyle())
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(kind.title)).accessibilityHint(Text(kind.summary)).accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("preview-\(kind.id)")
-                .overlay(alignment: .topTrailing) {
-                    Button { board.add(kind.card()); added += 1 } label: {
-                        Image(systemName: "plus.circle.fill").font(.title2).symbolRenderingMode(.palette).foregroundStyle(.white, Color.green)
-                            .frame(width: 44, height: 44).contentShape(Rectangle())
-                    }
-                    .accessibilityLabel("Add to the page")
-                    .accessibilityIdentifier("add-\(kind.id)")
-                }
+            // The button sits under the picture, so it never covers a figure.
             HStack(spacing: 4) {
-                Text(kind.title).font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(kind.title).font(.caption.weight(.medium)).lineLimit(2).minimumScaleFactor(0.85)
                 if count > 0 { Image(systemName: "checkmark.circle.fill").font(.caption).foregroundStyle(.secondary).accessibilityLabel("On the page") }
+                Spacer(minLength: 0)
+                Button { board.add(kind.card()); added += 1 } label: {
+                    Image(systemName: "plus.circle.fill").font(.title2).symbolRenderingMode(.palette).foregroundStyle(.white, Color.green)
+                        .frame(width: 40, height: 40).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Add to the page")
+                .accessibilityIdentifier("add-\(kind.id)")
             }
+            .padding(.leading, 6)
         }
     }
 }
