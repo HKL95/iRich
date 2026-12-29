@@ -127,6 +127,20 @@ final class Store {
         }
     }
 
+    /// Takes new exchange rates. They are not a change by the user: they don't count as an edit for sync or make a backup due.
+    func takeRates(_ new: [String: Decimal], isAsked: Bool) {
+        // An offered Undo would no longer fit. The next minute brings new rates.
+        if isAsked { undo = nil }
+        guard undo == nil else { return }
+        let moved = db.movedRates(new), now = Date()
+        guard !moved.isEmpty || (db.settings.ratesUpdated.map { abs(now.timeIntervalSince($0)) > 600 } ?? true) || isAsked else { return }
+        var kept = db
+        if !moved.isEmpty, kept.keepPaidAmounts(now: now) { change { $0 = kept } }
+        db.settings.rates.merge(moved) { $1 }
+        db.settings.ratesUpdated = now
+        saveSoon(isEdit: false)
+    }
+
     // MARK: Sync
 
     func startSync() {
@@ -181,9 +195,9 @@ final class Store {
         } catch { syncProblem = error.localizedDescription }
     }
 
-    private func saveSoon() {
+    private func saveSoon(isEdit: Bool = true) {
         revision += 1
-        BackupFolder.isDue = true
+        if isEdit { BackupFolder.isDue = true }
         saveTask?.cancel()
         saveTask = Task {
             try? await Task.sleep(for: .milliseconds(400))
@@ -244,6 +258,7 @@ final class Store {
             }
             await sync()
         }
+        Task { await LiveRates.shared.update(self) }
     }
 
     /// Earlier imports left most accounts grey and in Other. Puts them right the first time this version opens, and tells the user on the Accounts page.

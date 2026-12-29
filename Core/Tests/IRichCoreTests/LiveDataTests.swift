@@ -84,4 +84,41 @@ final class LiveDataTests: XCTestCase {
         XCTAssertEqual(Clock.daysUntil(now.addingTimeInterval(-11 * 3600), now: now, c), -1)
         XCTAssertEqual(Clock.daysUntil(now, now: now, c), 0)
     }
+
+    func testTurnsAPairRound() {
+        let quote = Quote(symbol: "SGDJPY=X", name: "", currency: "JPY", price: 125, before: 100, time: nil, points: [.init(date: .distantPast, price: 125), .init(date: .now, price: 0)])
+        XCTAssertEqual(quote.inverted.price, 0.008)
+        XCTAssertEqual(quote.inverted.before, 0.01)
+        XCTAssertEqual(quote.inverted.points.map(\.price), [0.008])
+        XCTAssertEqual(quote.inverted.trustedRate, Decimal(string: "0.008"))
+        XCTAssertNil(Quote(symbol: "", name: "", currency: "", price: 2, before: 1, time: nil, points: []).trustedRate)
+        XCTAssertEqual(Quote(symbol: "", name: "", currency: "", price: 1 / 19943.3, before: nil, time: nil, points: []).trustedRate, Decimal(string: "0.00005014215"))
+    }
+
+    func testLiveRatesLeavePastBalancesAlone() {
+        var db = Database.starter(baseCurrency: "SGD")
+        let bank = Account(name: "Bank", type: .bank, currency: "SGD"), wallet = Account(name: "Wallet", type: .eWallet, currency: "MYR")
+        db.accounts = [bank, wallet]
+        db.settings.rates = ["USD": 1.3, "MYR": 0.3, "VND": 1]
+        func add(_ currency: String, _ account: UUID, to: UUID? = nil, days: Double = -1) {
+            var t = Transaction(ledgerID: db.settings.defaultLedgerID, kind: to == nil ? .expense : .transfer, amount: 100, currency: currency, date: Date().addingTimeInterval(days * 86400))
+            t.accountID = account; t.toAccountID = to
+            db.transactions.append(t)
+        }
+        add("USD", bank.id)
+        add("SGD", bank.id, to: wallet.id)
+        add("VND", bank.id)
+        add("USD", bank.id, days: 3)
+        XCTAssertEqual(db.liveCurrencies, ["MYR", "USD", "VND"])
+        let before = db.balances()
+        XCTAssertTrue(db.keepPaidAmounts())
+        XCTAssertFalse(db.keepPaidAmounts())
+        XCTAssertEqual(db.balances(), before)
+        // An unknown rate and a future payment stay open.
+        XCTAssertEqual(db.transactions.map(\.accountAmount), [130, nil, nil, nil])
+        XCTAssertEqual(db.transactions[1].toAmount, Decimal(string: "333.33"))
+        XCTAssertEqual(db.movedRates(["USD": 1.3001, "MYR": 0.31, "SGD": 1, "EUR": 1.5, "JPY": 0]), ["MYR": 0.31, "EUR": 1.5])
+        db.settings.rates["USD"] = 1.4
+        XCTAssertEqual(db.balance(wallet.id), before[wallet.id])
+    }
 }

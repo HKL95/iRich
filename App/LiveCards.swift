@@ -6,7 +6,7 @@ import SwiftUI
 // The frame around them, with its title, menu, size and fold, is in CardBoard.swift.
 
 extension CardKind {
-    static let live: [CardKind] = [clock, stocks, news, weather, rates, storage, countdown]
+    static let live: [CardKind] = [clock, stocks, news, weather, rates, rateChart, compare, stockChart, storage, countdown]
 
     private static let clock = CardKind("live.clock", "Clock", "The time here and in other cities", icon: "clock", group: .everyday, standard: .small) { ClockContent(card: $0) }
         .choices { $card in Toggle("Show seconds", isOn: $card.flag("seconds")) }
@@ -48,7 +48,7 @@ extension CardKind {
             ChosenRows(title: "Currencies", items: $card.list("currencies", Card.usualCurrencies), name: { "\($0)  \(Locale.current.localizedString(forCurrencyCode: $0) ?? "")" }) {
                 CodePicker(chosen: $card.list("currencies", Card.usualCurrencies))
             }
-            Section {} footer: { Text("Rates come from Yahoo Finance. They are only shown here and don't change the rates your records use.") }
+            Section {} footer: { Text("Rates come from Yahoo Finance and are renewed every minute while the card is on the screen.") }
         }
 
     private static let storage = CardKind("live.storage", "Storage", "Free space on this device, and what iRich uses", icon: "internaldrive", group: .everyday, sizes: [.small, .medium], standard: .small) { StorageContent(isSmall: $0.isSmall) }
@@ -96,7 +96,7 @@ extension Binding where Value == Card {
 
 // MARK: Card contents
 
-private extension View {
+extension View {
     /// Loads now, and again every so often while the card is on the screen. A card in the gallery never loads.
     func keepsLoading<ID: Equatable>(_ id: ID, every seconds: Double, unless isPreview: Bool = false, _ load: @escaping @MainActor () async -> Void) -> some View {
         task(id: id) {
@@ -109,7 +109,7 @@ private extension View {
 }
 
 /// Says when the figures are from, and when the last try to renew them failed.
-private struct LiveStatus: View {
+struct LiveStatus: View {
     @Environment(\.isCardPreview) private var isPreview
     var keys: [String]
 
@@ -169,7 +169,7 @@ extension TimeZone {
     var city: String { (identifier.split(separator: "/").last.map(String.init) ?? identifier).replacingOccurrences(of: "_", with: " ") }
 }
 
-private struct PriceLine: View {
+struct PriceLine: View {
     var quote: Quote
 
     var body: some View {
@@ -189,22 +189,28 @@ private struct PriceLine: View {
     }
 }
 
-private extension Quote {
+extension Quote {
     var tint: Color { change ?? 0 < 0 ? .expense : .income }
     var priceText: String { text(price) }
     /// With as many decimals as the price needs.
-    func text(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(abs(price) < 10 ? 4 : 2))) }
+    func text(_ value: Double) -> String {
+        // One yen or dong is a small part of a dollar, so decimals alone would leave few digits.
+        if abs(price) < 1 { return value.formatted(.number.precision(.significantDigits(4))) }
+        return value.formatted(.number.precision(.fractionLength(abs(price) < 10 ? 4 : 2)))
+    }
 }
 
 /// A percentage with an arrow, so a rise and a fall differ by more than their colour.
-private struct ShareText: View {
+struct ShareText: View {
     var share: Double
+    /// Takes the colour of the text around it, for a coloured background.
+    var isPlain = false
     var body: some View {
         HStack(spacing: 2) {
             Image(systemName: share > 0 ? "arrow.up.right" : share < 0 ? "arrow.down.right" : "equal").font(.caption2.bold())
             Text(abs(share).formatted(.percent.precision(.fractionLength(2)))).monospacedDigit()
         }
-        .foregroundStyle(share < 0 ? Color.expense : Color.income)
+        .foregroundStyle(isPlain ? AnyShapeStyle(.foreground) : AnyShapeStyle(share < 0 ? Color.expense : Color.income))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel((share < 0 ? "-" : "+") + abs(share).formatted(.percent.precision(.fractionLength(2))))
     }
@@ -280,7 +286,7 @@ private struct StocksPage: View {
     var body: some View {
         let symbols = card.symbols, live = LiveCenter.shared
         List {
-            Section { QuoteRangePicker(range: $range).pickerStyle(.segmented) }
+            Section { RangeBar(range: $range) }
             ForEach(symbols, id: \.self) { symbol in Section { StockDetail(symbol: symbol, quote: live.quote(symbol, range)) } }
             if !symbols.isEmpty { Section {} footer: { LiveStatus(keys: symbols.map { LiveCenter.quoteKey($0, range) }) } }
         }
@@ -323,18 +329,18 @@ private struct RatesContent: View {
     var card: Card
 
     var body: some View {
-        let base = store.db.settings.baseCurrency, isSmall = card.isSmall, live = LiveCenter.source(isPreview)
-        let shown = Array(card.list("currencies", Card.usualCurrencies).filter { $0 != base }.prefix(isSmall ? 3 : card.size == .medium ? 5 : 30)), pairs = shown.map { "\($0)\(base)=X" }
+        let base = isPreview ? "SGD" : store.db.settings.baseCurrency, isSmall = card.isSmall, live = LiveCenter.source(isPreview)
+        let shown = Array(card.list("currencies", Card.usualCurrencies).filter { $0 != base }.prefix(isSmall ? 3 : card.size == .medium ? 5 : 30))
         VStack(alignment: .leading, spacing: isSmall ? 8 : 10) {
             if shown.isEmpty { Text("Choose what to follow in this card's options.").font(.footnote).foregroundStyle(.secondary) }
             ForEach(shown, id: \.self) { code in
-                QuoteRow(title: "1 \(code)", detail: Locale.current.localizedString(forCurrencyCode: code) ?? code, quote: live.quote("\(code)\(base)=X", .day), isSmall: isSmall)
+                QuoteRow(title: "1 \(code)", detail: Locale.current.localizedString(forCurrencyCode: code) ?? code, quote: live.rate(code, base, .day), isSmall: isSmall)
             }
             if !shown.isEmpty {
-                HStack(spacing: 4) { Text(verbatim: "\(base) ·").font(.caption2).foregroundStyle(.secondary); LiveStatus(keys: pairs.map { LiveCenter.quoteKey($0, .day) }) }
+                HStack(spacing: 4) { Text(verbatim: "\(base) ·").font(.caption2).foregroundStyle(.secondary); LiveStatus(keys: shown.map { live.pairKey($0, base, .day) }) }
             }
         }
-        .keepsLoading(pairs, every: 60, unless: isPreview) { await live.loadQuotes(pairs, .day) }
+        .keepsLoading(shown + [base], every: 60, unless: isPreview) { await live.loadRates(shown, base, .day) }
     }
 }
 
@@ -406,13 +412,13 @@ private struct NewsPage: View {
 }
 
 /// In the units the iPhone uses.
-private func degrees(_ celsius: Double) -> String {
+func degrees(_ celsius: Double) -> String {
     Measurement(value: celsius, unit: UnitTemperature.celsius)
         .formatted(.measurement(width: .narrow, usage: .weather, numberFormatStyle: FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0))))
 }
 
 /// The system's own colours draw clouds white, which can't be seen on a white card.
-private struct WeatherIcon: View {
+struct WeatherIcon: View {
     var code: Int
     var isDay = true
 
@@ -531,7 +537,7 @@ private struct StorageContent: View {
 }
 
 /// Checked every minute, so the count changes at midnight.
-private struct DaysText: View {
+struct DaysText: View {
     var date: Date
 
     var body: some View {
@@ -556,18 +562,19 @@ private struct CountdownContent: View {
 
 // MARK: Options
 
-private struct QuoteRangePicker: View {
+struct QuoteRangePicker: View {
     @Binding var range: Quote.Range
 
     var body: some View {
         Picker("Range", selection: $range) {
-            Text("1 day").tag(Quote.Range.day); Text("5 days").tag(Quote.Range.week); Text("1 month").tag(Quote.Range.month); Text("1 year").tag(Quote.Range.year)
+            Text("1 day").tag(Quote.Range.day); Text("5 days").tag(Quote.Range.week); Text("1 month").tag(Quote.Range.month)
+            Text("3 months").tag(Quote.Range.quarter); Text("1 year").tag(Quote.Range.year); Text("5 years").tag(Quote.Range.years)
         }
     }
 }
 
 /// A list the user adds to, removes from and puts in order.
-private struct ChosenRows<Picker: View>: View {
+struct ChosenRows<Picker: View>: View {
     var title: LocalizedStringKey
     @Binding var items: [String]
     var name: (String) -> String
@@ -611,7 +618,7 @@ private struct TickRow: View {
     }
 }
 
-private struct ZonePicker: View {
+struct ZonePicker: View {
     @Binding var chosen: [String]
     @State private var text = ""
 
@@ -628,7 +635,7 @@ private struct ZonePicker: View {
     }
 }
 
-private struct CodePicker: View {
+struct CodePicker: View {
     @Binding var chosen: [String]
     @State private var text = ""
 
@@ -644,7 +651,7 @@ private struct CodePicker: View {
 
 private enum Finding<Item> { case nothing, found([Item]), failed }
 
-private struct SymbolPicker: View {
+struct SymbolPicker: View {
     @Binding var chosen: [String]
     @State private var text = ""
     @State private var state = Finding<SymbolMatch>.nothing
@@ -668,7 +675,7 @@ private struct SymbolPicker: View {
     }
 }
 
-private struct TownPicker: View {
+struct TownPicker: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var town: Town
     @State private var text = ""

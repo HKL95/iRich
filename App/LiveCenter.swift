@@ -48,6 +48,34 @@ final class LiveCenter {
     /// "AAPL  Apple Inc.", once a price has been read.
     func fullName(_ symbol: String) -> String { Quote.Range.allCases.lazy.compactMap { self.quote(symbol, $0) }.first.map { "\(symbol)  \($0.name)" } ?? symbol }
     func time(_ key: String) -> Date? { saved.times[key] }
+    /// Answered in the last minutes, so not one kept from an earlier visit.
+    func isFresh(_ key: String) -> Bool { !failed.contains(key) && saved.times[key].map { abs($0.timeIntervalSinceNow) < 150 } ?? false }
+
+    // MARK: Currency pairs
+
+    /// Prices come with four decimals, so of the two directions the one above 1 is read. Turned round is true when that isn't the one asked for.
+    private func pair(_ code: String, _ base: String) -> (symbol: String, isTurned: Bool) {
+        let straight = "\(code)\(base)=X"
+        let known = Quote.Range.allCases.lazy.compactMap { self.quote(straight, $0) }.first
+        return known.map { $0.price < 1 } ?? false ? ("\(base)\(code)=X", true) : (straight, false)
+    }
+
+    func pairKey(_ code: String, _ base: String, _ range: Quote.Range) -> String { Self.quoteKey(pair(code, base).symbol, range) }
+
+    /// What one `code` costs in `base`.
+    func rate(_ code: String, _ base: String, _ range: Quote.Range) -> Quote? {
+        let pair = pair(code, base)
+        guard let quote = quote(pair.symbol, range) else { return nil }
+        return pair.isTurned ? quote.inverted : quote
+    }
+
+    func loadRates(_ codes: [String], _ base: String, _ range: Quote.Range, isAsked: Bool = false) async {
+        let first = Dictionary(codes.map { ($0, pair($0, base).symbol) }, uniquingKeysWith: { a, _ in a })
+        await loadQuotes(Array(first.values), range, isAsked: isAsked)
+        // The first answer can show that the other direction is the exact one.
+        let again = first.compactMap { code, symbol in pair(code, base).symbol == symbol ? nil : pair(code, base).symbol }
+        if !again.isEmpty { await loadQuotes(again, range, isAsked: isAsked) }
+    }
 
     /// `isAsked` is true when the user pulls to refresh, which doesn't wait for the last answer to grow old.
     func loadQuotes(_ symbols: [String], _ range: Quote.Range, isAsked: Bool = false) async {
@@ -85,7 +113,12 @@ final class LiveCenter {
 
     /// Asks again only when the last answer is older than `age` seconds. A failure keeps the last answer.
     private func load<Value>(_ key: String, _ url: URL?, age: TimeInterval, into place: WritableKeyPath<Saved, [String: Value]>, _ read: @Sendable (Data) throws -> Value) async {
-        guard !isDemo, !loading.contains(key) else { return }
+        guard !isDemo else { return }
+        if loading.contains(key) {
+            // Someone else is asking. Waits for that answer instead of asking twice.
+            while loading.contains(key), !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
+            return
+        }
         if !failed.contains(key), let last = saved.times[key], abs(last.timeIntervalSinceNow) < age { return }
         guard let url else { failed.insert(key); return }
         loading.insert(key)
@@ -105,13 +138,17 @@ final class LiveCenter {
     /// Made-up answers for the pictures and tests, which must not depend on a connection.
     private func fillDemo() {
         let now = Date()
+        func length(_ range: Quote.Range) -> Double {
+            switch range { case .day: 0.25; case .week: 5; case .month: 30; case .quarter: 91; case .year: 365; case .years: 1826 }
+        }
         func add(_ symbol: String, _ name: String, _ currency: String, _ price: Double, _ share: Double) {
-            let before = price / (1 + share)
-            let points = (0...40).map { i -> Quote.Point in
-                let x = Double(i) / 40
-                return Quote.Point(date: now.addingTimeInterval((x - 1) * 21600), price: before + (price - before) * x + before * 0.004 * sin(x * 17) * (1 - x))
-            }
             for range in Quote.Range.allCases {
+                // A longer range moves further.
+                let days = length(range), reach = max(1, days.squareRoot()), before = price / (1 + share * reach)
+                let points = (0...60).map { i -> Quote.Point in
+                    let x = Double(i) / 60, wave = sin(x * 17) + 0.5 * sin(x * 41 + share * 900)
+                    return Quote.Point(date: now.addingTimeInterval((x - 1) * days * 86400), price: before + (price - before) * x + before * 0.003 * reach.squareRoot() * wave * (1 - x))
+                }
                 saved.quotes[Self.quoteKey(symbol, range)] = Quote(symbol: symbol, name: name, currency: currency, price: price, before: before, time: now, points: points)
                 saved.times[Self.quoteKey(symbol, range)] = now
             }
@@ -122,7 +159,11 @@ final class LiveCenter {
         add("BTC-USD", "Sample Coin", "USD", 100_250, -0.0214)
         add("USDSGD=X", "USD/SGD", "SGD", 1.2904, 0.0011)
         add("EURSGD=X", "EUR/SGD", "SGD", 1.5012, -0.0023)
+        add("GBPSGD=X", "GBP/SGD", "SGD", 1.7204, 0.0017)
         add("MYRSGD=X", "MYR/SGD", "SGD", 0.3105, 0.0008)
+        add("SGDMYR=X", "SGD/MYR", "MYR", 3.2206, -0.0008)
+        add("JPYSGD=X", "JPY/SGD", "SGD", 0.0083, -0.0015)
+        add("SGDJPY=X", "SGD/JPY", "JPY", 120.51, 0.0015)
         saved.news[Self.newsKey("")] = ["Sample headline about interest rates and savings", "Sample headline about train fares next year", "Sample headline about a new hawker centre", "Sample headline about travel in the holidays", "Sample headline about shares"].enumerated().map {
             Headline(title: $1, source: "Sample News", link: URL(string: "https://example.com/\($0)")!, date: now.addingTimeInterval(Double($0) * -2700 - 600))
         }
