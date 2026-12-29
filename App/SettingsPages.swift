@@ -558,6 +558,9 @@ struct SecurityView: View {
             Section {
                 StatusArt(icon: isOn ? "lock.fill" : "lock.open.fill", title: isOn ? "iRich is locked with your passcode" : "Anyone holding this iPhone can open iRich", isOn: isOn)
                     .listRowBackground(Color.clear)
+            }
+            // A section of its own, so the switch has a whole card and no half one under the picture.
+            Section {
                 Toggle("Passcode", isOn: Binding(get: { isOn }, set: { on in
                     if on { start() } else { _ = Passcode.set(nil); isOn = false }
                 }))

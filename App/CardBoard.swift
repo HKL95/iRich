@@ -672,6 +672,7 @@ struct CardGallery: View {
                         .frame(width: 40, height: 40).contentShape(Rectangle())
                 }
                 .accessibilityLabel("Add to the page")
+                .accessibilityValue(Text(verbatim: "\(count)"))
                 .accessibilityIdentifier("add-\(kind.id)")
             }
             .padding(.leading, 6)
