@@ -5,14 +5,14 @@ import SwiftUI
 // The live cards that draw a line over time: an exchange rate, a share, and several currencies next to each other.
 
 extension CardKind {
-    static let rateChart = CardKind("live.rate", "Exchange rate chart", "How the rate between two currencies moved", icon: "chart.xyaxis.line", group: .everyday, isInteractive: true, options: ["range": Quote.Range.month.rawValue]) { RateChartContent(card: $0) }
+    static let rateChart = CardKind("live.rate", "Exchange rate chart", "How the rate between two currencies moved", icon: "chart.xyaxis.line", group: .everyday, sizes: [.small, .tall, .medium, .large, .huge], isInteractive: true, options: ["range": Quote.Range.month.rawValue]) { RateChartContent(card: $0) }
         .choices { $card in QuoteRangePicker(range: $card.choice("range", Quote.Range.month)) }
         .form { $card in RatePairForm(card: $card) }
         .page { RateChartPage(card: $0) }
         .named { card, db in let pair = card.pair(db.settings.baseCurrency); return "\(pair.from) / \(pair.to)" }
         .figure { RateChartFigure(card: $0) }
 
-    static let stockChart = CardKind("live.stock", "Price chart", "One share, fund, index or coin over time", icon: "chart.line.uptrend.xyaxis.circle", group: .everyday, isInteractive: true, options: ["range": Quote.Range.month.rawValue]) { StockChartContent(card: $0) }
+    static let stockChart = CardKind("live.stock", "Price chart", "One share, fund, index or coin over time", icon: "chart.line.uptrend.xyaxis.circle", group: .everyday, sizes: [.small, .tall, .medium, .large, .huge], isInteractive: true, options: ["range": Quote.Range.month.rawValue]) { StockChartContent(card: $0) }
         .choices { $card in QuoteRangePicker(range: $card.choice("range", Quote.Range.month)) }
         .form { $card in
             Section { NavigationLink { SymbolPicker(chosen: $card.oneSymbol) } label: { LabeledContent("Shows", value: LiveCenter.shared.fullName(card.symbol)) } } footer: {
@@ -22,7 +22,7 @@ extension CardKind {
         .page { StockChartPage(card: $0) }
         .named { card, _ in LiveCenter.shared.quote(card.symbol, card.choice("range", .month))?.name }
 
-    static let compare = CardKind("live.compare", "Currencies compared", "Which currencies rose and fell against yours", icon: "chart.line.flattrend.xyaxis", group: .everyday, isInteractive: true, options: ["range": Quote.Range.quarter.rawValue]) { CompareContent(card: $0) }
+    static let compare = CardKind("live.compare", "Currencies compared", "Which currencies rose and fell against yours", icon: "chart.line.flattrend.xyaxis", group: .everyday, sizes: [.small, .tall, .medium, .large, .huge], isInteractive: true, options: ["range": Quote.Range.quarter.rawValue]) { CompareContent(card: $0) }
         .choices { $card in QuoteRangePicker(range: $card.choice("range", Quote.Range.quarter)) }
         .form { $card in
             ChosenRows(title: "Currencies", items: $card.list("currencies", Card.comparedCurrencies), name: { "\($0)  \(Locale.current.localizedString(forCurrencyCode: $0) ?? "")" }) {
@@ -35,6 +35,7 @@ extension CardKind {
 extension Card {
     static let comparedCurrencies = ["USD", "EUR", "GBP", "MYR", "JPY"]
 
+    var chartHeight: CGFloat { size == .huge ? 380 : size == .large ? 250 : 150 }
     var symbol: String { text("symbol", Card.usualSymbols[0]) }
 
     /// The two currencies of a rate chart. The second is the main currency until another is chosen.
@@ -193,10 +194,13 @@ private struct ChartFace: View {
                     }
                     .accessibilityElement(children: .combine)
                     if quote.points.count > 1 { PriceLine(quote: quote).frame(minHeight: 30) }
+                    if card.isTall, let low = quote.points.map(\.price).min(), let high = quote.points.map(\.price).max() {
+                        VStack(alignment: .leading, spacing: 3) { Text("Low \(quote.text(low))"); Text("High \(quote.text(high))") }.font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    }
                 } else {
-                    PriceChart(quote: quote, range: range, unit: unit, height: card.size == .large ? 250 : 150)
+                    PriceChart(quote: quote, range: range, unit: unit, height: card.chartHeight)
                 }
-            } else if !card.isSmall { Color.clear.frame(height: card.size == .large ? 250 : 150) }
+            } else if !card.isSmall { Color.clear.frame(height: card.chartHeight) }
             if !card.isSmall, !isPreview { CardRange(card: card, usual: .month) }
             if !card.isSmall || quote == nil { LiveStatus(keys: [key]) }
         }
@@ -324,7 +328,7 @@ private struct CompareContent: View {
 
     var body: some View {
         let live = LiveCenter.source(isPreview), base = isPreview ? "SGD" : store.db.settings.baseCurrency, range = card.choice("range", Quote.Range.quarter)
-        let codes = Array((isPreview ? Card.comparedCurrencies : card.list("currencies", Card.comparedCurrencies)).filter { $0 != base }.prefix(card.isSmall ? 3 : 6))
+        let codes = Array((isPreview ? Card.comparedCurrencies : card.list("currencies", Card.comparedCurrencies)).filter { $0 != base }.prefix(card.isSmall && !card.isTall ? 3 : 6))
         let lines = codes.enumerated().compactMap { i, code -> Line? in
             guard let points = live.rate(code, base, range)?.points, let first = points.first?.price, first > 0, points.count > 1 else { return nil }
             return Line(id: code, color: Color.series[i], points: points.map { Quote.Point(date: $0.date, price: $0.price / first - 1) })
@@ -333,7 +337,7 @@ private struct CompareContent: View {
             if codes.isEmpty { Text("Choose what to follow in this card's options.").font(.footnote).foregroundStyle(.secondary) }
             if !lines.isEmpty {
                 if !card.isSmall, let picked { Text(verbatim: range.full(picked)).font(.subheadline).foregroundStyle(.secondary) }
-                chart(lines, range).frame(height: card.isSmall ? 50 : card.size == .large ? 250 : 160)
+                chart(lines, range).frame(height: card.isTall ? 130 : card.isSmall ? 50 : card.chartHeight)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .leading), count: card.isSmall ? 1 : 3), alignment: .leading, spacing: card.isSmall ? 3 : 8) {
                     ForEach(lines) { line in
                         HStack(spacing: 5) {
@@ -356,6 +360,7 @@ private struct CompareContent: View {
 
     @ViewBuilder private func chart(_ lines: [Line], _ range: Quote.Range) -> some View {
         let start = lines.compactMap(\.points.first?.date).min() ?? .now, end = lines.compactMap(\.points.last?.date).max() ?? .now
+        let shares = lines.flatMap { $0.points.map(\.price) }, low = min(shares.min() ?? 0, 0), high = max(shares.max() ?? 0, 0), room = max((high - low) * 0.06, 0.0005)
         let plot = Chart {
             RuleMark(y: .value("Change", 0)).foregroundStyle(Color.secondary.opacity(0.5)).lineStyle(StrokeStyle(lineWidth: 1))
             ForEach(lines) { line in
@@ -367,6 +372,7 @@ private struct CompareContent: View {
             if let picked { RuleMark(x: .value("Time", picked)).foregroundStyle(Color.secondary.opacity(0.4)).lineStyle(StrokeStyle(lineWidth: 1)) }
         }
         .chartXScale(domain: start...max(end, start.addingTimeInterval(1)))
+        .chartYScale(domain: (low - room)...(high + room))
         .chartLegend(.hidden)
         if card.isSmall {
             plot.chartXAxis(.hidden).chartYAxis(.hidden).allowsHitTesting(false).accessibilityHidden(true)
@@ -382,7 +388,7 @@ private struct CompareContent: View {
                 .chartYAxis {
                     AxisMarks(values: .automatic(desiredCount: 4)) { value in
                         AxisGridLine()
-                        if let share = value.as(Double.self) { AxisValueLabel { Text(verbatim: share.formatted(.percent.precision(.fractionLength(0...1)))) } }
+                        if let share = value.as(Double.self) { AxisValueLabel { Text(verbatim: share.formatted(.percent.precision(.fractionLength(0...2)))) } }
                     }
                 }
                 .accessibilityLabel("Chart")

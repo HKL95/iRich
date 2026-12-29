@@ -12,9 +12,9 @@ final class LiveCardsTests: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appending(path: "\(name).png"))
     }
 
-    private func open(_ look: String = "light", _ language: String = "en", _ more: [String] = []) {
+    private func open(_ look: String = "light", _ language: String = "en") {
         app = XCUIApplication()
-        app.launchArguments = ["-demo", "-screen", "home", "-appearance", look, "-AppleLanguages", "(\(language))"] + more
+        app.launchArguments = ["-demo", "-screen", "home", "-appearance", look, "-AppleLanguages", "(\(language))"]
         app.launch()
     }
 
@@ -111,17 +111,10 @@ final class LiveCardsTests: XCTestCase {
     }
 
     func testPanel() {
-        open("light", "en", ["-panelInset"])
-        sleep(2)
-        shoot("panel-inset")
-        app.swipeUp()
-        sleep(1)
-        shoot("panel-inset-scrolled")
-        app.terminate()
         open()
         let panel = app.descendants(matching: .any)["live-panel"].firstMatch
         XCTAssertTrue(panel.waitForExistence(timeout: 10))
-        shoot("panel-stack")
+        shoot("panel")
         panel.tap()
         sleep(1)
         shoot("panel-next")
@@ -131,8 +124,10 @@ final class LiveCardsTests: XCTestCase {
         sleep(1)
         shoot("panel-settings")
         app.buttons["panel-add"].firstMatch.tap()
-        app.buttons["Weather"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["panel-weather"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Time in other cities"].firstMatch.waitForExistence(timeout: 5))
+        shoot("panel-add")
+        app.buttons["Time in other cities"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["panel-cities"].waitForExistence(timeout: 5))
         app.buttons["Done"].firstMatch.tap()
         app.terminate()
         open("dark")
