@@ -541,9 +541,12 @@ struct WallpaperView: View {
         .listLook()
         .navigationTitle("Wallpaper")
         .onChange(of: chosen) { _, new in
-            guard !new.isEmpty else { return }
-            chosen = []
-            Task { await add(new) }
+            guard !new.isEmpty, adding == 0 else { return }
+            Task {
+                await add(new)
+                // Not before: the chooser may stop handing over what is no longer chosen.
+                chosen = []
+            }
         }
         .alert("That picture or video could not be added.", isPresented: $failed) { Button("OK") {} }
         .sensoryFeedback(.selection, trigger: layout.backdrop)

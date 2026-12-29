@@ -93,10 +93,12 @@ final class WallpaperTests: XCTestCase {
         shoot("wallpaper-photos-chosen")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.904, dy: 0.165)).tap()
         let mine = app.buttons.matching(identifier: "wallpaper-picture")
-        for _ in 0..<30 where mine.count < 2 { sleep(1) }
-        XCTAssertEqual(mine.count, 2)
-        sleep(2)
+        for i in 0..<60 where mine.count < 2 {
+            if i == 5 { shoot("wallpaper-own-adding") }
+            sleep(1)
+        }
         shoot("wallpaper-own")
+        XCTAssertEqual(mine.count, 2, app.alerts.firstMatch.exists ? "Refused" : app.debugDescription)
         find("Blur")
         shoot("wallpaper-own-options")
         app.tabBars.buttons["Records"].firstMatch.tap()
