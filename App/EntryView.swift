@@ -18,6 +18,7 @@ struct EntryView: View {
     @State private var t: Transaction
     @State private var calculator: Calculator
     @State private var details = false
+    @State private var choosingDate = false
     @State private var problem: String?
     @FocusState private var noteFocused: Bool
 
@@ -62,6 +63,8 @@ struct EntryView: View {
                     controls
                     if !noteFocused { Keypad(calculator: $calculator, save: save, next: isNew && onDone == nil ? saveAndStartNext : nil) }
                 }
+                // Without this, the categories above squeeze the amount until it is tiny.
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 14).padding(.bottom, 8)
                 .background(Color(.secondarySystemGroupedBackground), in: UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26))
                 .background(Color(.secondarySystemGroupedBackground).ignoresSafeArea(edges: .bottom).padding(.top, 40))
@@ -92,6 +95,7 @@ struct EntryView: View {
                 }
             }
             .sheet(isPresented: $details) { EntryDetails(t: $t) }
+            .sheet(isPresented: $choosingDate) { dateSheet }
             .alert("Can't save yet", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
                 Button("OK") {}
             } message: { Text(LocalizedStringKey(problem ?? "")) }
@@ -137,11 +141,10 @@ struct EntryView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         if t.kind != .transfer { accountButton }
-                        DatePicker("Date", selection: $t.date, displayedComponents: .date).labelsHidden().fixedSize()
+                        dateButton
                         if t.kind == .expense, t.claim != .settled {
                             chip("To claim", "person.badge.clock", Binding(get: { t.claim == .pending }, set: { t.claim = $0 ? .pending : .none }))
                         }
-                        DatePicker("Time", selection: $t.date, displayedComponents: .hourAndMinute).labelsHidden().fixedSize()
                         if t.kind == .expense { chip("Exclude from budget", "gauge.with.needle", $t.excludeFromBudget) }
                     }
                     .padding(.leading)
@@ -152,6 +155,34 @@ struct EntryView: View {
                     .padding(.trailing)
             }
         }
+    }
+
+    private var dateButton: some View {
+        Button { choosingDate = true } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "calendar")
+                if Calendar.current.isDateInToday(t.date) { Text("Today") } else if Calendar.current.isDateInYesterday(t.date) { Text("Yesterday") } else {
+                    Text(Calendar.current.isDate(t.date, equalTo: Date(), toGranularity: .year) ? t.date.formatted(.dateTime.day().month()) : t.date.formatted(.dateTime.day().month().year()))
+                }
+            }
+            .font(.subheadline)
+        }
+        .buttonStyle(.bordered).tint(.secondary)
+        .accessibilityIdentifier("date")
+    }
+
+    private var dateSheet: some View {
+        NavigationStack {
+            DatePicker("Date", selection: $t.date).datePickerStyle(.graphical).labelsHidden().padding(.horizontal)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .navigationTitle("Date")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Today") { t.date = Date() } }
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { choosingDate = false } }
+                }
+        }
+        .presentationDetents([.height(520)])
     }
 
     private func chip(_ title: LocalizedStringKey, _ icon: String, _ isOn: Binding<Bool>) -> some View {
