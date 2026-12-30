@@ -256,19 +256,20 @@ struct RecordList<Header: View>: View {
                 if t.isEditable { Button("Edit", systemImage: "pencil") { editing = EntryRequest(transaction: t, isNew: false) }.tint(.blue) }
             }
             .contextMenu {
-                if t.isEditable { Button("Edit", systemImage: "pencil") { editing = EntryRequest(transaction: t, isNew: false) } }
-                if t.canBeRepeated {
-                    Button("Record it again today", systemImage: "plus.square.on.square") { editing = EntryRequest(transaction: t.repeated(on: Date()), isNew: true) }
-                    Button("Copy with the same date", systemImage: "doc.on.doc") { editing = EntryRequest(transaction: t.repeated(on: t.date), isNew: true) }
+                // The usual actions share one row of icons, so the menu stays short.
+                ControlGroup {
+                    if t.isEditable { Button("Edit", systemImage: "pencil") { editing = EntryRequest(transaction: t, isNew: false) } }
+                    if t.canBeRepeated { Button("Copy", systemImage: "plus.square.on.square") { editing = EntryRequest(transaction: t.repeated(on: Date()), isNew: true) } }
+                    if t.claim == .pending {
+                        Button("Paid back", systemImage: "person.badge.clock") { claiming = t }
+                    } else if t.kind == .expense {
+                        Button("Refund", systemImage: "arrow.uturn.backward") { refunding = t }
+                    }
+                    Button("Delete", systemImage: "trash", role: .destructive) { delete(t) }
                 }
-                if t.claim == .pending {
-                    Button("Mark as paid back", systemImage: "person.badge.clock") { claiming = t }
-                } else if t.kind == .expense {
-                    Button("Refund", systemImage: "arrow.uturn.backward") { refunding = t }
-                }
-                Button("Select several", systemImage: "checkmark.circle") { selection = [t.id]; mode = .active }
-                Divider()
-                Button("Delete", systemImage: "trash", role: .destructive) { delete(t) }
+                .controlGroupStyle(.compactMenu)
+                if t.canBeRepeated { Button("Copy, same date", systemImage: "calendar") { editing = EntryRequest(transaction: t.repeated(on: t.date), isNew: true) } }
+                Button("Select", systemImage: "checkmark.circle") { selection = [t.id]; mode = .active }
             }
     }
 }
