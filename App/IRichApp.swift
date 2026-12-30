@@ -19,7 +19,7 @@ struct IRichApp: App {
     var body: some Scene {
         let look = layout.appearance(appearance)
         WindowGroup {
-            LockGate(appearance: look) { MainView() }
+            LockGate(appearance: look) { MainView().keepsHoldingPrices() }
                 .environment(store)
                 .tint(layout.accentColor)
                 .fontDesign(layout.font.design)

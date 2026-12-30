@@ -155,6 +155,10 @@ public struct Account: Codable, Identifiable, Hashable, Sendable {
     public var ledgerIDs: [UUID]?
     /// When money lent or borrowed should be paid back.
     public var settleBy: Date?
+    /// What an investment account holds. nil and empty both mean nothing is listed.
+    public var holdings: [Holding]?
+    /// Whether the holdings are priced live. nil means off.
+    public var livePrices: Bool?
 
     public init(name: String, type: AccountType, currency: String, color: String = "teal") {
         self.name = name; self.type = type; self.currency = currency
@@ -373,6 +377,8 @@ public struct Settings: Codable, Hashable, Sendable {
     /// Value of one unit of each currency, in the base currency.
     public var rates: [String: Decimal] = [:]
     public var ratesUpdated: Date?
+    /// The last price read for each holding's ticker, in the currency it is quoted in. Taken like the rates, so not a change by the user.
+    public var holdingPrices: [String: HoldingPrice]?
     public var monthStartDay = 1
     /// 1 is Sunday, matching `Calendar.firstWeekday`.
     public var weekStart = 2
