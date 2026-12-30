@@ -1597,6 +1597,7 @@ The columns of Qianji's import template.=采用钱迹导入模板的列。
 One line for each account, with money out as a minus. For MoneyWiz, Wallet, Spendee and other apps that let you match columns.=每个账户一行，支出记为负数。适用于 MoneyWiz、Wallet、Spendee 等可以自行对应列的应用。
 Transfer fee=转账手续费
 This order is for %@ only. A change of type applies to every ledger.=此顺序只用于“%@”。更改类型会影响所有账本。
+Select all in %@=全选 %@
 Category type=分类类型
 Choose a currency.=请选择货币。
 No category is called %@.=没有名为“%@”的分类。
