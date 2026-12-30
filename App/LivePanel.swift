@@ -257,12 +257,17 @@ private struct PanelStrip: View {
         withAnimation(Layout.shared.motion == nil ? nil : .smooth(duration: 0.45)) { TopPanel.shared.place += step }
     }
 
+    /// The old one is gone before the new one shows, so two lines of text never lie over each other.
     private func change(_ motion: TopPanel.Motion) -> AnyTransition {
-        switch motion {
-        case .up: .asymmetric(insertion: .move(edge: isForward ? .bottom : .top), removal: .move(edge: isForward ? .top : .bottom)).combined(with: .opacity)
-        case .sideways: .asymmetric(insertion: .move(edge: isForward ? .trailing : .leading), removal: .move(edge: isForward ? .leading : .trailing)).combined(with: .opacity)
-        case .fade: .opacity
+        guard Layout.shared.motion != nil else { return .identity }
+        let edges: (in: Edge, out: Edge)? = switch motion {
+        case .up: isForward ? (.bottom, .top) : (.top, .bottom)
+        case .sideways: isForward ? (.trailing, .leading) : (.leading, .trailing)
+        case .fade: nil
         }
+        let arrive = edges.map { AnyTransition.move(edge: $0.in).combined(with: .opacity) } ?? .opacity
+        let leave = edges.map { AnyTransition.move(edge: $0.out).combined(with: .opacity) } ?? .opacity
+        return .asymmetric(insertion: arrive.animation(.smooth(duration: 0.3).delay(0.15)), removal: leave.animation(.easeOut(duration: 0.15)))
     }
 
     /// Each source is asked again only when its last answer is old enough.
