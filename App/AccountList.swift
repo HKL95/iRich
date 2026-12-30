@@ -34,7 +34,7 @@ enum AccountsStyle: String, CaseIterable {
 
 extension AssetGrouping {
     /// As a way to divide the account list, where every account on its own means no groups.
-    var listTitle: LocalizedStringKey { self == .account ? "No groups" : title }
+    var listTitle: LocalizedStringKey { self == .account ? "No groups" : self == .heading ? "My types" : title }
 }
 
 extension AssetSort {
@@ -83,7 +83,7 @@ struct AccountGroup: Identifiable {
     }
 }
 
-/// Chooses the look, the groups and the order of the list below it.
+/// Chooses the look, the groups and the order of the list below it, and opens the page that arranges it.
 struct AccountsBar: View {
     var style: AccountsStyle
     @Binding var grouping: AssetGrouping
@@ -96,14 +96,11 @@ struct AccountsBar: View {
             Menu {
                 Picker("Group by", selection: $grouping) { ForEach(AssetGrouping.allCases, id: \.self) { Text($0.listTitle).tag($0) } }.pickerStyle(.inline)
                 Picker("Sort by", selection: $sort) { ForEach(AssetSort.allCases, id: \.self) { Text($0.title).tag($0) } }.pickerStyle(.inline)
-                Divider()
-                Button("Types and icons", systemImage: "square.grid.2x2", action: arrange)
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "line.3.horizontal.decrease").font(.subheadline)
+                    // The order is shown in the menu. Both words together don't fit beside the other two buttons.
                     Text(grouping.listTitle).fontWeight(.semibold)
-                    Text(verbatim: "·").foregroundStyle(.secondary)
-                    Text(sort.title).foregroundStyle(.secondary)
                 }
                 .font(.subheadline).lineLimit(1).minimumScaleFactor(0.8)
                 .padding(.horizontal, 14).frame(height: 38)
@@ -111,6 +108,13 @@ struct AccountsBar: View {
             }
             .accessibilityIdentifier("group-and-sort")
             Spacer(minLength: 0)
+            Button(action: arrange) {
+                Image(systemName: "arrow.up.arrow.down").font(.subheadline.weight(.semibold))
+                    .frame(width: 38, height: 38)
+                    .background(Color.cardFill, in: Circle())
+            }
+            .accessibilityLabel("Arrange")
+            .accessibilityIdentifier("arrange-accounts")
             Button(action: chooseStyle) {
                 HStack(spacing: 6) {
                     Image(systemName: style.icon)
