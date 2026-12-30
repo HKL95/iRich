@@ -8,6 +8,7 @@ struct HomeView: View {
     @State private var chosenDay: Date?
     @State private var searching = false
     @State private var pickingMonth = false
+    @State private var selecting = false
 
     private var ledgerID: UUID { store.db.settings.defaultLedgerID }
     private var month: DateInterval {
@@ -21,7 +22,7 @@ struct HomeView: View {
             let list = store.db.transactions
                 .filter { $0.ledgerID == ledgerID && $0.date >= month.start && $0.date < month.end }
                 .sorted { $0.date > $1.date }
-            RecordList(transactions: shown(list)) {
+            RecordList(transactions: shown(list), selecting: $selecting) {
                 PanelRow()
                 Section { monthBar.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
                 CardRows(board: board)
@@ -101,6 +102,8 @@ struct HomeView: View {
             }
             Divider()
             HideAmountsToggle()
+            Button("Select records", systemImage: "checkmark.circle") { selecting = true }
+                .disabled(!store.db.transactions.contains { $0.ledgerID == ledgerID && $0.date >= month.start && $0.date < month.end })
             Button("Move and resize cards", systemImage: "rectangle.3.group") { CardBoard.records.arrange(true) }
             Button("Layout and look", systemImage: "paintpalette") { customizing = true }
         } label: {
@@ -148,6 +151,8 @@ struct RecordList<Header: View>: View {
     /// Off when the list is sorted by something other than its date.
     var byDay = true
     @ViewBuilder var header: Header
+    /// Set from outside to start choosing records.
+    @Binding var selecting: Bool
     @State private var selection = Set<UUID>()
     @State private var mode = EditMode.inactive
     @State private var opened: Transaction?
@@ -158,9 +163,10 @@ struct RecordList<Header: View>: View {
     @State private var folded = Set<Date>()
     @State private var editing: EntryRequest?
 
-    init(transactions: [Transaction], byDay: Bool = true, @ViewBuilder header: () -> Header) {
+    init(transactions: [Transaction], byDay: Bool = true, selecting: Binding<Bool> = .constant(false), @ViewBuilder header: () -> Header) {
         self.transactions = transactions
         self.byDay = byDay
+        _selecting = selecting
         self.header = header()
     }
 
@@ -204,6 +210,9 @@ struct RecordList<Header: View>: View {
                     .disabled(selection.isEmpty)
                 }
             }
+        }
+        .onChange(of: selecting) { _, asked in
+            if asked { mode = .active; selecting = false }
         }
         .sheet(item: $opened) { TransactionDetail(id: $0.id) }
         .sheet(item: $refunding) { RefundSheet(expense: $0) }
