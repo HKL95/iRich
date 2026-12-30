@@ -91,6 +91,8 @@ public extension Database {
         for t in transactions where t.date <= date {
             eachMove(of: t, sides) { result[$0]! += $1 }
         }
+        // Holdings at live prices count for now, not for a past date.
+        if Self.isCurrent(date) { for account in accounts where account.tracksPrices { result[account.id, default: 0] += liveHoldingsValue(account.id) } }
         return result
     }
 
@@ -116,9 +118,12 @@ public extension Database {
             eachMove(of: t, sides) { changes[i][$0, default: 0] += $1 }
         }
         var balances = Dictionary(uniqueKeysWithValues: counted.map { ($0.id, $0.openingBalance) })
-        return changes.map { change in
+        return zip(dates, changes).map { date, change in
             balances.merge(change) { $0 + $1 }
-            return Dictionary(uniqueKeysWithValues: counted.map { ($0.id, toBase(balances[$0.id] ?? 0, $0.currency)) })
+            let live = Self.isCurrent(date)
+            return Dictionary(uniqueKeysWithValues: counted.map { account in
+                (account.id, toBase((balances[account.id] ?? 0) + (live ? liveHoldingsValue(account.id) : 0), account.currency))
+            })
         }
     }
 

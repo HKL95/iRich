@@ -10,10 +10,9 @@ final class HoldingsTests: XCTestCase {
     }
 
     func testTickersAreCleanedAndOnlyTrackedAccountsAreSent() {
-        let db = Database(baseCurrency: "SGD")
+        var database = Database(baseCurrency: "SGD")
         var tracked = investment([Holding(symbol: " spy ", quantity: 2), Holding(symbol: "VWRA.L", quantity: 1), Holding(symbol: "SPY", quantity: 5)], tracks: true)
         let untracked = investment([Holding(symbol: "AAPL", quantity: 3)], tracks: false)
-        var database = db
         database.accounts = [tracked, untracked]
         XCTAssertEqual(database.tickersToPrice, ["SPY", "VWRA.L"])
         tracked.livePrices = nil
@@ -21,23 +20,41 @@ final class HoldingsTests: XCTestCase {
         XCTAssertEqual(database.tickersToPrice, [])
     }
 
-    func testValuesUseTheLatestPriceAndSkipWhatHasNoPrice() {
-        let account = investment([
-            Holding(symbol: "SPY", quantity: 2, costPerUnit: 400),
-            Holding(symbol: "NOPE", quantity: 10),
-        ], tracks: true)
-        let prices = ["SPY": HoldingPrice(price: 500, currency: "USD")]
-        let values = account.holdingValues(prices) { amount, from, to in from == to ? amount : amount * 1.3 }
+    func testValuesUseTheSavedPriceAndRateAndSkipWhatHasNoPrice() {
+        var database = Database(baseCurrency: "SGD")
+        database.settings.rates["USD"] = 1.3
+        database.settings.holdingPrices = ["SPY": HoldingPrice(price: 500, currency: "USD")]
+        let account = investment([Holding(symbol: "SPY", quantity: 2, costPerUnit: 400), Holding(symbol: "NOPE", quantity: 10)], tracks: true)
+        database.accounts = [account]
+        let values = database.holdingValues(account.id)
         XCTAssertEqual(values[0].price, 650)
         XCTAssertEqual(values[0].value, 1300)
         XCTAssertEqual(values[0].cost, 800)
         XCTAssertEqual(values[0].gain, 500)
         XCTAssertNil(values[1].price)
         XCTAssertNil(values[1].value)
+        XCTAssertEqual(database.liveHoldingsValue(account.id), 1300)
+    }
+
+    func testTotalsCountLiveValueNowButNotInThePast() {
+        var database = Database(baseCurrency: "SGD")
+        database.settings.rates["USD"] = 1.3
+        database.settings.holdingPrices = ["SPY": HoldingPrice(price: 500, currency: "USD")]
+        let account = investment([Holding(symbol: "SPY", quantity: 2)], tracks: true)
+        database.accounts = [account]
+        XCTAssertEqual(database.balances()[account.id], 1300)
+        XCTAssertEqual(database.balance(account.id), 0)
+        XCTAssertEqual(database.balances(asOf: Date(timeIntervalSince1970: 0))[account.id], 0)
     }
 
     func testAccountsWithoutTheSwitchAreNotPriced() {
-        XCTAssertFalse(investment([Holding(symbol: "SPY", quantity: 1)], tracks: false).tracksPrices)
-        XCTAssertTrue(investment([], tracks: true).tracksPrices)
+        var database = Database(baseCurrency: "SGD")
+        database.settings.rates["USD"] = 1.3
+        database.settings.holdingPrices = ["SPY": HoldingPrice(price: 500, currency: "USD")]
+        let account = investment([Holding(symbol: "SPY", quantity: 1)], tracks: false)
+        database.accounts = [account]
+        XCTAssertFalse(account.tracksPrices)
+        XCTAssertEqual(database.liveHoldingsValue(account.id), 0)
+        XCTAssertEqual(database.balances()[account.id], 0)
     }
 }

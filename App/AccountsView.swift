@@ -319,10 +319,9 @@ struct AccountAmount: View {
                 MoneyText(left, account.currency)
                 Text("left to spend").font(.caption2).foregroundStyle(isOnColor ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
             } else {
-                let total = balance + account.holdingsTotal()
-                MoneyText(total, account.currency)
-                if account.currency != base, total != 0, db.rate(account.currency) != nil {
-                    HStack(spacing: 2) { Text(verbatim: "≈"); MoneyText(db.toBase(total, account.currency), base) }.font(.caption2).foregroundStyle(isOnColor ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
+                MoneyText(balance, account.currency)
+                if account.currency != base, balance != 0, db.rate(account.currency) != nil {
+                    HStack(spacing: 2) { Text(verbatim: "≈"); MoneyText(db.toBase(balance, account.currency), base) }.font(.caption2).foregroundStyle(isOnColor ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
                 }
             }
         }
@@ -399,7 +398,8 @@ struct AccountDetail: View {
                         LabeledContent("Starts again on", value: shared.resets.formatted(date: .abbreviated, time: .omitted))
                     } else { VStack(alignment: .leading, spacing: 4) {
                         Text(account.balanceTitle).font(.subheadline).foregroundStyle(.secondary)
-                        MoneyText(store.db.balance(id) + account.holdingsTotal(), account.currency).font(.system(.largeTitle, design: .rounded).weight(.semibold))
+                        MoneyText(store.db.balance(id) + store.db.liveHoldingsValue(id), account.currency).font(.system(.largeTitle, design: .rounded).weight(.semibold))
+                        if account.tracksPrices { HStack(spacing: 4) { Text("Recorded balance"); MoneyText(store.db.balance(id), account.currency) }.font(.caption).foregroundStyle(.secondary) }
                     } }
                     if let credit = store.db.creditStatus(id) {
                         LabeledContent("Statement amount due") { MoneyText(credit.statementDue, account.currency) }

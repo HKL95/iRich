@@ -141,6 +141,16 @@ final class Store {
         saveSoon(isEdit: false)
     }
 
+    /// Takes the latest prices of the holdings. Like the rates, not a change by the user.
+    func takeHoldingPrices(_ new: [String: HoldingPrice]) {
+        guard !new.isEmpty else { return }
+        var merged = db.settings.holdingPrices ?? [:]
+        merged.merge(new) { $1 }
+        guard merged != db.settings.holdingPrices else { return }
+        db.settings.holdingPrices = merged
+        saveSoon(isEdit: false)
+    }
+
     // MARK: Sync
 
     func startSync() {

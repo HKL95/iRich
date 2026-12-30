@@ -22,7 +22,7 @@ public struct Holding: Codable, Identifiable, Hashable, Sendable {
 }
 
 /// The latest price of one ticker, in the currency it is quoted in.
-public struct HoldingPrice: Hashable, Sendable {
+public struct HoldingPrice: Codable, Hashable, Sendable {
     public var price: Decimal
     public var currency: String
 
@@ -45,20 +45,38 @@ extension Account {
     /// Whether the holdings are priced live. Off unless the user switched it on.
     public var tracksPrices: Bool { livePrices == true }
     public var holdingList: [Holding] { holdings ?? [] }
-
-    /// Each holding in this account's currency. `convert` changes an amount from one currency to another, or gives nil when no rate is known.
-    public func holdingValues(_ prices: [String: HoldingPrice], convert: (Decimal, String, String) -> Decimal?) -> [HoldingValue] {
-        holdingList.map { holding in
-            let cost = holding.costPerUnit.map { $0 * holding.quantity }
-            guard let quoted = prices[holding.symbol], let unit = convert(quoted.price, quoted.currency, currency) else {
-                return HoldingValue(holding: holding, price: nil, value: nil, cost: cost)
-            }
-            return HoldingValue(holding: holding, price: unit, value: unit * holding.quantity, cost: cost)
-        }
-    }
 }
 
 extension Database {
+    /// Totals count live prices for a date that is now or later, and not for the past, where only what was recorded counts.
+    static func isCurrent(_ date: Date) -> Bool { date > Date().addingTimeInterval(-86400) }
+
+    /// How much one unit of `from` is worth in `to`, from the saved rates. nil when a rate is missing, so nothing is counted one for one.
+    func holdingRate(from: String, to: String) -> Decimal? {
+        if from == to { return 1 }
+        guard let source = rate(from), let target = rate(to), target != 0 else { return nil }
+        return source / target
+    }
+
+    /// Each holding of the account in the account's currency, at the last saved price. Price and value are nil when none is known yet.
+    public func holdingValues(_ accountID: UUID) -> [HoldingValue] {
+        guard let account = account(accountID) else { return [] }
+        return account.holdingList.map { holding in
+            let cost = holding.costPerUnit.map { $0 * holding.quantity }
+            guard let quoted = settings.holdingPrices?[holding.symbol], let factor = holdingRate(from: quoted.currency, to: account.currency) else {
+                return HoldingValue(holding: holding, price: nil, value: nil, cost: cost)
+            }
+            let unit = quoted.price * factor
+            return HoldingValue(holding: holding, price: unit, value: unit * holding.quantity, cost: cost)
+        }
+    }
+
+    /// What the live holdings of an account are worth in its currency. Zero unless the account tracks prices.
+    public func liveHoldingsValue(_ accountID: UUID) -> Decimal {
+        guard account(accountID)?.tracksPrices == true else { return 0 }
+        return holdingValues(accountID).reduce(0) { $0 + ($1.value ?? 0) }
+    }
+
     /// The tickers that the accounts with live prices hold, once each, in order. These are the only things sent to a price source.
     public var tickersToPrice: [String] {
         var seen = Set<String>()

@@ -4,6 +4,15 @@ import SwiftUI
 
 // Live prices for the holdings of investment accounts. Only tickers go to Yahoo Finance, through the same saved answers the live cards use.
 
+/// Reads the price of each ticker and keeps it in the database, where totals and net worth find it.
+@MainActor enum HoldingPrices {
+    static func refresh(_ tickers: [String]) async {
+        guard !tickers.isEmpty else { return }
+        await LiveCenter.shared.loadQuotes(tickers, .day)
+        Store.shared.takeHoldingPrices(LiveCenter.shared.holdingPrices(tickers))
+    }
+}
+
 extension LiveCenter {
     /// The latest price read for each ticker. Saved answers are kept, so offline this is the last one read.
     func holdingPrices(_ symbols: [String]) -> [String: HoldingPrice] {
@@ -16,31 +25,6 @@ extension LiveCenter {
         }
         return result
     }
-
-    /// Changes an amount into another currency at the latest rate. nil when no rate is known yet.
-    func convertHolding(_ amount: Decimal, _ from: String, _ to: String) -> Decimal? {
-        if from == to { return amount }
-        guard let found = rate(from, to, .day) else { return nil }
-        return amount * Decimal(found.price)
-    }
-
-    /// Reads the price of each ticker, and the rates the prices need to reach the accounts' currencies.
-    func refreshHoldings(_ tickers: [String], currencies: Set<String>) async {
-        guard !tickers.isEmpty else { return }
-        await loadQuotes(tickers, .day)
-        let quoted = Set(holdingPrices(tickers).values.map(\.currency))
-        for base in currencies.sorted() { await loadRates(quoted.subtracting([base]).sorted(), base, .day) }
-    }
-}
-
-extension Account {
-    /// The holdings at the latest prices, in this account's currency. A holding with no price yet counts for nothing.
-    @MainActor func holdingsTotal() -> Decimal {
-        guard tracksPrices else { return 0 }
-        let live = LiveCenter.shared
-        return holdingValues(live.holdingPrices(holdingList.map(\.symbol))) { live.convertHolding($0, $1, $2) }
-            .reduce(0) { $0 + ($1.value ?? 0) }
-    }
 }
 
 /// Keeps the prices of every ticker held in an account that tracks them, about once a minute while the app is open.
@@ -48,12 +32,10 @@ struct HoldingPriceKeeper: ViewModifier {
     @Environment(Store.self) private var store
 
     func body(content: Content) -> some View {
-        let accounts = store.db.accounts.filter { !$0.archived && $0.tracksPrices }
         let tickers = store.db.tickersToPrice
-        let currencies = Set(accounts.map(\.currency))
-        content.task(id: tickers + currencies.sorted()) {
+        content.task(id: tickers) {
             while !Task.isCancelled, !tickers.isEmpty {
-                await LiveCenter.shared.refreshHoldings(tickers, currencies: currencies)
+                await HoldingPrices.refresh(tickers)
                 try? await Task.sleep(for: .seconds(60))
             }
         }
@@ -66,11 +48,11 @@ extension View {
 
 /// The holdings of one account with their prices, shown on the account's page.
 struct HoldingsSection: View {
+    @Environment(Store.self) private var store
     var account: Account
 
     var body: some View {
-        let live = LiveCenter.shared
-        let values = account.holdingValues(live.holdingPrices(account.holdingList.map(\.symbol))) { live.convertHolding($0, $1, $2) }
+        let db = store.db, values = db.holdingValues(account.id)
         Section {
             ForEach(values) { item in
                 VStack(alignment: .leading, spacing: 4) {
@@ -88,9 +70,9 @@ struct HoldingsSection: View {
                     .font(.caption).foregroundStyle(.secondary)
                 }
             }
-            LabeledContent("Holdings at live prices") { MoneyText(account.holdingsTotal(), account.currency) }
+            LabeledContent("Holdings at live prices") { MoneyText(db.liveHoldingsValue(account.id), account.currency) }
         } header: { Text("Holdings") } footer: {
-            Text("Prices come from Yahoo Finance, and only each ticker is sent. Offline, the last price read is used.")
+            Text("Prices come from Yahoo Finance, and only each ticker is sent. Offline, the last price read is used. Net worth and totals include these values.")
         }
     }
 }
@@ -105,7 +87,7 @@ struct HoldingsFields: View {
         Section {
             Toggle("Track live prices", isOn: $tracks)
         } footer: {
-            Text("Off unless you switch it on. When on, iRich reads each ticker's price and adds the value of the holdings to the balance.")
+            Text("Off unless you switch it on. When on, iRich reads each ticker's price and adds the value of the holdings to the balance in totals and net worth.")
         }
         if tracks {
             Section {
