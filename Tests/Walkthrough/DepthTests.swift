@@ -206,11 +206,10 @@ final class DepthTests: XCTestCase {
         app.staticTexts["Eating out"].firstMatch.tap()
         shoot("categories-select")
         app.buttons["Delete 2"].firstMatch.tap()
-        // Records are filed in them, so it asks first.
-        sleep(1)
-        let confirm = app.buttons.matching(NSPredicate(format: "label == 'Delete 2'"))
-        if confirm.count > 1 { confirm.element(boundBy: confirm.count - 1).tap() }
-        XCTAssertTrue(groceries.waitForNonExistence(timeout: 5), seen)
+        // Records are filed in them, so it asks first. The question sits in its own sheet, not in the page.
+        let ask = app.sheets.buttons["Delete 2"].firstMatch
+        if ask.waitForExistence(timeout: 3) { ask.tap() }
+        XCTAssertTrue(groceries.waitForNonExistence(timeout: 8), seen)
     }
 
     func testEditACategoryWhileRecording() {
