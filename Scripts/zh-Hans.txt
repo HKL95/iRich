@@ -1603,6 +1603,7 @@ Largest=最大
 Same as average=与平均持平
 %@ above average=比平均高 %@
 %@ below average=比平均低 %@
+Select all in %@=全选 %@
 Category type=分类类型
 Choose a currency.=请选择货币。
 No category is called %@.=没有名为“%@”的分类。

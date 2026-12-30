@@ -55,6 +55,24 @@ final class ClaimsTests: XCTestCase {
         XCTAssertTrue(copies.element(boundBy: 1).waitForExistence(timeout: 5), "The copy is a claim too")
     }
 
+    func testSelectOnlyOneMonth() {
+        openClaims()
+        app.navigationBars["Claims"].buttons["Select"].tap()
+        let month = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'month-'")).firstMatch
+        XCTAssertTrue(month.waitForExistence(timeout: 5))
+        month.tap()
+        let mark = app.buttons.matching(NSPredicate(format: "label MATCHES 'Mark [0-9]+ as paid back'")).firstMatch
+        XCTAssertTrue(mark.waitForExistence(timeout: 5))
+        // Six claims are to claim in all; one month picks only its own.
+        XCTAssertFalse(mark.label.hasPrefix("Mark 6 "), "Selecting a month must not select every month")
+        XCTAssertTrue(month.isSelected)
+        shoot("claims-month-selected")
+        month.tap()
+        // The bar stays with its button disabled at zero, so check the month and the count rather than the button's presence.
+        XCTAssertFalse(month.isSelected, "Tapping again clears the month")
+        XCTAssertTrue(app.buttons["Mark 0 as paid back"].waitForExistence(timeout: 5), "No claims are picked after clearing the month")
+    }
+
     func testClaimsCard() {
         let cards = #"[{"kind":"claims.pending","size":"large"},{"kind":"claims.pending","size":"small"},{"kind":"claims.pending","size":"small"}]"#
         app.launchArguments += ["-screen", "home", "-cards.home", "<" + Data(cards.utf8).map { String(format: "%02x", $0) }.joined() + ">", "-still"]

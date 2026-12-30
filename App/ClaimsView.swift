@@ -97,6 +97,12 @@ struct ClaimFacts: View {
     }
 }
 
+/// The picking of one month's claims while choosing: whether all of them are picked, and what a tap does.
+struct MonthSelect {
+    var isOn: Bool
+    var toggle: () -> Void
+}
+
 /// What is still to be claimed, by month. Claims already paid back are kept out of the way.
 struct ClaimsView: View {
     @Environment(Store.self) private var store
@@ -138,13 +144,12 @@ struct ClaimsView: View {
                 }
             } else {
                 if pending.isEmpty { EmptyNote(title: "Nothing to claim", icon: "person.badge.clock", text: "When you add an expense that someone will pay back, open its details and turn on To claim.") }
-                if choosing {
-                    Section {
-                        Button(picked.count == pending.count ? "Select none" : "Select all") { chosen = picked.count == pending.count ? [] : Set(pending.map(\.id)) }
-                    }
-                }
                 ForEach(months(pending), id: \.start) { month in
-                    section(month, total: month.items.reduce(0) { $0 + db.owedInBase($1) }, base) { t in
+                    let ids = Set(month.items.map(\.id))
+                    // While choosing, the month's header picks or drops all of its claims. Other months are left as they are.
+                    section(month, total: month.items.reduce(0) { $0 + db.owedInBase($1) }, base, select: choosing ? MonthSelect(isOn: !ids.isEmpty && ids.isSubset(of: chosen)) {
+                        Layout.shared.animate { if ids.isSubset(of: chosen) { chosen.subtract(ids) } else { chosen.formUnion(ids) } }
+                    } : nil) { t in
                         Button { if choosing { if chosen.remove(t.id) == nil { chosen.insert(t.id) } } else { claiming = t } } label: {
                             HStack {
                                 if choosing { Image(systemName: chosen.contains(t.id) ? "checkmark.circle.fill" : "circle").foregroundStyle(chosen.contains(t.id) ? Layout.shared.accentColor : .secondary) }
@@ -201,22 +206,34 @@ struct ClaimsView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func section<Row: View>(_ month: (start: Date, items: [Transaction]), total: Decimal, _ base: String, @ViewBuilder row: @escaping (Transaction) -> Row) -> some View {
+    private func section<Row: View>(_ month: (start: Date, items: [Transaction]), total: Decimal, _ base: String, select: MonthSelect? = nil, @ViewBuilder row: @escaping (Transaction) -> Row) -> some View {
         let isFolded = folded.contains(month.start)
+        let name = month.start.formatted(.dateTime.month(.wide).year())
         return Section {
             if !isFolded { ForEach(month.items) { row($0) } }
         } header: {
-            Button { Layout.shared.animate { if folded.remove(month.start) == nil { folded.insert(month.start) } } } label: {
+            Button {
+                if let select { select.toggle() } else { Layout.shared.animate { if folded.remove(month.start) == nil { folded.insert(month.start) } } }
+            } label: {
                 HStack {
-                    Text(month.start.formatted(.dateTime.month(.wide).year())).fontWeight(.semibold).foregroundStyle(Color.primary)
-                    Text(verbatim: "\(month.items.count)")
+                    if let select {
+                        Image(systemName: select.isOn ? "checkmark.circle.fill" : "circle").foregroundStyle(select.isOn ? Layout.shared.accentColor : .secondary)
+                        Text(name).fontWeight(.semibold).foregroundStyle(Color.primary)
+                        Text("Select all").foregroundStyle(.secondary)
+                    } else {
+                        Text(name).fontWeight(.semibold).foregroundStyle(Color.primary)
+                        Text(verbatim: "\(month.items.count)")
+                    }
                     Spacer()
                     MoneyText(total, base)
-                    Image(systemName: "chevron.down").font(.caption2.bold()).rotationEffect(.degrees(isFolded ? -90 : 0)).foregroundStyle(.tertiary)
+                    if select == nil { Image(systemName: "chevron.down").font(.caption2.bold()).rotationEffect(.degrees(isFolded ? -90 : 0)).foregroundStyle(.tertiary) }
                 }
                 .font(.footnote).textCase(nil).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(select.map { _ in Text("Select all in \(name)") } ?? Text(name))
+            .accessibilityAddTraits(select?.isOn == true ? .isSelected : [])
+            .accessibilityIdentifier("month-\(month.start.formatted(.iso8601.year().month()))")
         }
     }
 
