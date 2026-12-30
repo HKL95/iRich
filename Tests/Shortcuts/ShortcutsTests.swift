@@ -237,4 +237,29 @@ final class ShortcutsTests: XCTestCase {
         _ = try await intent.perform()
         XCTAssertEqual(store.db.balance(intent.account.id), Decimal(string: "1234.5"))
     }
+
+    func testFindCategoryAccountAndCurrency() async throws {
+        let matchingFood = try await CategoryQuery().entities(matching: "Food")
+        let food = try XCTUnwrap(matchingFood.first)
+        var find = FindCategoryIntent()
+        find.text = "food"
+        let foundCategory = try await find.perform().value
+        XCTAssertEqual(foundCategory?.id, food.id)
+
+        find = FindCategoryIntent()
+        find.text = "Nothing like this"
+        do { _ = try await find.perform(); XCTFail("Expected an error") } catch {}
+
+        var account = FindAccountIntent()
+        account.text = store.db.accounts[0].name
+        let foundAccount = try await account.perform().value
+        XCTAssertEqual(foundAccount?.id, store.db.accounts[0].id)
+
+        let currency = FindCurrencyIntent()
+        currency.currency = CurrencyEntity(id: "USD", name: "US Dollar")
+        let code = try await currency.perform().value
+        XCTAssertEqual(code, "USD")
+        let matches = try await CurrencyQuery().entities(matching: "dollar")
+        XCTAssertFalse(matches.isEmpty)
+    }
 }
