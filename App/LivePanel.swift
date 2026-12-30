@@ -1,7 +1,7 @@
 import IRichCore
 import SwiftUI
 
-// One line at the top of the app that turns through the time, prices, rates and the user's own figures.
+// A strip at the top of the page that turns through the time, prices, rates and the user's own figures, one or two at a time.
 
 /// Something the panel can show.
 enum PanelKind: String, CaseIterable, Identifiable {
@@ -184,20 +184,32 @@ private struct PanelStrip: View {
     var customise: (() -> Void)?
     @State private var isForward = true
     @State private var isHeld = false
+    /// What each slide needs as half of a pair, and what the strip has.
+    @State private var widths: [String: CGFloat] = [:]
+    @State private var room: CGFloat = 0
 
     var body: some View {
-        let panel = TopPanel.shared, place = panel.place, slides = panelSlides(store.db), now = ((place % slides.count) + slides.count) % slides.count, slide = slides[now]
+        let panel = TopPanel.shared, place = panel.place, slides = panelSlides(store.db), pages = pages(slides), now = ((place % pages.count) + pages.count) % pages.count, page = pages[now]
         ZStack {
-            SlideFace(slide: slide)
-                .frame(maxWidth: .infinity)
-                .id(slide.id)
+            PageFace(slides: page)
+                .id(page.map(\.id).joined(separator: " "))
                 .transition(change(panel.motion))
+        }
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
+        .background {
+            ZStack {
+                ForEach(slides) { slide in
+                    SlideTile(slide: slide).fixedSize().onGeometryChange(for: CGFloat.self) { $0.size.width } action: { widths[slide.id] = $0 }
+                }
+            }
+            .hidden()
         }
         .font(.footnote.weight(.medium))
         .foregroundStyle(panel.look == .solid ? Color.white : Color.primary)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .padding(.horizontal, 12)
-        .frame(maxWidth: .infinity, minHeight: isFloating ? 34 : 28)
+        .frame(maxWidth: .infinity, minHeight: 40)
         .background {
             switch panel.look {
             case .plain: Color.clear
@@ -213,19 +225,30 @@ private struct PanelStrip: View {
             guard abs(drag.translation.width) > abs(drag.translation.height) else { return }
             turn(drag.translation.width < 0 ? 1 : -1)
         })
-        .modifier(PanelMenu(slide: slide, customise: customise, isHeld: $isHeld))
+        .modifier(PanelMenu(slides: page, customise: customise, isHeld: $isHeld))
         .padding(.horizontal, 12)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Shows the next one")
         .accessibilityIdentifier("live-panel")
         // Starts again after each turn, so a slide the user turned to stays its full time.
-        .task(id: "\(place) \(panel.seconds) \(slides.count) \(isHeld)") {
-            guard !isHeld, panel.seconds > 0, slides.count > 1 else { return }
+        .task(id: "\(place) \(panel.seconds) \(pages.count) \(isHeld)") {
+            guard !isHeld, panel.seconds > 0, pages.count > 1 else { return }
             try? await Task.sleep(for: .seconds(panel.seconds))
             if !Task.isCancelled { turn(1) }
         }
         .task(id: "\(panel.items) \(store.db.settings.baseCurrency)") { await load(panel.items) }
+    }
+
+    /// Neighbours share the strip when each fits in half of it. A wide one, such as a headline, has it to itself.
+    private func pages(_ slides: [PanelSlide]) -> [[PanelSlide]] {
+        let half = (room - PageFace.gap) / 2
+        func fits(_ slide: PanelSlide) -> Bool { widths[slide.id].map { $0 <= half } ?? false }
+        var pages: [[PanelSlide]] = []
+        for slide in slides {
+            if let last = pages.last, last.count == 1, fits(last[0]), fits(slide) { pages[pages.count - 1].append(slide) } else { pages.append([slide]) }
+        }
+        return pages
     }
 
     private func turn(_ step: Int) {
@@ -262,6 +285,112 @@ private struct PanelStrip: View {
     }
 }
 
+/// What the strip shows at once: one slide on a line, or two next to each other.
+private struct PageFace: View {
+    static let gap: CGFloat = 17
+    var slides: [PanelSlide]
+
+    var body: some View {
+        if slides.count == 1 { SlideFace(slide: slides[0]).frame(maxWidth: .infinity) } else {
+            HStack(spacing: (Self.gap - 1) / 2) {
+                SlideTile(slide: slides[0]).frame(maxWidth: .infinity)
+                Rectangle().frame(width: 1, height: 26).opacity(0.15)
+                SlideTile(slide: slides[1]).frame(maxWidth: .infinity)
+            }
+        }
+    }
+}
+
+/// One slide as half of a pair: what it is, with its figure under it.
+private struct SlideTile: View {
+    @Environment(Store.self) private var store
+    var slide: PanelSlide
+
+    var body: some View {
+        VStack(spacing: 1) {
+            HStack(spacing: 4) { title }.font(.caption2).opacity(0.65)
+            HStack(spacing: 4) { figure }.fontWeight(.semibold).monospacedDigit()
+        }
+        .lineLimit(1).minimumScaleFactor(0.85)
+    }
+
+    @ViewBuilder private var title: some View {
+        let base = store.db.settings.baseCurrency
+        switch slide.kind {
+        case .clock: minutes { Text($0.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))) }
+        case .cities:
+            if let zone = TimeZone(identifier: slide.value) {
+                Text(verbatim: zone.city)
+                minutes { date in
+                    let shift = Clock.dayShift(zone, from: .current, at: date)
+                    if shift != 0 { Text(shift > 0 ? "Tomorrow" : "Yesterday") }
+                }
+            }
+        case .budget: if isOverBudget { Text("Over budget") } else { Text("Budget left") }
+        case .today: Text("Spent today")
+        case .month: Text("Spent this month")
+        case .worth: Text("Net worth")
+        case .bill: if let bill = slide.bill { Text(verbatim: bill.name); DaysText(date: bill.date) }
+        case .rates: if let pair = RatePair(slide.value, base: base) { Text(verbatim: "1 \(pair.from) =") }
+        case .stocks: if let quote = LiveCenter.shared.quote(slide.value, .day) { Text(verbatim: quote.name) }
+        case .weather: Text(verbatim: slide.item.town.name)
+        case .news: Text("News")
+        case .countdown:
+            if slide.item.name.isEmpty { Text(slide.item.day.formatted(.dateTime.day().month(.wide))) } else { Text(verbatim: slide.item.name) }
+        }
+    }
+
+    @ViewBuilder private var figure: some View {
+        let db = store.db, base = db.settings.baseCurrency, live = LiveCenter.shared, isSolid = TopPanel.shared.look == .solid
+        switch slide.kind {
+        case .clock:
+            let showsSeconds = slide.item.flag("seconds")
+            TimelineView(.periodic(from: Calendar.current.startOfDay(for: Date()), by: showsSeconds ? 1 : 60)) { line in
+                Text(line.date.formatted(showsSeconds ? .dateTime.hour().minute().second() : .dateTime.hour().minute()))
+            }
+        case .cities: if let zone = TimeZone(identifier: slide.value) { minutes { Text(verbatim: zone.time($0)) } }
+        case .budget: if let status = db.monthBudget(db.periods.interval(.month, containing: Date())) { MoneyText(abs(status.remaining), base) }
+        case .today: MoneyText(spent(.day), base)
+        case .month: MoneyText(spent(.month), base)
+        case .worth: MoneyText(db.netWorth().total, base)
+        case .bill: if let bill = slide.bill { MoneyText(bill.amount, bill.currency) }
+        case .rates:
+            if let pair = RatePair(slide.value, base: base), let quote = live.rate(pair.from, pair.to, .day) {
+                Text(verbatim: "\(quote.priceText) \(pair.to)")
+                if let share = quote.share { ShareText(share: share, isPlain: isSolid) }
+            }
+        case .stocks:
+            if let quote = live.quote(slide.value, .day) {
+                Text(verbatim: quote.priceText)
+                if let share = quote.share { ShareText(share: share, isPlain: isSolid) }
+            }
+        case .weather:
+            if let weather = live.weather(slide.item.town) {
+                if isSolid { Image(systemName: Weather.icon(weather.code, isDay: weather.isDay)) } else { WeatherIcon(code: weather.code, isDay: weather.isDay) }
+                Text(verbatim: degrees(weather.now)); Text(verbatim: Weather.words(weather.code)).fontWeight(.regular).opacity(0.65)
+            }
+        case .news: Text(verbatim: slide.news?.title ?? "")
+        case .countdown: DaysText(date: slide.item.day)
+        }
+    }
+
+    private var isOverBudget: Bool { store.db.monthBudget(store.db.periods.interval(.month, containing: Date())).map { $0.remaining < 0 } ?? false }
+
+    private func minutes<Content: View>(@ViewBuilder _ content: @escaping (Date) -> Content) -> some View {
+        TimelineView(.periodic(from: Calendar.current.startOfDay(for: Date()), by: 60)) { content($0.date) }
+    }
+
+    private func spent(_ period: PeriodUnit) -> Decimal { store.db.totals(ledgerID: store.db.settings.defaultLedgerID, in: store.db.periods.interval(period, containing: Date())).expense }
+}
+
+private extension TimeZone {
+    func time(_ date: Date) -> String {
+        var style = Date.FormatStyle.dateTime.hour().minute()
+        style.timeZone = self
+        return date.formatted(style)
+    }
+}
+
 /// The line for one slide.
 private struct SlideFace: View {
     @Environment(Store.self) private var store
@@ -286,7 +415,7 @@ private struct SlideFace: View {
                     Text(verbatim: zone.city)
                     TimelineView(.periodic(from: Calendar.current.startOfDay(for: Date()), by: 60)) { line in
                         HStack(spacing: 6) {
-                            Text(time(line.date, zone)).fontWeight(.semibold).monospacedDigit()
+                            Text(verbatim: zone.time(line.date)).fontWeight(.semibold).monospacedDigit()
                             let shift = Clock.dayShift(zone, from: .current, at: line.date)
                             if shift != 0 { Text(shift > 0 ? "Tomorrow" : "Yesterday").opacity(0.65) }
                         }
@@ -332,12 +461,6 @@ private struct SlideFace: View {
 
     private var icon: some View { Image(systemName: slide.kind.icon).font(.caption).opacity(0.65).accessibilityHidden(true) }
 
-    private func time(_ date: Date, _ zone: TimeZone) -> String {
-        var style = Date.FormatStyle.dateTime.hour().minute()
-        style.timeZone = zone
-        return date.formatted(style)
-    }
-
     private func spent(_ interval: DateInterval) -> Decimal { store.db.totals(ledgerID: store.db.settings.defaultLedgerID, in: interval).expense }
 }
 
@@ -353,21 +476,21 @@ private struct Glass: ViewModifier {
 private struct PanelMenu: ViewModifier {
     @Environment(Store.self) private var store
     @Environment(\.openURL) private var openURL
-    var slide: PanelSlide
+    var slides: [PanelSlide]
     var customise: (() -> Void)?
     @Binding var isHeld: Bool
 
     func body(content: Content) -> some View {
         if let customise {
             content.contextMenu {
-                if let news = slide.news { Button("Read the story", systemImage: "safari") { openURL(news.link) } }
+                if let news = slides.lazy.compactMap(\.news).first { Button("Read the story", systemImage: "safari") { openURL(news.link) } }
                 Button("Customise the panel", systemImage: "slider.horizontal.3") { isHeld = false; customise() }
                 Button("Hide the panel", systemImage: "eye.slash") {
                     Layout.shared.animate { TopPanel.shared.isOn = false }
                     store.notice = String(localized: "The panel is hidden. You can turn it on again under More, Live panel.")
                 }
             } preview: {
-                SlideFace(slide: slide).font(.footnote.weight(.medium)).padding(16).environment(store)
+                PageFace(slides: slides).font(.footnote.weight(.medium)).padding(16).frame(minWidth: slides.count > 1 ? 320 : nil).environment(store)
                     .onAppear { isHeld = true }
                     .onDisappear { isHeld = false }
             }
@@ -385,7 +508,7 @@ struct PanelView: View {
             Section {
                 Toggle("Show the panel", isOn: $panel.isOn.animation(Layout.shared.motion)).accessibilityIdentifier("panel-on")
                 PanelStrip().listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
-            } footer: { Text("Tap the panel for the next one, or swipe it either way. Touch and hold it for its options.") }
+            } footer: { Text("Tap the panel for the next one, or swipe it either way. Touch and hold it for its options. Two are shown side by side when both fit.") }
             Section {
                 ForEach(panel.items) { item in
                     if let kind = item.panelKind { row(item, kind) }
