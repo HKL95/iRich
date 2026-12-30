@@ -319,9 +319,10 @@ struct AccountAmount: View {
                 MoneyText(left, account.currency)
                 Text("left to spend").font(.caption2).foregroundStyle(isOnColor ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
             } else {
-                MoneyText(balance, account.currency)
-                if account.currency != base, balance != 0, db.rate(account.currency) != nil {
-                    HStack(spacing: 2) { Text(verbatim: "≈"); MoneyText(db.toBase(balance, account.currency), base) }.font(.caption2).foregroundStyle(isOnColor ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
+                let total = balance + account.holdingsTotal()
+                MoneyText(total, account.currency)
+                if account.currency != base, total != 0, db.rate(account.currency) != nil {
+                    HStack(spacing: 2) { Text(verbatim: "≈"); MoneyText(db.toBase(total, account.currency), base) }.font(.caption2).foregroundStyle(isOnColor ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
                 }
             }
         }
@@ -398,7 +399,7 @@ struct AccountDetail: View {
                         LabeledContent("Starts again on", value: shared.resets.formatted(date: .abbreviated, time: .omitted))
                     } else { VStack(alignment: .leading, spacing: 4) {
                         Text(account.balanceTitle).font(.subheadline).foregroundStyle(.secondary)
-                        MoneyText(store.db.balance(id), account.currency).font(.system(.largeTitle, design: .rounded).weight(.semibold))
+                        MoneyText(store.db.balance(id) + account.holdingsTotal(), account.currency).font(.system(.largeTitle, design: .rounded).weight(.semibold))
                     } }
                     if let credit = store.db.creditStatus(id) {
                         LabeledContent("Statement amount due") { MoneyText(credit.statementDue, account.currency) }
@@ -411,6 +412,7 @@ struct AccountDetail: View {
                     if account.loan != nil { NavigationLink("Repayment plan") { LoanPlanView(id: id) } }
                     if account.type != .allowance { Button("Correct the balance") { actual = store.db.balance(id); reconciling = true } }
                 }
+                if account.tracksPrices { HoldingsSection(account: account) }
                 Section {
                     NavigationLink { AccountPeriodsView(id: id) } label: { Label(account.statementDay == nil ? "By month" : "Statements", systemImage: "list.bullet.rectangle.portrait") }
                     if account.type == .creditCard {
@@ -503,6 +505,8 @@ struct AccountEditor: View {
     private let isNew: Bool
     @State private var a: Account
     @State private var loan: LoanTerms?
+    @State private var tracks: Bool
+    @State private var holdings: [Holding]
     @State private var confirming = false
     /// What the name last suggested. Anything the user picks instead stays.
     @State private var guess = AccountGuess("")
@@ -525,6 +529,8 @@ struct AccountEditor: View {
         isNew = account == nil
         _a = State(initialValue: account ?? Account(name: "", type: .bank, currency: "", color: "blue"))
         _loan = State(initialValue: account?.loan)
+        _tracks = State(initialValue: account?.tracksPrices ?? false)
+        _holdings = State(initialValue: account?.holdingList ?? [])
     }
 
     var body: some View {
@@ -568,6 +574,7 @@ struct AccountEditor: View {
                     }
                 }
                 if a.type == .loan, let terms = Binding($loan) { LoanFields(loan: terms, isNew: isNew) }
+                if a.type == .investment { HoldingsFields(tracks: $tracks, holdings: $holdings, currency: a.currency) }
                 Section {
                     TextField("Note", text: $a.note)
                     Toggle("Exclude from net worth", isOn: $a.excludeFromNetWorth)
@@ -638,6 +645,10 @@ struct AccountEditor: View {
         if a.type != .receivable, a.type != .payable { a.settleBy = nil }
         if a.type == .allowance { a.openingBalance = 0 }
         a.loan = a.type == .loan ? loan : nil
+        if a.type == .investment {
+            a.holdings = holdings.map { Holding(symbol: $0.symbol, quantity: $0.quantity, costPerUnit: $0.costPerUnit) }.filter { !$0.symbol.isEmpty }
+            a.livePrices = tracks ? true : nil
+        } else { a.holdings = nil; a.livePrices = nil }
         store.change { db in
             if isNew { a.order = (db.accounts.map(\.order).max() ?? 0) + 1 }
             if a.loan != nil { db.saveLoan(a) }
