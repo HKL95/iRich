@@ -1558,3 +1558,4 @@ Drag a type to change where its group shows.=拖动类型，改变分组显示�
 Drag ≡ to change the order. Drop an account under another type to move it there.=拖动 ≡ 改变顺序。把账户拖到另一个类型下面，就会移到那里。
 Icons and logos=图标和标志
 This order is for %@ only. A change of type applies to every ledger.=此顺序只用于“%@”。更改类型会影响所有账本。
+Select all in %@=全选 %@
