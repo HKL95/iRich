@@ -106,6 +106,14 @@ jobs:
         with: { fetch-depth: 0 }
       - uses: actions/download-artifact@v4
         with: { merge-multiple: true }
+      # Every release updates README.md. Fails when it hasn't changed since the last release.
+      - name: Check the README was updated
+        run: |
+          prev=$(git tag --list 'build-*' --sort=-v:refname | head -1)
+          if [ -n "$prev" ] && git diff --quiet "$prev"..HEAD -- README.md; then
+            echo "::error::README.md has not changed since $prev. Update it for this release."
+            exit 1
+          fi
       # iRich's About page reads these releases. It needs the build-N tag, the iRich.ipa name, and the pre-release
       # mark on builds that failed the app test, which are only offered to people who want early builds.
       - name: Publish
