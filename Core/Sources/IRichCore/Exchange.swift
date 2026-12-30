@@ -5,6 +5,8 @@ public enum CSV {
         var rows: [[String]] = [], row: [String] = [], field = "", quoted = false
         let body = text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text
         let first = body.prefix { !$0.isNewline }
+        // Some apps, MoneyWiz among them, start by naming the separator.
+        if body.hasPrefix("sep="), let end = body.firstIndex(where: \.isNewline) { return parse(String(body[body.index(after: end)...])) }
         let separator: Character = first.filter { $0 == "\t" }.count > first.filter { $0 == "," }.count ? "\t"
             : first.filter { $0 == ";" }.count > first.filter { $0 == "," }.count ? ";" : ","
         var previousQuote = false
