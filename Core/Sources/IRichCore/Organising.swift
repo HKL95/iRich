@@ -9,10 +9,36 @@ public extension Category {
 }
 
 public extension Database {
-    /// The same data with only the accounts that `ledger` shows, for that ledger's totals. nil keeps them all.
+    /// The same data with the accounts numbered in this ledger's order. Accounts it never arranged come after.
+    func ordered(for ledger: UUID?) -> Database {
+        guard let list = self.ledger(ledger)?.accountOrder else { return self }
+        var copy = self
+        let places = Dictionary(list.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        let sorted = accounts.enumerated().sorted { (places[$0.element.id] ?? .max, $0.element.order, $0.offset) < (places[$1.element.id] ?? .max, $1.element.order, $1.offset) }
+        for (n, item) in sorted.enumerated() { copy.accounts[item.offset].order = n }
+        return copy
+    }
+
+    /// Puts these accounts in this order, in one ledger only, or in the order shared by all of them when `ledger` is nil.
+    mutating func arrange(_ ids: [UUID], in ledger: UUID?) {
+        if let i = ledgers.firstIndex(where: { $0.id == ledger }) {
+            var copy = ordered(for: ledger)
+            copy.arrange(ids)
+            ledgers[i].accountOrder = copy.accounts.sorted { $0.order < $1.order }.map(\.id)
+        } else {
+            // A ledger that still follows the shared order keeps what it shows now.
+            if ledgers.filter({ !$0.archived }).count > 1 {
+                let now = accounts.sorted { $0.order < $1.order }.map(\.id)
+                for i in ledgers.indices where ledgers[i].accountOrder == nil { ledgers[i].accountOrder = now }
+            }
+            arrange(ids)
+        }
+    }
+
+    /// The same data with only the accounts that `ledger` shows, in its order, for that ledger's totals. nil keeps them all.
     func scoped(to ledger: UUID?) -> Database {
         guard let ledger else { return self }
-        var copy = self
+        var copy = ordered(for: ledger)
         copy.accounts.removeAll { !$0.isOffered(in: ledger) }
         return copy
     }
@@ -78,7 +104,7 @@ public extension Database {
     }
 
     func openAccounts(in ledger: UUID? = nil) -> [Account] {
-        accounts.filter { !$0.archived && $0.isOffered(in: ledger) }.sorted { $0.order < $1.order }
+        ordered(for: ledger).accounts.filter { !$0.archived && $0.isOffered(in: ledger) }.sorted { $0.order < $1.order }
     }
 
     // MARK: Tags and payees
