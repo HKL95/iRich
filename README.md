@@ -18,6 +18,22 @@ A private money manager for iPhone. Records stay on the phone, with no account a
 
 [FEATURES.md](FEATURES.md) has the full list and the limits.
 
+## Screenshots
+
+These use the app's sample data.
+
+**Statistics:** daily heatmap, when you spend, spending calendar and spending shape.
+
+![Daily heatmap, when you spend, spending calendar and spending shape](docs/statistics.png)
+
+**Accounts:** as bank cards, compact groups, bars or pies.
+
+![Accounts shown as bank cards, compact groups, bars and pies](docs/accounts.png)
+
+**Live cards and dark mode:** currencies compared, stock prices, adding a card and the records page at night.
+
+![Currencies compared, stock prices, the card gallery and dark mode](docs/live.png)
+
 ## Install
 
 iRich is not on the App Store. The IPA is unsigned, so you install it with a tool that signs it with your own Apple ID. With a free Apple ID it has to be signed again every 7 days.
