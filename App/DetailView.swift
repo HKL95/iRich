@@ -200,7 +200,7 @@ struct TransactionDetail: View {
     }
 
     /// The main facts as tiles, two to a row.
-    @ViewBuilder private func tiles(_ t: Transaction) -> some View {
+    private func tileItems(_ t: Transaction) -> [Tile] {
         let db = store.db
         var items: [Tile] = [
             Tile(id: 0, title: t.kind == .transfer ? "From" : "Account", value: db.account(t.accountID)?.name ?? String(localized: "None"), symbol: "creditcard"),
@@ -215,6 +215,11 @@ struct TransactionDetail: View {
             Tile(id: 3, title: "Time", value: t.date.formatted(date: .omitted, time: .shortened), symbol: "clock"),
             Tile(id: 4, title: "Ledger", value: db.ledger(t.ledgerID)?.name ?? "", symbol: "book.closed"),
         ]
+        return items
+    }
+
+    @ViewBuilder private func tiles(_ t: Transaction) -> some View {
+        let items = tileItems(t)
         Section {
             VStack(spacing: 10) {
                 ForEach(0..<(items.count + 1) / 2, id: \.self) { row in
