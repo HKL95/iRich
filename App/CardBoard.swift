@@ -196,6 +196,7 @@ enum CardCatalog {
     static let all: [CardKind] = [
         CardKind.page,
         CardKind.statistics,
+        CardKind.claims,
         CardKind.assets,
         CardKind.live,
     ].flatMap { $0 }

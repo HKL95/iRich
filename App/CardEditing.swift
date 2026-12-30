@@ -10,7 +10,7 @@ enum CardLook {
     private static let looks: [String: (icon: String, color: String)] = [
         "page.summary": ("wallet.bifold", "blue"), "page.budget": ("target", "red"), "page.trend": ("chart.bar", "orange"),
         "page.calendar": ("calendar", "red"), "page.templates": ("bolt", "yellow"), "page.accounts": ("building.columns", "blue"),
-        "page.categories": ("cart", "orange"),
+        "page.categories": ("cart", "orange"), "claims.pending": ("person.badge.clock", "orange"),
         "stats.breakdown": ("chart.pie", "orange"), "stats.number": ("number.square", "purple"),
         "stats.bars": ("chart.bar", "blue"), "stats.pace": ("gauge.with.needle", "orange"), "stats.balance": ("chart.line.uptrend.xyaxis.circle", "teal"),
         "stats.steps": ("stairs", "indigo"), "stats.flow": ("arrow.triangle.branch", "purple"), "stats.shape": ("pentagon", "pink"),
