@@ -279,6 +279,36 @@ final class WalkthroughTests: XCTestCase {
         shoot("settings-reminders")
     }
 
+    func testQuickSettings() {
+        open("more")
+        let dark = app.descendants(matching: .any)["quick-darkMode"].firstMatch
+        XCTAssertTrue(dark.waitForExistence(timeout: 10))
+        let hide = app.descendants(matching: .any)["quick-hideAmounts"].firstMatch
+        hide.tap()
+        XCTAssertEqual(hide.value as? String, "On")
+        shoot("quick-settings")
+        hide.tap()
+        XCTAssertEqual(hide.value as? String, "Off")
+        // Switching computer editing on shows the address and code at once.
+        let computer = app.descendants(matching: .any)["quick-computer"].firstMatch
+        computer.tap()
+        XCTAssertTrue(app.navigationBars["Edit on a computer"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(computer.waitForExistence(timeout: 5))
+        XCTAssertEqual(computer.value as? String, "On")
+        computer.tap()
+        XCTAssertEqual(computer.value as? String, "Off")
+        app.buttons["Edit quick settings"].firstMatch.tap()
+        let add = app.descendants(matching: .any)["add-showPlace"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["remove-showPlace"].firstMatch.waitForExistence(timeout: 5))
+        shoot("quick-settings-edit")
+        app.descendants(matching: .any)["remove-showPlace"].firstMatch.tap()
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertFalse(app.descendants(matching: .any)["quick-showPlace"].exists)
+    }
+
     func testCustomiseTheRecordsPage() {
         open("home")
         app.buttons["Switch ledger"].firstMatch.tap()

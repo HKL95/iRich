@@ -187,7 +187,6 @@ enum MorePage: String, CaseIterable, Identifiable {
 
 struct MoreView: View {
     @Environment(Store.self) private var store
-    @AppStorage("hideAmounts") private var hidden = false
     @State private var path: [MorePage] = []
     @State private var text = ""
     @State private var choosing = false
@@ -216,6 +215,7 @@ struct MoreView: View {
 
     @ViewBuilder private var sections: some View {
         let pins = Layout.shared.pins
+        Section { QuickSettingsCard { path.append(.computer) } }.listRowBackground(Color.cardRow)
         if !pins.isEmpty { Section { grid("Favourites", pins) }.listRowBackground(Color.cardRow) }
         Section {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
@@ -226,7 +226,7 @@ struct MoreView: View {
         }
         Section { grid("Organise", MorePage.organising) }.listRowBackground(Color.cardRow)
         Section { grid("Your data", MorePage.data) }.listRowBackground(Color.cardRow)
-        Section { grid("Settings", MorePage.app, hidesAmounts: true) }.listRowBackground(Color.cardRow)
+        Section { grid("Settings", MorePage.app) }.listRowBackground(Color.cardRow)
     }
 
     /// A planning page with how it stands now.
@@ -250,7 +250,7 @@ struct MoreView: View {
         .accessibilityValue(status ?? "")
     }
 
-    private func grid(_ title: LocalizedStringKey, _ pages: [MorePage], hidesAmounts: Bool = false) -> some View {
+    private func grid(_ title: LocalizedStringKey, _ pages: [MorePage]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             CardTitle(title)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6, alignment: .top), count: 4), spacing: 14) {
@@ -265,24 +265,9 @@ struct MoreView: View {
                     .buttonStyle(PressStyle())
                     .accessibilityLabel(page.title)
                 }
-                if hidesAmounts { hideTile }
             }
         }
         .padding(.vertical, 6)
-    }
-
-    /// Hides or shows every amount, with one tap.
-    private var hideTile: some View {
-        Button { hidden.toggle() } label: {
-            VStack(spacing: 6) {
-                IconBadge(icon: hidden ? "eye.slash" : "eye", color: hidden ? "blue" : "gray", size: 44, style: hidden ? .solid : nil)
-                Text("Hide amounts").font(.caption).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.85)
-            }
-            .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(PressStyle())
-        .accessibilityLabel("Hide amounts")
-        .accessibilityAddTraits(hidden ? [.isToggle, .isSelected] : .isToggle)
     }
 
     private func row(_ page: MorePage) -> some View {
