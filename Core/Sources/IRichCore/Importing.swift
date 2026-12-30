@@ -25,6 +25,8 @@ public struct ImportPreview: Sendable {
     }
     public var rows: [Row] = []
     public var skipped: [Skipped] = []
+    /// What each account holds today, by its name in lower case, when the file says.
+    public var balances: [String: Decimal] = [:]
 }
 
 /// A category that the file uses and iRich doesn't have.
@@ -58,6 +60,8 @@ public struct ImportOptions: Sendable {
     /// What to use in place of a missing category, by `MissingCategory.id`. Categories not listed are created.
     public var categories: [String: UUID] = [:]
     public var rates = RateHistory()
+    /// Balances from the file, by account name in lower case. Accounts the import creates are set to them.
+    public var balances: [String: Decimal] = [:]
     public init() {}
 }
 
@@ -100,7 +104,8 @@ public enum ImportError: LocalizedError {
 }
 
 public extension Database {
-    /// Reads bills exported by iRich, iCost, WeChat Pay, Alipay, or any sheet with clear headings.
+    /// Reads files exported by iRich, iCost, Money Manager, Wallet, Spendee, MoneyWiz, YNAB, Qianji, Suishouji,
+    /// WeChat Pay and Alipay, or any sheet with clear headings.
     func previewImport(_ text: String) throws -> ImportPreview { try previewImport(sheets: [CSV.parse(text)]) }
 
     /// Reads every sheet that has a heading row, such as those of a workbook opened with `XLSX.read`.
@@ -117,18 +122,26 @@ public extension Database {
     private func readSheet(_ table: [[String]], into preview: inout ImportPreview, existing: inout [String: [Transaction]]) throws -> Bool {
         // Written without spaces, in lower case.
         let names: [String: [String]] = [
-            "date": ["date", "time", "transactiondate", "交易时间", "日期", "时间", "交易创建时间"],
-            "kind": ["type", "income/expense", "收/支", "类型", "類型", "收支类型"],
+            "date": ["date", "time", "transactiondate", "postingdate", "交易时间", "日期", "时间", "交易创建时间"],
+            "clock": ["time"],
+            "kind": ["type", "income/expense", "收/支", "类型", "類型", "收支类型", "交易类型"],
             "amount": ["amount", "sum", "value", "金额", "金額", "金额(元)", "金额（元）"],
-            "currency": ["currency", "币种", "幣種", "货币", "貨幣"], "discount": ["discount", "优惠"], "fee": ["fee", "手续费"],
-            "category": ["category", "primarycategory", "first-levelcategory", "分类", "交易分类", "一级分类", "一級分類", "类别"],
-            "sub": ["subcategory", "secondarycategory", "second-levelcategory", "二级分类", "二級分類", "子分类"],
-            "account": ["account", "fromaccount", "account1", "账户", "支付方式", "收/付款方式", "账户1", "賬戶1", "帳戶1"],
+            "outflow": ["outflow", "debit", "debitamount", "withdrawal", "withdrawals"],
+            "inflow": ["inflow", "credit", "creditamount", "deposit", "deposits"],
+            "currency": ["currency", "币种", "幣種", "货币", "貨幣", "账户币种"], "discount": ["discount", "优惠", "优惠券"], "fee": ["fee", "手续费"],
+            "category": ["category", "primarycategory", "first-levelcategory", "categoryname", "分类", "交易分类", "一级分类", "一級分類", "类别"],
+            "sub": ["subcategory", "secondarycategory", "second-levelcategory", "二级分类", "二級分類", "子分类", "子类别"],
+            "group": ["categorygroup"],
+            "account": ["account", "fromaccount", "account1", "wallet", "accounts", "账户", "支付方式", "收/付款方式", "账户1", "賬戶1", "帳戶1"],
             "to": ["toaccount", "account2", "转入账户", "账户2", "賬戶2", "帳戶2"],
             "received": ["received"], "payee": ["payee", "merchant", "交易对方", "商家"],
             "note": ["note", "notes", "memo", "description", "remark", "备注", "備註", "商品", "商品说明"],
-            "tags": ["tags", "tag", "标签", "標籤"], "place": ["place", "location", "address", "地点", "地址"], "ledger": ["ledger", "book", "账本"],
+            "detail": ["description"],
+            "tags": ["tags", "tag", "labels", "标签", "標籤"], "place": ["place", "location", "address", "地点", "地址"], "ledger": ["ledger", "book", "账本"],
             "claim": ["reimbursement"], "refund": ["refund"], "status": ["status", "当前状态", "交易状态"],
+            // Wallet marks both halves of a transfer. MoneyWiz names the other account.
+            "moved": ["transfer"], "reference": ["ref_currency_amount"], "other": ["transfers"],
+            "name": ["name"], "balance": ["currentbalance"],
         ]
         var columns: [String: Int] = [:]
         var headerIndex: Int?
@@ -139,14 +152,24 @@ public extension Database {
             for (key, options) in names {
                 for option in options { if let c = cells.firstIndex(of: option) { found[key] = c; break } }
             }
-            if found["date"] != nil, found["amount"] != nil { columns = found; headerIndex = i; break }
+            if found["date"] != nil, found["amount"] != nil || found["outflow"] != nil && found["inflow"] != nil { columns = found; headerIndex = i; break }
         }
         guard let headerIndex else { return false }
+        // A column can't be two things at once.
+        if columns["clock"] == columns["date"] { columns["clock"] = nil }
+        if columns["detail"] == columns["note"] { columns["detail"] = nil }
 
         let p = periods
-        var formats = ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy/MM/dd HH:mm:ss", "yyyy/MM/dd HH:mm", "yyyy-MM-dd", "yyyy/MM/dd",
-                       "yyyy年MM月dd日 HH:mm:ss", "yyyy年MM月dd日 HH:mm", "yyyy年MM月dd日",
-                       "yyyy.MM.dd", "dd/MM/yyyy HH:mm", "dd/MM/yyyy", "MM/dd/yyyy", "dd MMM yyyy"].map { Database.dateFormat($0, p.calendar) }
+        let formats = ["yyyy年MM月dd日 HH:mm:ss", "yyyy年MM月dd日 HH:mm", "yyyy年MM月dd日", "dd MMM yyyy", "MMM dd, yyyy"].map { Database.dateFormat($0, p.calendar) }
+        let body = table.dropFirst(headerIndex + 1)
+        func column(_ key: String) -> [String] {
+            guard let c = columns[key] else { return [] }
+            return body.compactMap { c < $0.count ? $0[c].trimmingCharacters(in: .whitespacesAndNewlines) : nil }
+        }
+        // 03/04/2026 fits two days, so look for a date in the same file that only fits one.
+        let monthFirst = NumericDate.isMonthFirst(column("date")) ?? (columns["kind"].map { table[headerIndex][$0].lowercased().contains("income/expense") } ?? false)
+        // With no type column, a file that writes money out with a minus writes money in without one.
+        let signed = columns["amount"] == nil || columns["kind"] == nil && column("amount").contains { $0.hasPrefix("-") || $0.hasPrefix("−") }
         func readDate(_ text: String) -> Date? {
             // Excel keeps a date as days since the end of 1899, with the time as a fraction.
             if let days = Double(text) {
@@ -154,11 +177,18 @@ public extension Database {
                 let seconds = (days * 86_400).rounded(), whole = Int(seconds) / 86_400, rest = Int(seconds) % 86_400
                 return p.calendar.date(from: DateComponents(year: 1899, month: 12, day: 30 + whole, hour: rest / 3600, minute: rest / 60 % 60, second: rest % 60))
             }
-            guard let i = formats.firstIndex(where: { $0.date(from: text) != nil }) else { return nil }
-            // One file rarely mixes formats, so try the one that worked first next time.
-            // The day-first ones stay in order, because 03/04/2026 fits more than one.
-            if i > 0, text.prefix(4).allSatisfy(\.isNumber) { formats.insert(formats.remove(at: i), at: 0); return formats[0].date(from: text) }
-            return formats[i].date(from: text)
+            if let date = NumericDate.read(text, monthFirst: monthFirst, calendar: p.calendar) { return date }
+            return formats.lazy.compactMap { $0.date(from: text) }.first
+        }
+
+        // Halves of transfers, which are put together once the whole sheet is read.
+        var legs: [TransferLeg] = []
+        func add(_ entry: ImportPreview.Row) {
+            var entry = entry
+            let match = existing[Self.fingerprint(entry.transaction)]?.popLast()
+            entry.isDuplicate = match != nil
+            if let match, match.source == .imported, lacksDetails(match, entry) { entry.completes = match.id }
+            preview.rows.append(entry)
         }
         for (i, row) in table.enumerated() where i > headerIndex && row.contains(where: { !$0.isEmpty }) {
             func cell(_ key: String) -> String {
@@ -166,32 +196,67 @@ public extension Database {
                 let value = row[c].trimmingCharacters(in: .whitespacesAndNewlines)
                 return value == "/" ? "" : value
             }
-            func number(_ key: String) -> Decimal? {
-                let digits = cell(key).filter { $0.isASCII && ($0.isNumber || $0 == "." || $0 == "-") }
-                // iCost writes some amounts as 28.889999999999997.
-                return digits.isEmpty ? nil : Decimal(string: digits)?.rounded(6)
-            }
-            let id = preview.rows.count + preview.skipped.count
+            func number(_ key: String) -> Decimal? { Self.number(cell(key)) }
+            let id = preview.rows.count + preview.skipped.count + legs.count
             func skip(_ reason: String) {
                 preview.skipped.append(.init(id: id, line: i + 1, reason: reason, text: row.filter { !$0.isEmpty }.joined(separator: " · ")))
             }
-            guard let date = readDate(cell("date")) else { skip(tr("The date could not be read")); continue }
-            guard let raw = number("amount"), raw != 0 else { skip(tr("There is no amount")); continue }
+            // MoneyWiz starts each account with a line that holds its balance.
+            if cell("date").isEmpty, !cell("name").isEmpty, let balance = number("balance") {
+                preview.balances[cell("name").lowercased()] = balance
+                continue
+            }
+            var when = cell("date")
+            if !cell("clock").isEmpty, !when.contains(":") { when += " " + cell("clock") }
+            guard let date = readDate(when) else { skip(tr("The date could not be read")); continue }
+            var amount = number("amount")
+            if columns["amount"] == nil, number("inflow") != nil || number("outflow") != nil { amount = abs(number("inflow") ?? 0) - abs(number("outflow") ?? 0) }
+            guard let raw = amount, raw != 0 else { skip(tr("There is no amount")); continue }
             // Closed or refunded orders never took any money.
             if ["交易关闭", "已全额退款"].contains(where: cell("status").contains) { skip(tr("The order was closed or refunded")); continue }
             // WeChat writes "/" for moves between your own balances, which are neither income nor expense.
             if let c = columns["kind"], c < row.count, row[c].trimmingCharacters(in: .whitespaces) == "/" { skip(tr("Neither income nor expense")); continue }
-            let kindText = cell("kind").lowercased()
+
+            var sub = cell("sub"), top = cell("category"), account = cell("account"), to = cell("to")
+            if columns["group"] != nil {
+                // YNAB, whose "Inflow" group only holds money waiting to be budgeted.
+                (top, sub) = cell("group") == "Inflow" ? ("", "") : (cell("group"), cell("category"))
+                if top.isEmpty { (top, sub) = (sub, "") }
+            } else if sub.isEmpty {
+                let path = top.replacingOccurrences(of: " ► ", with: "\n").replacingOccurrences(of: columns["other"] == nil ? "\n" : " > ", with: "\n")
+                    .split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+                if path.count > 1 { (top, sub) = (path[0], path[1...].joined(separator: " ")) }
+            }
+
+            let kindText = cell("kind").lowercased(), word = kindText.filter { !$0.isWhitespace }
             let claimed = ICostType(kindText)
+            // Which way money went in one half of a transfer, and the account at the other end if the file says.
+            var leg: (out: Bool, other: String)?
+            if ["transfer-out", "outgoingtransfer"].contains(word) { leg = (true, to.isEmpty && word == "transfer-out" ? top : to) }
+            else if ["transfer-in", "incomingtransfer"].contains(word) { leg = (false, to.isEmpty && word == "transfer-in" ? top : to) }
+            else if cell("moved").lowercased() == "true" { leg = (!kindText.contains("income") && !(kindText.isEmpty && raw > 0), "") }
+            else if !cell("other").isEmpty { leg = (raw < 0, cell("other")) }
+            else if cell("payee").hasPrefix("Transfer : ") { leg = (raw < 0, String(cell("payee").dropFirst("Transfer : ".count))) }
+
+            // Money Manager and YNAB set a balance with a record of its own, which is not spending.
+            let isAdjustment = ["modifiedbal.", "余额调整", "餘額調整"].contains(top.filter { !$0.isWhitespace }.lowercased())
+                || ["余额变更", "负债变更", "债权变更"].contains(word) || cell("payee") == "Starting Balance"
+
             let kind: TransactionKind
-            if let claimed { kind = claimed.kind }
+            if leg != nil { kind = .transfer }
+            else if let claimed { kind = claimed.kind }
+            else if word == "报销" { kind = .expense }
+            else if isAdjustment, !kindText.contains("expense"), !kindText.contains("支出"), !kindText.contains("income"), !kindText.contains("收入") {
+                kind = raw < 0 ? .expense : .income
+            }
             else if ["transfer", "转账", "轉賬", "轉帳"].contains(where: kindText.contains) { kind = .transfer }
             else if kindText.contains("income") || kindText.contains("收入") { kind = .income }
-            else if kindText.contains("expense") || kindText.contains("支出") { kind = .expense }
+            else if kindText.contains("expense") || kindText.contains("支出") || word == "exp." { kind = .expense }
+            else if signed { kind = raw < 0 ? .expense : .income }
             else if kindText.isEmpty { kind = raw < 0 || columns["kind"] == nil && !cell("amount").hasPrefix("+") ? .expense : .income }
             else { skip(tr("The type isn't income, expense or transfer")); continue }
 
-            let from = accounts.first { $0.name.caseInsensitiveCompare(cell("account")) == .orderedSame }
+            let from = accounts.first { $0.name.caseInsensitiveCompare(account) == .orderedSame }
             var currency = cell("currency").isEmpty ? from?.currency ?? settings.baseCurrency : cell("currency").uppercased()
             if ["人民币", "人民幣", "RMB"].contains(currency) { currency = "CNY" }
             guard currency.count == 3, currency.allSatisfy({ $0.isASCII && $0.isLetter }) else { skip(tr("The currency isn't a code such as SGD")); continue }
@@ -199,13 +264,13 @@ public extension Database {
             t.discount = min(max(number("discount") ?? 0, 0), abs(raw))
             t.fee = max(number("fee") ?? 0, 0)
             t.toAmount = kind == .transfer ? number("received") : nil
-            t.payee = cell("payee")
-            t.note = cell("note")
+            t.payee = leg == nil ? cell("payee") : ""
+            t.note = [cell("note"), cell("detail")].filter { !$0.isEmpty }.joined(separator: " · ")
             t.tags = cell("tags").split(whereSeparator: { "#,，;".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             t.place = cell("place")
             if kind == .expense, let claim = ClaimState(rawValue: cell("claim").lowercased()) { t.claim = claim }
+            if word == "报销" { t.claim = .pending }
             t.source = .imported
-            var sub = cell("sub"), top = cell("category"), account = cell("account")
             switch claimed {
             case .claimed: t.claim = .settled
             case .pending: t.claim = .pending
@@ -222,16 +287,41 @@ public extension Database {
                 if t.note.isEmpty { t.note = claimed == .surplus ? tr("Reimbursed above cost") : tr("Not reimbursed") }
             case .repayment, nil: break
             }
+            if isAdjustment {
+                t.excludeFromStats = true
+                t.excludeFromBudget = true
+                (top, sub) = ("", "")
+                if t.note.isEmpty { t.note = tr("Balance adjustment") }
+            }
             // Transfers have no category in iRich. iCost names one all the same.
             if kind == .transfer { (top, sub) = ("", "") }
-            let match = existing[Self.fingerprint(t)]?.popLast()
-            var row = ImportPreview.Row(id: id, transaction: t, categoryName: sub.isEmpty ? top : sub, parentName: sub.isEmpty ? "" : top,
-                                        accountName: account, toAccountName: cell("to"), ledgerName: cell("ledger"),
-                                        isRepayment: claimed == .repayment, isDuplicate: match != nil)
-            if let match, match.source == .imported, lacksDetails(match, row) { row.completes = match.id }
-            preview.rows.append(row)
+            var entry = ImportPreview.Row(id: id, transaction: t, categoryName: sub.isEmpty ? top : sub, parentName: sub.isEmpty ? "" : top,
+                                          accountName: account, toAccountName: to, ledgerName: cell("ledger"),
+                                          isRepayment: claimed == .repayment, isDuplicate: false)
+            if let leg {
+                entry.toAccountName = ""
+                legs.append(TransferLeg(row: entry, out: leg.out, other: leg.other, reference: number("reference").map(abs)))
+            } else {
+                add(entry)
+            }
         }
+        for entry in TransferLeg.join(legs) { add(entry) }
+        preview.rows.sort { $0.id < $1.id }
         return true
+    }
+
+    /// Reads "1,234.50", "S$ -12" and "1.234,50".
+    static func number(_ text: String) -> Decimal? {
+        var digits = text.replacingOccurrences(of: "−", with: "-").filter { $0.isASCII && ($0.isNumber || ".,-".contains($0)) }
+        // A comma followed by one or two digits at the end is the decimal point.
+        if let comma = digits.lastIndex(of: ","), (2...3).contains(digits.distance(from: comma, to: digits.endIndex)),
+           digits.firstIndex(of: ".").map({ $0 < comma }) ?? (digits.firstIndex(of: ",") == comma) {
+            digits = digits.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".")
+        }
+        // Money Manager writes large amounts as 1.5E7.
+        let plain = text.wholeMatch(of: #/-?\d+(\.\d+)?[Ee][+-]?\d+/#) != nil ? text : digits.replacingOccurrences(of: ",", with: "")
+        // iCost writes some amounts as 28.889999999999997.
+        return plain.isEmpty ? nil : Decimal(string: plain)?.rounded(6)
     }
 
     /// The record types that only iCost has. Its other types are plain expenses, income and transfers.
@@ -345,6 +435,7 @@ public extension Database {
         let planned = options.accounts.isEmpty ? importAccounts(in: rows) : options.accounts
         let plans = Dictionary(planned.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         var changed: [UUID: Transaction] = [:]
+        let used = Set(transactions.flatMap { [$0.accountID, $0.toAccountID] })
 
         for plan in planned where !plan.isNew && plan.canChangeCurrency {
             guard let i = accounts.firstIndex(where: { $0.name.lowercased() == plan.id }), accounts[i].currency != plan.currency else { continue }
@@ -428,6 +519,12 @@ public extension Database {
             transactions.append(fixingAmounts(t, options.rates))
             result.transactions.insert(t.id)
         }
+        // Only for accounts nobody has used yet: any other may already be right.
+        for account in accounts where result.accounts.contains(account.id) || account.openingBalance == 0 && !used.contains(account.id) {
+            guard let balance = options.balances[account.name.lowercased()] else { continue }
+            if !result.accounts.contains(account.id) { result.changedAccounts.append(account) }
+            matchBalance(account.id, to: balance)
+        }
         result.changedTransactions = Array(changed.values)
         return result
     }
@@ -472,7 +569,10 @@ public extension Database {
         delete(result.transactions)
         let before = Dictionary(uniqueKeysWithValues: result.changedTransactions.map { ($0.id, $0) })
         for i in transactions.indices { if let old = before[transactions[i].id] { transactions[i] = old } }
-        for old in result.changedAccounts { if let i = accounts.firstIndex(where: { $0.id == old.id }) { accounts[i].currency = old.currency } }
+        // Backwards, so an account changed twice ends up as it was at first.
+        for old in result.changedAccounts.reversed() {
+            if let i = accounts.firstIndex(where: { $0.id == old.id }) { (accounts[i].currency, accounts[i].openingBalance) = (old.currency, old.openingBalance) }
+        }
         let records = transactions + templates.map(\.transaction) + recurring.map(\.template)
         let loans = accounts.compactMap(\.loan)
         let usedAccounts = Set(records.flatMap { [$0.accountID, $0.toAccountID] } + installments.map(\.accountID) + savings.map(\.accountID)
