@@ -99,9 +99,8 @@ struct AccountsBar: View {
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "line.3.horizontal.decrease").font(.subheadline)
+                    // The order is shown in the menu. Both words together don't fit beside the other two buttons.
                     Text(grouping.listTitle).fontWeight(.semibold)
-                    Text(verbatim: "·").foregroundStyle(.secondary)
-                    Text(sort.title).foregroundStyle(.secondary)
                 }
                 .font(.subheadline).lineLimit(1).minimumScaleFactor(0.8)
                 .padding(.horizontal, 14).frame(height: 38)
