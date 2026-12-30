@@ -23,7 +23,10 @@ struct AccountArrangeView: View {
                     }
                     .pickerStyle(.segmented)
                 } footer: {
-                    Text(typesOnly ? "Drag a type to change where its group shows." : "Drag ≡ to change the order. Drop an account under another type to move it there.")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(typesOnly ? "Drag a type to change where its group shows." : "Drag ≡ to change the order. Drop an account under another type to move it there.")
+                        if let name = db.ledger(ledger)?.name { Text("This order is for \(name) only. A change of type applies to every ledger.") }
+                    }
                 }
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
@@ -98,13 +101,13 @@ struct AccountArrangeView: View {
 
     private func save(_ shelves: [AccountShelf]) {
         var after = store.db
-        let left = after.shelve(shelves)
+        let left = after.shelve(shelves, in: ledger)
         let moved = after.accounts.filter { a in store.db.account(a.id).map { $0.heading != a.heading } ?? false }
         // Only a change of type is worth an undo. A new order is put right by dragging again.
         if let account = moved.first {
-            store.change(undo: String(localized: "Moved to \(account.heading)")) { $0.shelve(shelves) }
+            store.change(undo: String(localized: "Moved to \(account.heading)")) { $0.shelve(shelves, in: ledger) }
         } else {
-            store.change { $0.shelve(shelves) }
+            store.change { $0.shelve(shelves, in: ledger) }
         }
         if !left.isEmpty { problem = cantMove(left) }
     }

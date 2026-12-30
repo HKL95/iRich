@@ -183,7 +183,7 @@ struct AccountsView: View {
         let reorder: ((IndexSet, Int) -> Void)? = grouping != .heading || sort != .own ? nil : { from, to in
             var ids = list.map(\.id)
             ids.move(fromOffsets: from, toOffset: to)
-            store.change { $0.arrange(ids) }
+            store.change { $0.arrange(ids, in: ledger) }
         }
         return ForEach(list) { account in
             NavigationLink { AccountDetail(id: account.id) } label: { AccountRow(account: account, balance: balances[account.id] ?? 0) }

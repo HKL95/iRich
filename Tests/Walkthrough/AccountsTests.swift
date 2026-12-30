@@ -92,6 +92,42 @@ final class AccountsTests: XCTestCase {
         choose("All ledgers")
     }
 
+    /// Arranging one ledger leaves the others alone.
+    func testOrderByLedger() {
+        app = XCUIApplication()
+        app.launchArguments = ["-demo", "-screen", "accounts", "-appearance", "light", "-AppleLanguages", "(en)", "-twoLedgers"]
+        app.launch()
+        XCTAssertTrue(app.buttons["accounts-ledger"].waitForExistence(timeout: 10))
+        let handles = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
+        /// Opens the arrange page for a ledger, on its types.
+        func arrange(_ ledger: String) {
+            top()
+            app.buttons["accounts-ledger"].firstMatch.tap()
+            app.buttons[ledger].firstMatch.tap()
+            find(app.buttons["arrange-accounts"].firstMatch).tap()
+            XCTAssertTrue(app.navigationBars["Arrange accounts"].waitForExistence(timeout: 5))
+            app.buttons["Types only"].firstMatch.tap()
+            XCTAssertTrue(handles.element(boundBy: 1).waitForExistence(timeout: 5))
+        }
+        func done() {
+            app.buttons["arrange-accounts-done"].firstMatch.tap()
+            XCTAssertTrue(app.navigationBars["Arrange accounts"].waitForNonExistence(timeout: 5))
+        }
+        arrange("Work")
+        let first = handles.element(boundBy: 0).label, second = handles.element(boundBy: 1).label
+        handles.element(boundBy: 1).press(forDuration: 0.6, thenDragTo: handles.element(boundBy: 0), withVelocity: .slow, thenHoldForDuration: 0.3)
+        sleep(1)
+        XCTAssertEqual(handles.element(boundBy: 0).label, second)
+        shoot("assets-arrange-ledger")
+        done()
+        arrange("All ledgers")
+        XCTAssertEqual(handles.element(boundBy: 0).label, first, "The other ledgers keep their order")
+        done()
+        arrange("Work")
+        XCTAssertEqual(handles.element(boundBy: 0).label, second, "The ledger keeps its own order")
+        done()
+    }
+
     func testAccountsAsCharts() {
         open()
         resetCards()
