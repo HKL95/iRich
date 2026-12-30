@@ -190,6 +190,7 @@ struct ClaimSheet: View {
     var body: some View {
         NavigationStack {
             Form { Group {
+                ClaimFacts(expense: expense)
                 Section {
                     AmountField(title: "Received (\(expense.currency))", value: $amount)
                     AccountPicker(title: "Received into", selection: $account)
@@ -223,6 +224,7 @@ struct ClaimSheet: View {
             }
             .onAppear { amount = owed; account = expense.accountID }
         }
+        .presentationDetents([.large])
     }
 }
 

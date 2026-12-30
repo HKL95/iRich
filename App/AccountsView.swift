@@ -13,6 +13,7 @@ struct AccountsView: View {
     @State private var showHidden = false
     @State private var text = ""
     @State private var editing: Account?
+    @State private var arranging = false
     @AppStorage("hideAmounts") private var hidesAmounts = false
     /// Headings the user folded away, one per line.
     @AppStorage("foldedGroups") private var folded = ""
@@ -47,7 +48,7 @@ struct AccountsView: View {
                     CardRows(board: .accounts)
                 }
                 if !visible.isEmpty {
-                    Section { AccountsBar(style: style, grouping: $grouping, sort: $sort, chooseStyle: { choosingStyle = true }, arrange: { page = .types }).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
+                    Section { AccountsBar(style: style, grouping: $grouping, sort: $sort, chooseStyle: { choosingStyle = true }, arrange: arrange).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
                 }
                 if style == .pie || style == .blocks, !visible.isEmpty {
                     AccountsSplitSection(accounts: visible, grouping: grouping, balances: balances, isPie: style == .pie) { page = .account($0) }
@@ -121,6 +122,7 @@ struct AccountsView: View {
                 }
             }
             .sheet(item: $choosing) { LedgerAccountsView(ledger: $0.id) }
+            .sheet(isPresented: $arranging) { AccountArrangeView(ledger: ledger) }
             .sheet(isPresented: $choosingStyle) { AccountsStylePicker(style: $style, accounts: visible, grouping: grouping) }
             .sheet(isPresented: $adding) { AccountEditor(account: nil) }
             .sheet(item: $editing) { AccountEditor(account: $0) }
@@ -128,6 +130,13 @@ struct AccountsView: View {
             .task(id: db.brandsInUse) { await Logos.shared.want(db.brandsInUse) }
         }
         .environment(\.accountLedger, ledger)
+    }
+
+    /// The page then shows what was arranged: the user's types, in the user's order.
+    private func arrange() {
+        grouping = .heading
+        sort = .own
+        arranging = true
     }
 
     private var ledgerMenu: some View {
@@ -247,6 +256,7 @@ struct AccountsView: View {
     }
 
     @ViewBuilder private func menu(_ account: Account) -> some View {
+        Button("Arrange", systemImage: "arrow.up.arrow.down", action: arrange)
         Menu("Move to…", systemImage: "folder") { HomeChoices { home in Layout.shared.animate { problem = moveAccounts([account.id], to: home, in: store) } } }
         actions(account)
     }

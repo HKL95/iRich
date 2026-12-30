@@ -561,6 +561,20 @@ enum Demo {
                 db.accounts.append(account)
             }
         }
+        // For pictures and tests of the Claims page: more claims over several months, and one already paid back.
+        if ProcessInfo.processInfo.arguments.contains("-manyClaims") {
+            let more: [(String, String, String, Int)] = [("Team dinner", "Eating out", "186.40", 3), ("Taxi to airport", "Public transport", "42.00", 34),
+                                                         ("Conference flight", "Flights", "612.00", 41), ("Office supplies", "Groceries", "73.90", 68), ("Parking", "Public transport", "18.00", 72)]
+            for (note, name, amount, daysAgo) in more {
+                var t = Transaction(ledgerID: ledger, kind: .expense, amount: Decimal(string: amount)!, currency: "SGD", date: ago(daysAgo))
+                t.categoryID = category(name); t.accountID = card.id; t.claim = .pending; t.note = note
+                db.transactions.append(t)
+            }
+            var repaid = Transaction(ledgerID: ledger, kind: .expense, amount: 96, currency: "SGD", date: ago(20))
+            repaid.categoryID = category("Eating out"); repaid.accountID = card.id; repaid.claim = .pending; repaid.note = "Client lunch"
+            db.transactions.append(repaid)
+            db.settleClaim(repaid.id, received: 96, to: bank.id, shortfall: .keepPending, date: ago(5))
+        }
         // Many categories, a few very large and most very small, as real records often are.
         if ProcessInfo.processInfo.arguments.contains("-uneven") {
             for (i, one) in db.topCategories(.expense).enumerated() {
