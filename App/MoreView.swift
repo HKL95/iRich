@@ -713,6 +713,7 @@ struct ExportView: View {
     @State private var filtering = false
     @State private var interval = DateInterval(start: Calendar.current.startOfDay(for: Date().addingTimeInterval(-30 * 86400)), end: Calendar.current.startOfDay(for: Date().addingTimeInterval(86400)))
     @State private var file: ShareFile?
+    @State private var target = ExportTarget.iRich
 
     private var records: [Transaction] {
         (filter == SearchFilter() ? store.db.transactions : store.db.search(filter)).filter { t in
@@ -733,13 +734,11 @@ struct ExportView: View {
                 LabeledContent("Records", value: "\(records.count)")
             }
             Section {
-                Button("Export to Excel", systemImage: "tablecells") {
-                    file = .make("iRich-\(Store.stamp("yyyy-MM-dd")).xlsx", XLSX.write(store.db.exportRows(records), numberColumns: [2, 4, 5, 10]))
-                }
-                Button("Export to CSV", systemImage: "doc.text") {
-                    // The mark at the start tells Excel the file is UTF-8.
-                    file = .make("iRich-\(Store.stamp("yyyy-MM-dd")).csv", Data(("\u{FEFF}" + CSV.write(store.db.exportRows(records))).utf8))
-                }
+                Picker("Made for", selection: $target) { ForEach(ExportTarget.allCases, id: \.self) { Text($0.title).tag($0) } }
+            } footer: { Text(target.help) }
+            Section {
+                if target.allowsExcel { Button("Export to Excel", systemImage: "tablecells") { export(excel: true) } }
+                Button(target == .moneyManager ? "Export to TSV" : "Export to CSV", systemImage: "doc.text") { export(excel: false) }
             }
             .disabled(records.isEmpty)
         }.listRowBackground(Color.cardRow) }
@@ -747,6 +746,33 @@ struct ExportView: View {
         .navigationTitle("Export")
         .sheet(isPresented: $filtering) { FilterSheet(filter: $filter) }
         .sheet(item: $file) { ShareSheet(url: $0.url) }
+    }
+
+    private func export(excel: Bool) {
+        let made = store.db.exportFile(records, for: target, excel: excel)
+        file = .make("iRich-\(Store.stamp("yyyy-MM-dd")).\(made.fileExtension)", made.data)
+    }
+}
+
+private extension ExportTarget {
+    var title: String {
+        switch self {
+        case .iRich: "iRich"
+        case .iCost: "iCost"
+        case .moneyManager: "Money Manager"
+        case .qianji: String(localized: "Qianji")
+        case .signed: String(localized: "Other apps")
+        }
+    }
+
+    var help: LocalizedStringKey {
+        switch self {
+        case .iRich: "Every detail, for spreadsheets and for importing into iRich again."
+        case .iCost: "The columns of iCost's import template."
+        case .moneyManager: "The columns of Money Manager's import template, as tab-separated text."
+        case .qianji: "The columns of Qianji's import template."
+        case .signed: "One line for each account, with money out as a minus. For MoneyWiz, Wallet, Spendee and other apps that let you match columns."
+        }
     }
 }
 

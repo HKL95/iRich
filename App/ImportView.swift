@@ -33,19 +33,26 @@ struct ImportView: View {
                     }
                 }
             } footer: {
-                if done == nil { Text("Works with Excel and CSV files from iCost and iRich, bills from WeChat Pay and Alipay, and any sheet that has Date and Amount headings.") }
+                if done == nil { Text("Works with Excel, CSV and TSV files from iCost, Money Manager, Wallet, Spendee, MoneyWiz, YNAB, Qianji, Suishouji and iRich, bills from WeChat Pay and Alipay, bank statements, and any sheet that has Date and Amount headings.") }
             }
             if let preview { summary(preview) } else {
                 Section {
                     NavigationLink { MatchBalancesView(names: done == nil ? nil : importedAccounts) } label: { Label("Match account balances", systemImage: "equal.circle") }
                 } footer: {
-                    Text("Do this after importing from iCost. Its file leaves balances out, so account totals are wrong until you type them in.")
+                    Text("Do this after importing from another app. Most files leave balances out, so account totals can be wrong until you type them in.")
                 }
                 if done == nil {
-                    Section("Moving from iCost") {
-                        Text("1. In iCost, open Settings, then Bill Export, and export all your records.")
+                    Section("Moving from another app") {
+                        Text("1. In the other app, export all your records as Excel or CSV.")
                         Text("2. Save the file to the Files app.")
                         Text("3. Choose it here. You can look through the records before anything is saved.")
+                    }
+                    Section("Where to export") {
+                        LabeledContent("iCost", value: String(localized: "Settings, Bill Export"))
+                        LabeledContent("Money Manager", value: String(localized: "More, Backup, export to Excel"))
+                        LabeledContent("YNAB", value: String(localized: "Export the budget, then use the Register file"))
+                        LabeledContent("MoneyWiz", value: String(localized: "Export to CSV"))
+                        Text("In other apps, look for Export in the settings.")
                     }
                 }
             }
@@ -155,8 +162,10 @@ struct ImportView: View {
         store.change { done = $0.importRows(rows, options) }
         let updated = rows.filter { $0.completes != nil }.count
         message = String(localized: "\(rows.count - updated) records imported.") + (updated > 0 ? " " + String(localized: "\(updated) records updated.") : "")
+        // Balances that came with the file need no typing.
+        let known = !options.balances.isEmpty && options.accounts.allSatisfy { options.balances[$0.id] != nil }
         preview = nil
-        matching = !options.accounts.isEmpty
+        matching = !options.accounts.isEmpty && !known
     }
 
     private func read(_ url: URL) {
@@ -176,6 +185,7 @@ struct ImportView: View {
                 var options = ImportOptions()
                 options.ledgerID = db.settings.defaultLedgerID
                 options.accounts = accounts
+                options.balances = found.balances
                 let base = db.settings.baseCurrency
                 let foreign = Set(found.rows.map(\.transaction.currency) + accounts.map(\.currency)).subtracting([base]).sorted()
                 if !foreign.isEmpty, let first = found.rows.map(\.transaction.date).min() {
@@ -200,7 +210,9 @@ struct ImportView: View {
         if XLSX.isWorkbook(data) { return try db.previewImport(sheets: XLSX.read(data)) }
         // Alipay saves its bills in an older Chinese encoding.
         let gb18030 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
-        guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: gb18030) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
+        // Excel saves "Unicode text" as UTF-16, which starts with a mark of its own.
+        let wide = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
+        guard let text = (wide ? String(data: data, encoding: .utf16) : nil) ?? String(data: data, encoding: .utf8) ?? String(data: data, encoding: gb18030) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
         return try db.previewImport(text)
     }
 }
@@ -271,7 +283,7 @@ struct MatchBalancesView: View {
         let accounts = db.accounts.filter { !$0.archived && $0.type != .allowance && names?.contains($0.name.lowercased()) ?? true }.sorted { $0.order < $1.order }
         Form { Group {
             Section {} footer: {
-                Text("Type the balance iCost shows for each account today. iCost's file leaves balances out, so iRich can't know them.")
+                Text("Type the balance your old app shows for each account today. Its file leaves balances out, so iRich can't know them.")
             }
             Section {
                 ForEach(accounts) { account in
@@ -287,7 +299,7 @@ struct MatchBalancesView: View {
                         }
                         Spacer()
                         if saved.contains(account.id), value == nil { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityLabel("Balance matched") }
-                        TextField(isDebt(account) ? "Amount owed" : "Balance in iCost", text: Binding(get: { entered[account.id] ?? "" }, set: { entered[account.id] = $0 }))
+                        TextField(isDebt(account) ? "Amount owed" : "Balance today", text: Binding(get: { entered[account.id] ?? "" }, set: { entered[account.id] = $0 }))
                             .keyboardType(.numbersAndPunctuation)
                             .multilineTextAlignment(.trailing)
                             .frame(maxWidth: 140)
@@ -298,9 +310,9 @@ struct MatchBalancesView: View {
             }
             Section {
                 Toggle("Leave older records out of balances", isOn: $leavesOutOlder)
-                if leavesOutOlder { DatePicker("Started using iCost", selection: $start, in: ...Date(), displayedComponents: .date) }
+                if leavesOutOlder { DatePicker("Started using the old app", selection: $start, in: ...Date(), displayedComponents: .date) }
             } footer: {
-                Text("Records you added to iCost for days before you started using it, such as old salaries, don't change the balance there. iRich keeps them in your statistics and leaves them out of the balance too.")
+                Text("In iCost, records added for days before you started using it, such as old salaries, don't change the balance. iRich keeps them in your statistics and can leave them out of the balance too.")
             }
         }.listRowBackground(Color.cardRow) }
         .listLook()
