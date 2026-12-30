@@ -242,7 +242,8 @@ final class ShortcutsTests: XCTestCase {
         let food = try XCTUnwrap(try await CategoryQuery().entities(matching: "Food").first)
         var find = FindCategoryIntent()
         find.text = "food"
-        XCTAssertEqual(try await find.perform().value?.id, food.id)
+        let foundCategory = try await find.perform().value
+        XCTAssertEqual(foundCategory?.id, food.id)
 
         find = FindCategoryIntent()
         find.text = "Nothing like this"
@@ -250,11 +251,14 @@ final class ShortcutsTests: XCTestCase {
 
         var account = FindAccountIntent()
         account.text = store.db.accounts[0].name
-        XCTAssertEqual(try await account.perform().value?.id, store.db.accounts[0].id)
+        let foundAccount = try await account.perform().value
+        XCTAssertEqual(foundAccount?.id, store.db.accounts[0].id)
 
         let currency = FindCurrencyIntent()
         currency.currency = CurrencyEntity(id: "USD", name: "US Dollar")
-        XCTAssertEqual(try await currency.perform().value, "USD")
-        XCTAssertFalse(try await CurrencyQuery().entities(matching: "dollar").isEmpty)
+        let code = try await currency.perform().value
+        XCTAssertEqual(code, "USD")
+        let matches = try await CurrencyQuery().entities(matching: "dollar")
+        XCTAssertFalse(matches.isEmpty)
     }
 }
