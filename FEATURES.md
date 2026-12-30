@@ -72,6 +72,7 @@ The lists come from each app's App Store page and iCost's help site.
 | Tag groups, colours and archiving | Yes | Not listed |
 | Emoji and photos as icons | Yes | Not listed |
 | Subcategories with icons of their own, found from the name, shown in groups on a new record | Not listed | Not listed |
+| Customisable one-tap switches at the top of More | Not listed | Not listed |
 | Account search and folding groups | Yes | Not listed |
 | Accounts page made of cards: net worth, what you own as a ring, bars or blocks, growth over time, balances compared, gain each month, money in and out, assets and debts, what moved, credit used, cards to pay, lent and borrowed, one account. Add, fold, resize and reorder them | Not listed | Not listed |
 | Accounts as compact group cards, tiles, bank cards, a list, one pie, a pie for each group, blocks or bars, converted to the main currency, grouped by type, bank or currency, and sorted by name, amount or last use | Not listed | Not listed |
