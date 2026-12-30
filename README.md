@@ -79,6 +79,10 @@ Branches named `claude/**` are built and tested without publishing. Changes to `
 
 `Scripts/release.py` writes the release notes and `apps.json`. The notes come from the `- ` lines in the commit on `main`.
 
+### Releasing
+
+Every release updates this README. Before a release, check the Features list, the Install and Updates sections, and the screenshots against what changed, and update [FEATURES.md](FEATURES.md) to match. Put the README update in the same change as the release, so the README is never behind the published version. A change that only edits `.md` files doesn't start a build, so a README-only change won't publish a release by itself.
+
 ### Opening the project
 
 On a Mac:
