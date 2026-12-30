@@ -53,9 +53,9 @@ public extension Database {
         return shelves + kinds.filter { !used.contains($0.name) }.map { AccountShelf(heading: $0.name, ids: []) }
     }
 
-    /// Saves types and accounts in this order, moving accounts that changed type. Returns those that couldn't move.
+    /// Saves types and accounts in this order, for one ledger or for all, moving accounts that changed type everywhere. Returns those that couldn't move.
     @discardableResult
-    mutating func shelve(_ shelves: [AccountShelf]) -> [Account] {
+    mutating func shelve(_ shelves: [AccountShelf], in ledger: UUID? = nil) -> [Account] {
         // Looked up before anything moves, because a type that only its accounts name is gone once they leave.
         let moves = shelves.map { shelf in
             (ids: Set(shelf.ids.filter { id in account(id).map { $0.heading != shelf.heading } ?? false }),
@@ -63,7 +63,7 @@ public extension Database {
         }
         var left: [Account] = []
         for move in moves where !move.ids.isEmpty { left += self.move(move.ids, to: move.home) }
-        arrange(shelves.flatMap(\.ids))
+        arrange(shelves.flatMap(\.ids), in: ledger)
         return left
     }
 }

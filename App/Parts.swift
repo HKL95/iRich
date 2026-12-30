@@ -98,7 +98,7 @@ struct AccountPicker: View {
     var body: some View {
         Picker(title, selection: $selection) {
             Text(none).tag(UUID?.none)
-            ForEach(store.db.accounts.filter { !$0.archived || $0.id == selection }.sorted { $0.order < $1.order }) { a in
+            ForEach(store.db.ordered(for: store.db.settings.defaultLedgerID).accounts.filter { !$0.archived || $0.id == selection }.sorted { $0.order < $1.order }) { a in
                 IconLabel(a.name, a.icon).tag(Optional(a.id))
             }
         }
