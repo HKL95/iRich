@@ -138,6 +138,9 @@ final class LiveCardsTests: XCTestCase {
         panel.tap()
         sleep(1)
         shoot("panel-next")
+        panel.tap()
+        sleep(1)
+        shoot("panel-third")
         panel.press(forDuration: 1.2)
         // Longer than a slide stays, so a turn while the menu is open shows up here.
         sleep(6)
