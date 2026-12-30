@@ -68,7 +68,9 @@ final class ClaimsTests: XCTestCase {
         XCTAssertTrue(month.isSelected)
         shoot("claims-month-selected")
         month.tap()
-        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label MATCHES 'Mark [0-9]+ as paid back'")).firstMatch.exists, "Tapping again clears the month")
+        // The bar stays with its button disabled at zero, so check the month and the count rather than the button's presence.
+        XCTAssertFalse(month.isSelected, "Tapping again clears the month")
+        XCTAssertTrue(app.buttons["Mark 0 as paid back"].waitForExistence(timeout: 5), "No claims are picked after clearing the month")
     }
 
     func testClaimsCard() {
