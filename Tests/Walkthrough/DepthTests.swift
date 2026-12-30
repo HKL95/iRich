@@ -187,4 +187,39 @@ final class DepthTests: XCTestCase {
         XCTAssertFalse(app.buttons["tram"].exists)
         shoot("deep-icons")
     }
+
+    func testSwipeAndSelectToDeleteCategories() {
+        open("more")
+        find(app.buttons["Categories"].firstMatch).tap()
+        app.buttons["Show subcategories of Food"].firstMatch.tap()
+        let groceries = app.staticTexts["Groceries"].firstMatch
+        XCTAssertTrue(groceries.waitForExistence(timeout: 5), seen)
+        groceries.swipeLeft(velocity: .slow)
+        shoot("categories-swipe")
+        // A full swipe may already have deleted it.
+        if app.buttons["Delete"].firstMatch.waitForExistence(timeout: 2) { app.buttons["Delete"].firstMatch.tap() }
+        XCTAssertTrue(groceries.waitForNonExistence(timeout: 5), seen)
+        app.buttons["Undo"].firstMatch.tap()
+        XCTAssertTrue(groceries.waitForExistence(timeout: 5), seen)
+        app.buttons["Select"].firstMatch.tap()
+        groceries.tap()
+        app.staticTexts["Eating out"].firstMatch.tap()
+        shoot("categories-select")
+        app.buttons["Delete 2"].firstMatch.tap()
+        // Records are filed in them, so it asks first. The question sits in its own sheet, not in the page.
+        let ask = app.sheets.buttons["Delete 2"].firstMatch
+        if ask.waitForExistence(timeout: 3) { ask.tap() }
+        XCTAssertTrue(groceries.waitForNonExistence(timeout: 8), seen)
+    }
+
+    func testEditACategoryWhileRecording() {
+        open("home")
+        app.buttons["Add record"].firstMatch.tap()
+        let coffee = app.buttons["Coffee & snacks"].firstMatch
+        XCTAssertTrue(coffee.waitForExistence(timeout: 5), seen)
+        coffee.press(forDuration: 1.2)
+        app.buttons["Edit"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Edit category"].waitForExistence(timeout: 5), seen)
+        shoot("categories-edit-while-recording")
+    }
 }

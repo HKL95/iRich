@@ -73,6 +73,9 @@ struct EntryView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                if !isNew, onDone == nil {
+                    ToolbarItem(placement: .primaryAction) { Button("Delete record", systemImage: "trash", role: .destructive, action: delete).tint(.red) }
+                }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).bold() }
             }
             .onChange(of: t.kind) { _, kind in
@@ -253,6 +256,12 @@ struct EntryView: View {
         dismiss()
     }
 
+    private func delete() {
+        let id = t.id
+        dismiss()
+        store.change(undo: String(localized: "Record deleted")) { $0.delete([id]) }
+    }
+
     /// Saves and stays open for the next one, keeping the account, date and ledger.
     private func saveAndStartNext() {
         guard let done = checked() else { return }
@@ -280,6 +289,9 @@ struct CategoryGrid: View {
     var kind: CategoryKind
     var ledger: UUID?
     @Binding var selection: UUID?
+    @State private var editing: Category?
+    @State private var managing = false
+    @State private var deletion = CategoryDeletion()
 
     private var openParent: UUID? {
         guard let c = store.db.category(selection) else { return nil }
@@ -287,7 +299,39 @@ struct CategoryGrid: View {
     }
 
     var body: some View {
-        if Layout.shared.groupsCategories { grouped } else { compact }
+        VStack(spacing: 0) {
+            if Layout.shared.groupsCategories { grouped } else { compact }
+        }
+        .overlay(alignment: .bottom) { UndoBar().padding(.bottom, 8) }
+        // The chosen one may have been deleted from here.
+        .onChange(of: store.db.categories) { _, _ in
+            if selection != nil, store.db.category(selection) == nil { selection = nil }
+        }
+        .sheet(item: $editing) { CategoryEditor(category: $0) }
+        .sheet(isPresented: $managing) {
+            NavigationStack {
+                CategoriesView(kind: kind)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { managing = false } } }
+            }
+            .overlay(alignment: .bottom) { UndoBar().padding(.bottom, 72) }
+        }
+        .categoryDeletion($deletion)
+    }
+
+    /// Held on a category while recording, so it can be put right without leaving.
+    @ViewBuilder private func changes(_ c: Category) -> some View {
+        Button("Edit", systemImage: "pencil") { editing = c }
+        if c.parentID == nil { Button("Add subcategory", systemImage: "plus") { editing = store.db.newCategory(inside: c) } }
+        Button("Delete", systemImage: "trash", role: .destructive) { deletion.ask(c, in: store) }
+        Button("Edit categories", systemImage: "square.grid.2x2") { managing = true }
+    }
+
+    private var manageButton: some View {
+        Button("Edit categories", systemImage: "square.and.pencil") { managing = true }
+            .font(.subheadline)
+            .buttonStyle(.bordered)
+            .padding(.vertical, 4)
     }
 
     private struct CategoryGroup: Identifiable {
@@ -325,6 +369,7 @@ struct CategoryGrid: View {
                                     Layout.shared.animate { scroll.scrollTo(place(of: c.id, in: groups), anchor: .top) }
                                 }
                                 .frame(width: 66)
+                                .contextMenu { changes(c) }
                             }
                         }
                         .padding(.horizontal, 10)
@@ -335,6 +380,7 @@ struct CategoryGrid: View {
                 ScrollView {
                     LazyVStack(spacing: 8) {
                         ForEach(groups) { group in card(group).id(group.place) }
+                        manageButton
                     }
                     .padding(.horizontal, 12)
                     .padding(.bottom, 10)
@@ -361,6 +407,7 @@ struct CategoryGrid: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
+                .contextMenu { changes(parent) }
             } else {
                 Text("More categories").font(.subheadline.weight(.semibold))
             }
@@ -368,6 +415,7 @@ struct CategoryGrid: View {
                 ForEach(group.items) { c in
                     // A second tap on a subcategory goes back to the whole category.
                     CategoryButton(category: c, isOn: selection == c.id) { Layout.shared.animate { selection = selection == c.id ? group.parent?.id : c.id } }
+                        .contextMenu { changes(c) }
                 }
             }
         }
@@ -380,10 +428,12 @@ struct CategoryGrid: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4, alignment: .top), count: 5), spacing: 12) {
                 ForEach(store.db.topCategories(kind, in: ledger)) { c in
                     CategoryButton(category: c, isOn: openParent == c.id) { Layout.shared.animate { selection = c.id } }
+                        .contextMenu { changes(c) }
                 }
             }
             .padding(.horizontal, 12)
             .padding(.top, 4)
+            manageButton
         }
         .frame(maxHeight: .infinity)
         if let parent = openParent, !store.db.children(of: parent, in: ledger).isEmpty {
@@ -393,6 +443,7 @@ struct CategoryGrid: View {
                         Button { selection = selection == child.id ? parent : child.id } label: { IconLabel(child.name, child.icon) }
                             .buttonStyle(.bordered)
                             .tint(selection == child.id ? Color.income : Color.secondary)
+                            .contextMenu { changes(child) }
                     }
                 }
                 .padding(.horizontal)
