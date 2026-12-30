@@ -36,8 +36,11 @@ func moveAccounts(_ ids: Set<UUID>, to home: AccountHome, in store: Store) -> St
     var left: [Account] = []
     let title = String(localized: "Moved to \(home.title)")
     store.change(undo: title) { left = $0.move(ids, to: home) }
-    guard !left.isEmpty else { return nil }
-    return String(localized: "\(left.map(\.name).joined(separator: ", ")) can't become this type, because of its limit, statement day or repayment terms. A type of your own can hold it.")
+    return left.isEmpty ? nil : cantMove(left)
+}
+
+func cantMove(_ left: [Account]) -> String {
+    String(localized: "\(left.map(\.name).joined(separator: ", ")) can't become this type, because of its limit, statement day or repayment terms. A type of your own can hold it.")
 }
 
 /// The user's own types, the logos, and the type of every account, in one place.
@@ -64,7 +67,6 @@ struct AccountTypesView: View {
                     }
                 }
                 Button("New type", systemImage: "plus") { editing = AccountKind(name: "") }
-                NavigationLink { AccountOrderView() } label: { Label("Change the order", systemImage: "arrow.up.arrow.down") }
             } header: { Text("My types") } footer: { Text("Make types such as Family, Overseas or Emergency fund, and put any account in them.") }
             LogoSection()
             Section {
@@ -214,42 +216,5 @@ struct AccountKindEditor: View {
             db.move(members.filter { db.account($0)?.group != name }, to: .kind(name))
         }
         dismiss()
-    }
-}
-
-/// Puts the types in order, and the accounts inside each one.
-struct AccountOrderView: View {
-    @Environment(Store.self) private var store
-
-    var body: some View {
-        let accounts = store.db.accounts.filter { !$0.archived }.sorted { $0.order < $1.order }
-        let order = accounts.map(\.heading).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        List { Group {
-            Section("Types") {
-                ForEach(order, id: \.self) { Text(verbatim: $0) }
-                    .onMove { from, to in
-                        var new = order
-                        new.move(fromOffsets: from, toOffset: to)
-                        store.change { $0.arrangeHeadings(new) }
-                    }
-            }
-            ForEach(order, id: \.self) { name in
-                let list = accounts.filter { $0.heading == name }
-                if list.count > 1 {
-                    Section(name) {
-                        ForEach(list) { account in HStack(spacing: 12) { IconBadge(icon: account.icon, color: account.color, size: 28); Text(verbatim: account.name) } }
-                            .onMove { from, to in
-                                var ids = list.map(\.id)
-                                ids.move(fromOffsets: from, toOffset: to)
-                                store.change { $0.arrange(ids) }
-                            }
-                    }
-                }
-            }
-        }.listRowBackground(Color.cardRow) }
-        .environment(\.editMode, .constant(.active))
-        .listLook()
-        .navigationTitle("Order of accounts")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }

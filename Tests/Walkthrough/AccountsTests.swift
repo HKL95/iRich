@@ -188,7 +188,7 @@ final class AccountsTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         top()
         find(app.buttons["group-and-sort"].firstMatch).tap()
-        app.buttons["Type"].firstMatch.tap()
+        app.buttons["My types"].firstMatch.tap()
         app.buttons["group-and-sort"].firstMatch.tap()
         app.buttons["My order"].firstMatch.tap()
         show("compact")
@@ -197,8 +197,8 @@ final class AccountsTests: XCTestCase {
     func testATypeOfYourOwn() {
         open()
         resetCards()
-        find(app.buttons["group-and-sort"].firstMatch).tap()
-        app.buttons["Types and icons"].firstMatch.tap()
+        find(app.buttons["arrange-accounts"].firstMatch).tap()
+        find(app.buttons["Icons and logos"].firstMatch).tap()
         XCTAssertTrue(app.navigationBars["Types and icons"].waitForExistence(timeout: 5))
         shoot("assets-types")
         app.buttons["New type"].firstMatch.tap()
@@ -214,10 +214,33 @@ final class AccountsTests: XCTestCase {
         app.buttons["move-accounts"].firstMatch.tap()
         app.buttons["Overseas"].firstMatch.tap()
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["Accounts"].waitForExistence(timeout: 5))
+        app.buttons["arrange-accounts-done"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Arrange accounts"].waitForNonExistence(timeout: 5))
         // Only the two chosen accounts are in it.
         XCTAssertTrue(find(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Overseas, 2'")).firstMatch).exists)
         shoot("assets-own-type")
+    }
+
+    /// Types and accounts are put in order by dragging.
+    func testArrange() {
+        open()
+        resetCards()
+        find(app.buttons["arrange-accounts"].firstMatch).tap()
+        XCTAssertTrue(app.navigationBars["Arrange accounts"].waitForExistence(timeout: 5))
+        sleep(1)
+        shoot("assets-arrange")
+        app.buttons["Types only"].firstMatch.tap()
+        let handles = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
+        XCTAssertTrue(handles.element(boundBy: 1).waitForExistence(timeout: 5))
+        let second = handles.element(boundBy: 1).label
+        handles.element(boundBy: 1).press(forDuration: 0.6, thenDragTo: handles.element(boundBy: 0), withVelocity: .slow, thenHoldForDuration: 0.3)
+        sleep(1)
+        shoot("assets-arrange-types")
+        XCTAssertEqual(handles.element(boundBy: 0).label, second)
+        app.buttons["arrange-accounts-done"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Arrange accounts"].waitForNonExistence(timeout: 5))
+        find(app.buttons["account-OCBC 360"].firstMatch)
+        shoot("assets-arranged")
     }
 
     func testANameGivesTheBankItsIcon() {
