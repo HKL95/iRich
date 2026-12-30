@@ -187,7 +187,6 @@ enum MorePage: String, CaseIterable, Identifiable {
 
 struct MoreView: View {
     @Environment(Store.self) private var store
-    @AppStorage("hideAmounts") private var hidden = false
     @State private var path: [MorePage] = []
     @State private var text = ""
     @State private var choosing = false
@@ -216,6 +215,7 @@ struct MoreView: View {
 
     @ViewBuilder private var sections: some View {
         let pins = Layout.shared.pins
+        Section { QuickSettingsCard { path.append(.computer) } }.listRowBackground(Color.cardRow)
         if !pins.isEmpty { Section { grid("Favourites", pins) }.listRowBackground(Color.cardRow) }
         Section {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
@@ -226,7 +226,7 @@ struct MoreView: View {
         }
         Section { grid("Organise", MorePage.organising) }.listRowBackground(Color.cardRow)
         Section { grid("Your data", MorePage.data) }.listRowBackground(Color.cardRow)
-        Section { grid("Settings", MorePage.app, hidesAmounts: true) }.listRowBackground(Color.cardRow)
+        Section { grid("Settings", MorePage.app) }.listRowBackground(Color.cardRow)
     }
 
     /// A planning page with how it stands now.
@@ -250,7 +250,7 @@ struct MoreView: View {
         .accessibilityValue(status ?? "")
     }
 
-    private func grid(_ title: LocalizedStringKey, _ pages: [MorePage], hidesAmounts: Bool = false) -> some View {
+    private func grid(_ title: LocalizedStringKey, _ pages: [MorePage]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             CardTitle(title)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6, alignment: .top), count: 4), spacing: 14) {
@@ -265,24 +265,9 @@ struct MoreView: View {
                     .buttonStyle(PressStyle())
                     .accessibilityLabel(page.title)
                 }
-                if hidesAmounts { hideTile }
             }
         }
         .padding(.vertical, 6)
-    }
-
-    /// Hides or shows every amount, with one tap.
-    private var hideTile: some View {
-        Button { hidden.toggle() } label: {
-            VStack(spacing: 6) {
-                IconBadge(icon: hidden ? "eye.slash" : "eye", color: hidden ? "blue" : "gray", size: 44, style: hidden ? .solid : nil)
-                Text("Hide amounts").font(.caption).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.85)
-            }
-            .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(PressStyle())
-        .accessibilityLabel("Hide amounts")
-        .accessibilityAddTraits(hidden ? [.isToggle, .isSelected] : .isToggle)
     }
 
     private func row(_ page: MorePage) -> some View {
@@ -713,6 +698,7 @@ struct ExportView: View {
     @State private var filtering = false
     @State private var interval = DateInterval(start: Calendar.current.startOfDay(for: Date().addingTimeInterval(-30 * 86400)), end: Calendar.current.startOfDay(for: Date().addingTimeInterval(86400)))
     @State private var file: ShareFile?
+    @State private var target = ExportTarget.iRich
 
     private var records: [Transaction] {
         (filter == SearchFilter() ? store.db.transactions : store.db.search(filter)).filter { t in
@@ -733,13 +719,11 @@ struct ExportView: View {
                 LabeledContent("Records", value: "\(records.count)")
             }
             Section {
-                Button("Export to Excel", systemImage: "tablecells") {
-                    file = .make("iRich-\(Store.stamp("yyyy-MM-dd")).xlsx", XLSX.write(store.db.exportRows(records), numberColumns: [2, 4, 5, 10]))
-                }
-                Button("Export to CSV", systemImage: "doc.text") {
-                    // The mark at the start tells Excel the file is UTF-8.
-                    file = .make("iRich-\(Store.stamp("yyyy-MM-dd")).csv", Data(("\u{FEFF}" + CSV.write(store.db.exportRows(records))).utf8))
-                }
+                Picker("Made for", selection: $target) { ForEach(ExportTarget.allCases, id: \.self) { Text($0.title).tag($0) } }
+            } footer: { Text(target.help) }
+            Section {
+                if target.allowsExcel { Button("Export to Excel", systemImage: "tablecells") { export(excel: true) } }
+                Button(target == .moneyManager ? "Export to TSV" : "Export to CSV", systemImage: "doc.text") { export(excel: false) }
             }
             .disabled(records.isEmpty)
         }.listRowBackground(Color.cardRow) }
@@ -747,6 +731,33 @@ struct ExportView: View {
         .navigationTitle("Export")
         .sheet(isPresented: $filtering) { FilterSheet(filter: $filter) }
         .sheet(item: $file) { ShareSheet(url: $0.url) }
+    }
+
+    private func export(excel: Bool) {
+        let made = store.db.exportFile(records, for: target, excel: excel)
+        file = .make("iRich-\(Store.stamp("yyyy-MM-dd")).\(made.fileExtension)", made.data)
+    }
+}
+
+private extension ExportTarget {
+    var title: String {
+        switch self {
+        case .iRich: "iRich"
+        case .iCost: "iCost"
+        case .moneyManager: "Money Manager"
+        case .qianji: String(localized: "Qianji")
+        case .signed: String(localized: "Other apps")
+        }
+    }
+
+    var help: LocalizedStringKey {
+        switch self {
+        case .iRich: "Every detail, for spreadsheets and for importing into iRich again."
+        case .iCost: "The columns of iCost's import template."
+        case .moneyManager: "The columns of Money Manager's import template, as tab-separated text."
+        case .qianji: "The columns of Qianji's import template."
+        case .signed: "One line for each account, with money out as a minus. For MoneyWiz, Wallet, Spendee and other apps that let you match columns."
+        }
     }
 }
 

@@ -438,21 +438,28 @@ enum ExportFormat: String, AppEnum {
     static let caseDisplayRepresentations: [ExportFormat: DisplayRepresentation] = [.excel: "Excel", .csv: "CSV"]
 }
 
+enum ExportApp: String, AppEnum {
+    case iRich, iCost, moneyManager, qianji, signed
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "App"
+    static let caseDisplayRepresentations: [ExportApp: DisplayRepresentation] = [.iRich: "iRich", .iCost: "iCost", .moneyManager: "Money Manager", .qianji: "Qianji", .signed: "Other apps"]
+}
+
 struct ExportRecordsIntent: AppIntent {
     static let title: LocalizedStringResource = "Export Records"
     static let description = IntentDescription("Makes an Excel or CSV file that you can save, mail or send with the next action.")
 
     @Parameter(title: "Period", default: .month) var span: SpanChoice
     @Parameter(title: "Format", default: .excel) var format: ExportFormat
+    @Parameter(title: "Made for", description: "The app that will read the file.", default: .iRich) var app: ExportApp
     @Parameter(title: "From") var from: Date?
     @Parameter(title: "To") var to: Date?
     @Parameter(title: "Ledger", description: "Leave it empty to include every ledger.") var ledger: LedgerEntity?
     @Parameter(title: "Records", description: "Records from Find Record. They replace the period and ledger.") var records: [RecordEntity]?
     static var parameterSummary: some ParameterSummary {
         When(\ExportRecordsIntent.$span, .equalTo, SpanChoice.custom) {
-            Summary("Export \(\.$span) as \(\.$format)") { \.$from; \.$to; \.$ledger; \.$records }
+            Summary("Export \(\.$span) as \(\.$format)") { \.$app; \.$from; \.$to; \.$ledger; \.$records }
         } otherwise: {
-            Summary("Export \(\.$span) as \(\.$format)") { \.$ledger; \.$records }
+            Summary("Export \(\.$span) as \(\.$format)") { \.$app; \.$ledger; \.$records }
         }
     }
 
@@ -469,11 +476,9 @@ struct ExportRecordsIntent: AppIntent {
             filter.interval = span.interval(db.periods, from: from, to: to)
             list = db.search(filter)
         }
-        let rows = db.exportRows(list), name = "iRich-\(Store.stamp("yyyy-MM-dd"))"
-        let file = format == .excel
-            ? IntentFile(data: XLSX.write(rows, numberColumns: [2, 4, 5, 10]), filename: "\(name).xlsx", type: UTType(filenameExtension: "xlsx") ?? .spreadsheet)
-            // The mark at the start tells Excel the file is UTF-8.
-            : IntentFile(data: Data(("\u{FEFF}" + CSV.write(rows)).utf8), filename: "\(name).csv", type: .commaSeparatedText)
+        let made = db.exportFile(list, for: ExportTarget(rawValue: app.rawValue) ?? .iRich, excel: format == .excel)
+        let types = ["xlsx": UTType(filenameExtension: "xlsx") ?? .spreadsheet, "tsv": .tabSeparatedText, "csv": .commaSeparatedText]
+        let file = IntentFile(data: made.data, filename: "iRich-\(Store.stamp("yyyy-MM-dd")).\(made.fileExtension)", type: types[made.fileExtension])
         return .result(value: file)
     }
 }

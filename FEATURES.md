@@ -45,9 +45,10 @@ The lists come from each app's App Store page and iCost's help site.
 | Home Screen and Lock Screen widgets | Yes | Yes |
 | Passcode with Face ID and a delay | Yes | Yes |
 | Hide amounts, dark mode, and opening straight to a new record | Yes | Not listed |
-| Excel and CSV import, including iCost exports and WeChat Pay and Alipay bills | Yes | Not listed |
+| Import from iCost, Money Manager, Wallet, Spendee, MoneyWiz, YNAB, Qianji, Suishouji, WeChat Pay, Alipay, bank statements and other Excel, CSV or TSV files | Partly | Not listed |
 | Match every account to the balance shown in another app | Not listed | Not listed |
 | Excel and CSV export | Yes | Yes |
+| Export laid out for iCost, Money Manager, Qianji, or as signed amounts for MoneyWiz, Wallet, Spendee and others | Not listed | Not listed |
 | iCloud backup and restore, through a folder in iCloud Drive | Yes | Yes |
 | Apple Pay payments recorded by a Shortcuts automation | Yes | Not listed |
 | Syncing between devices through a shared iCloud Drive folder | Yes | Yes |
@@ -71,6 +72,7 @@ The lists come from each app's App Store page and iCost's help site.
 | Tag groups, colours and archiving | Yes | Not listed |
 | Emoji and photos as icons | Yes | Not listed |
 | Subcategories with icons of their own, found from the name, shown in groups on a new record | Not listed | Not listed |
+| Customisable one-tap switches at the top of More | Not listed | Not listed |
 | Account search and folding groups | Yes | Not listed |
 | Accounts page made of cards: net worth, what you own as a ring, bars or blocks, growth over time, balances compared, gain each month, money in and out, assets and debts, what moved, credit used, cards to pay, lent and borrowed, one account. Add, fold, resize and reorder them | Not listed | Not listed |
 | Accounts as compact group cards, tiles, bank cards, a list, one pie, a pie for each group, blocks or bars, converted to the main currency, grouped by type, bank or currency, and sorted by name, amount or last use | Not listed | Not listed |

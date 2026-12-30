@@ -66,6 +66,8 @@ final class Layout {
         var pins: [String] = []
         /// Shows every subcategory under its category on a new record.
         var grouped = true
+        /// The switches at the top of More.
+        var quick = [QuickSetting.hideAmounts, .livePanel, .computer, .darkMode].map(\.rawValue)
 
         init() {}
         /// Reads each choice by itself, so one that is missing or unknown doesn't lose the others.
@@ -89,6 +91,7 @@ final class Layout {
             animates = read(.animates, animates)
             pins = read(.pins, pins)
             grouped = read(.grouped, grouped)
+            quick = read(.quick, quick)
         }
     }
 
@@ -112,6 +115,7 @@ final class Layout {
     var animates: Bool { get { saved.animates } set { saved.animates = newValue } }
 
     var groupsCategories: Bool { get { saved.grouped } set { saved.grouped = newValue } }
+    var quickSettings: [QuickSetting] { get { saved.quick.compactMap(QuickSetting.init) } set { saved.quick = newValue.map(\.rawValue) } }
     var pins: [MorePage] { get { saved.pins.compactMap(MorePage.init) } set { saved.pins = newValue.map(\.rawValue) } }
 
     var visibleCards: [HomeCard] { saved.cards.filter { !saved.hidden.contains($0) } }
