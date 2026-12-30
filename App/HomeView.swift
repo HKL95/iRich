@@ -284,7 +284,9 @@ extension Transaction {
         copy.id = UUID()
         copy.date = date
         copy.source = nil; copy.sourceID = nil; copy.sourceIndex = nil; copy.splitID = nil
-        copy.accountAmount = nil; copy.claim = .none; copy.photos = []
+        copy.accountAmount = nil; copy.photos = []
+        // A copy of a claim is a claim too, and hasn't been paid back yet.
+        if copy.claim != .none { copy.claim = .pending }
         return copy
     }
 }

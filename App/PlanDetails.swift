@@ -188,6 +188,9 @@ struct ClaimManySheet: View {
         NavigationStack {
             Form { Group {
                 Section {
+                    ForEach(claims) { ClaimRow(t: $0) }
+                } header: { Text("Selected") }
+                Section {
                     LabeledContent(claims.count == 1 ? "1 expense" : "\(claims.count) expenses", value: owed.money(currency))
                     AmountField(title: "Received (\(currency))", value: $amount)
                     AccountPicker(title: "Received into", selection: $account)
@@ -213,6 +216,6 @@ struct ClaimManySheet: View {
             }
             .onAppear { amount = owed; account = store.db.settings.defaultAccountID }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.large])
     }
 }

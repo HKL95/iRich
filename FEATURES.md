@@ -34,7 +34,7 @@ The lists come from each app's App Store page and iCost's help site.
 | Installment purchases with interest | Yes | Not listed |
 | Loans with four repayment methods and rate changes | Yes | Not listed |
 | Savings: fixed, flexible, 52 weeks and 365 days | Yes | Not listed |
-| Claims for money someone will pay back, including part payments | Yes | Not listed |
+| Claims for money someone will pay back, including part payments, grouped by month, with a Claims card | Yes | Not listed |
 | Refunds linked to the original expense | Yes | Not listed |
 | Tags, payees, places, notes and photos | Yes | Yes |
 | Search with filters | Yes | Yes |
