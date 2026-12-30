@@ -14,7 +14,7 @@ struct AccountChooser: View {
 
     var body: some View {
         let db = store.db, balances = db.balances()
-        let all = db.openAccounts().filter { text.isEmpty || $0.name.localizedCaseInsensitiveContains(text) || $0.heading.localizedCaseInsensitiveContains(text) }
+        let all = db.ordered(for: ledger).openAccounts().filter { text.isEmpty || $0.name.localizedCaseInsensitiveContains(text) || $0.heading.localizedCaseInsensitiveContains(text) }
         let own = all.filter { $0.isOffered(in: ledger) && !$0.hidden }, others = all.filter { !$0.isOffered(in: ledger) || $0.hidden }
         let headings = own.map(\.heading).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         NavigationStack {
@@ -402,7 +402,7 @@ struct LedgerAccountsView: View {
     var ledger: UUID
 
     var body: some View {
-        let db = store.db, list = db.accounts.filter { !$0.archived }.sorted { $0.order < $1.order }
+        let db = store.db.ordered(for: ledger), list = db.accounts.filter { !$0.archived }.sorted { $0.order < $1.order }
         let headings = list.map(\.heading).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         NavigationStack {
             List { Group {
