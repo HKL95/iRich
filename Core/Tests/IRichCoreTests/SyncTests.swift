@@ -204,3 +204,78 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(db.transactions.map(\.tags), [["x"], ["x"], []])
     }
 }
+
+final class ComputerPageTests: XCTestCase {
+    private func request(_ text: String) -> HTTPRequest {
+        guard case .ready(let request) = HTTPRequest.parse(Data(text.utf8)) else { fatalError() }
+        return request
+    }
+    private func body(_ data: Data) -> [String: Any] {
+        let text = String(decoding: data, as: UTF8.self).components(separatedBy: "\r\n\r\n").dropFirst().joined()
+        return (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:]
+    }
+
+    /// A signed-in page: `send` posts and returns what went wrong, `get` reads.
+    private func signIn(_ desk: inout WebDesk, _ db: inout Database) throws -> String {
+        let login = "{\"code\":\"\(desk.code)\"}"
+        let reply = desk.respond(to: request("POST /api/login HTTP/1.1\r\nContent-Length: \(login.utf8.count)\r\n\r\n\(login)"), db: &db)
+        return try XCTUnwrap(body(reply)["token"] as? String)
+    }
+    private func send(_ path: String, _ json: String, _ token: String, _ desk: inout WebDesk, _ db: inout Database) -> String? {
+        body(desk.respond(to: request("POST \(path) HTTP/1.1\r\nX-iRich-Token: \(token)\r\nContent-Length: \(json.utf8.count)\r\n\r\n\(json)"), db: &db))["error"] as? String
+    }
+    private func get(_ path: String, _ token: String, _ desk: inout WebDesk, _ db: inout Database) -> [String: Any] {
+        body(desk.respond(to: request("GET \(path) HTTP/1.1\r\nX-iRich-Token: \(token)\r\n\r\n"), db: &db))
+    }
+
+    func testEveryCardCanBeShown() throws {
+        var db = Database.starter(baseCurrency: "SGD"), desk = WebDesk()
+        let kinds = ["page.summary", "page.trend", "page.calendar", "page.categories", "page.budget", "page.templates", "page.accounts", "claims.pending",
+                     "stats.breakdown", "stats.number", "stats.bars", "stats.pace", "stats.balance", "stats.steps", "stats.flow", "stats.shape", "stats.map",
+                     "stats.days", "stats.heat", "stats.years", "stats.rhythm", "stats.trend", "stats.changes", "stats.kept", "stats.sizes", "stats.largest",
+                     "stats.budgets", "assets.worth", "assets.parts", "assets.history", "assets.balances", "assets.gains", "assets.flow", "assets.balance",
+                     "assets.changes", "assets.limits", "assets.cards", "assets.debts", "assets.account", "live.clock"]
+        desk.look.records = kinds.map { WebCardSpec(kind: $0) } + [WebCardSpec(kind: "live.news")]
+        let token = try signIn(&desk, &db)
+        for round in 0..<2 {
+            for unit in ["week", "month", "year", "all"] {
+                let cards = try XCTUnwrap(get("/api/cards?page=records&unit=\(unit)", token, &desk, &db)["cards"] as? [[String: Any]])
+                // Weather, news and prices stay on the iPhone.
+                XCTAssertEqual(cards.compactMap { $0["kind"] as? String }, kinds, "round \(round), \(unit)")
+            }
+            db.save(try XCTUnwrap(SmartEntry.parse("lunch 5", in: db)))
+            db.budgets.append(Budget(ledgerID: db.ledgers[0].id, period: .month, amount: 100, startDate: Date()))
+        }
+    }
+
+    func testClaimsRefundsRemovalAndOrder() throws {
+        var db = Database.starter(baseCurrency: "SGD"), desk = WebDesk()
+        let token = try signIn(&desk, &db)
+        var lunch = try XCTUnwrap(SmartEntry.parse("lunch 20", in: db))
+        lunch.claim = .pending
+        db.save(lunch)
+        XCTAssertNil(send("/api/claim", "{\"id\":\"\(lunch.id)\",\"received\":\"15\",\"keep\":true}", token, &desk, &db))
+        let claims = get("/api/claims", token, &desk, &db)
+        XCTAssertEqual((claims["pending"] as? [[String: Any]])?.map { $0["amount"] as? String }, ["5"])
+        XCTAssertEqual((claims["paid"] as? [Any])?.count, 1)
+
+        let taxi = try XCTUnwrap(SmartEntry.parse("taxi 10", in: db))
+        db.save(taxi)
+        XCTAssertNil(send("/api/refund", "{\"id\":\"\(taxi.id)\",\"amount\":\"4\"}", token, &desk, &db))
+        XCTAssertNotNil(send("/api/refund", "{\"id\":\"\(taxi.id)\",\"amount\":\"7\"}", token, &desk, &db))
+
+        let food = db.categories.first { $0.name == "Food" }!, transport = db.categories.first { $0.name == "Transport" }!
+        XCTAssertNil(send("/api/order", "{\"what\":\"category\",\"ids\":[\"\(transport.id)\",\"\(food.id)\"]}", token, &desk, &db))
+        XCTAssertEqual(db.topCategories(.expense).first?.name, "Transport")
+        XCTAssertNil(send("/api/remove", "{\"what\":\"category\",\"id\":\"\(transport.id)\",\"into\":\"\(food.id)\"}", token, &desk, &db))
+        XCTAssertNil(db.category(transport.id))
+        XCTAssertNotNil(send("/api/remove", "{\"what\":\"ledger\",\"id\":\"\(db.ledgers[0].id)\"}", token, &desk, &db))
+
+        XCTAssertNil(send("/api/ledger", "{\"name\":\"Trip\"}", token, &desk, &db))
+        XCTAssertEqual(db.ledgers.last?.name, "Trip")
+        let account = db.accounts[0]
+        XCTAssertNil(send("/api/account", "{\"id\":\"\(account.id)\",\"name\":\"Cash\",\"type\":\"cash\",\"currency\":\"SGD\",\"balance\":\"\(db.balance(account.id))\",\"color\":\"pink\",\"counted\":false}", token, &desk, &db))
+        XCTAssertEqual(db.accounts[0].color, "pink")
+        XCTAssertTrue(db.accounts[0].excludeFromNetWorth)
+    }
+}

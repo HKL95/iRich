@@ -38,6 +38,8 @@ public struct WebDesk: Sendable {
     private let token: String
     private var misses = 0
     public var isLocked: Bool { misses >= 5 }
+    /// Set by the app before each answer, so the page follows the iPhone.
+    public var look = WebLook()
 
     public init() {
         var random = SystemRandomNumberGenerator()
@@ -59,11 +61,18 @@ public struct WebDesk: Sendable {
         var note: String
         var tags: [String]
         var locked: Bool?
+        /// Waiting to be paid back.
+        var claim: Bool?
+        var settled: Bool?
+        var excludeStats: Bool?
+        var excludeBudget: Bool?
     }
     private struct Choice: Codable {
         var id: UUID; var name: String; var kind: String?; var currency: String?; var balance: String?; var group: String?
-        var type: String?; var parentID: UUID?; var shortName: String?
+        var type: String?; var parentID: UUID?; var shortName: String?; var icon: String?; var color: String?
+        var counted: Bool?
     }
+    private struct Saved: Codable { var id: UUID; var name: String; var item: Item }
     private struct Limit: Codable { var id: UUID; var ledgerID: UUID; var categoryID: UUID?; var period: PeriodUnit; var amount: String; var spent: String; var limit: String }
     private struct TypeName: Codable { var id: String; var name: String }
     private struct Everything: Codable {
@@ -71,7 +80,13 @@ public struct WebDesk: Sendable {
         var ledgerID: UUID; var accountID: UUID?; var baseCurrency: String
         var stats: [String: Stat]
         var budgets: [Limit]; var accountTypes: [TypeName]; var stamp: String
+        var templates: [Saved]; var tags: [String]; var payees: [String]; var accent: String
+        /// The first and last moment of the period asked for.
+        var from: Double?; var to: Double?
+        var weekStart: Int
     }
+    private struct Page: Codable { var cards: [WebCard] }
+    private struct Claims: Codable { var pending: [Item]; var paid: [Item] }
     private struct Stat: Codable { var income: Bool; var amount: String; var categoryID: UUID? }
 
     public mutating func respond(to request: HTTPRequest, db: inout Database) -> Data {
@@ -93,6 +108,10 @@ public struct WebDesk: Sendable {
         switch (request.method, request.path) {
         case ("GET", "/api/data"):
             return Self.json(everything(db, request.query))
+        case ("GET", "/api/cards"):
+            return Self.json(page(db, request.query))
+        case ("GET", "/api/claims"):
+            return Self.json(claims(db, request.query))
         case ("GET", "/api/stamp"):
             return Self.json(["stamp": Self.stamp(db)])
         case ("POST", "/api/save"):
@@ -111,6 +130,11 @@ public struct WebDesk: Sendable {
         case ("POST", "/api/budget"): return change(request.body, &db, BudgetEdit.self) { try $0.apply(to: &$1) }
         case ("POST", "/api/account"): return change(request.body, &db, AccountEdit.self) { try $0.apply(to: &$1) }
         case ("POST", "/api/category"): return change(request.body, &db, CategoryEdit.self) { try $0.apply(to: &$1) }
+        case ("POST", "/api/claim"): return change(request.body, &db, Settlement.self) { try $0.apply(to: &$1) }
+        case ("POST", "/api/refund"): return change(request.body, &db, Refund.self) { try $0.apply(to: &$1) }
+        case ("POST", "/api/remove"): return change(request.body, &db, Removal.self) { try $0.apply(to: &$1) }
+        case ("POST", "/api/order"): return change(request.body, &db, Order.self) { try $0.apply(to: &$1) }
+        case ("POST", "/api/ledger"): return change(request.body, &db, LedgerEdit.self) { try $0.apply(to: &$1) }
         default: return Self.message(404, "Not found")
         }
     }
@@ -185,6 +209,16 @@ public struct WebDesk: Sendable {
         var currency: String
         /// The balance the account should show now.
         var balance: String
+        var icon: String?
+        var color: String?
+        var counted: Bool?
+
+        /// Only what the page sends changes.
+        private func dress(_ account: inout Account) {
+            if let icon, !icon.isEmpty, icon.count <= 100 { account.icon = icon }
+            if let color, WebDesk.colors.contains(color) { account.color = color }
+            if let counted { account.excludeFromNetWorth = !counted }
+        }
 
         func apply(to db: inout Database) throws {
             let name = try WebDesk.name(name)
@@ -192,6 +226,7 @@ public struct WebDesk: Sendable {
             if let i = db.accounts.firstIndex(where: { $0.id == id }) {
                 db.accounts[i].name = name
                 if db.accounts[i].type != type { db.accounts[i].type = type; db.accounts[i].icon = type.icon }
+                dress(&db.accounts[i])
                 if balance != db.balance(db.accounts[i].id) { db.reconcile(db.accounts[i].id, actual: balance, countInStats: false) }
                 return
             }
@@ -199,6 +234,7 @@ public struct WebDesk: Sendable {
             var account = Account(name: name, type: type, currency: currency)
             account.openingBalance = balance
             account.order = (db.accounts.map(\.order).max() ?? -1) + 1
+            dress(&account)
             db.accounts.append(account)
         }
     }
@@ -208,21 +244,114 @@ public struct WebDesk: Sendable {
         var name: String
         var kind: CategoryKind
         var parentID: UUID?
+        var icon: String?
+        var color: String?
 
         func apply(to db: inout Database) throws {
             let name = try WebDesk.name(name)
-            if let i = db.categories.firstIndex(where: { $0.id == id }) { db.categories[i].name = name; return }
+            let icon = icon.flatMap { $0.isEmpty || $0.count > 100 ? nil : $0 }, color = color.flatMap { WebDesk.colors.contains($0) ? $0 : nil }
+            if let i = db.categories.firstIndex(where: { $0.id == id }) {
+                db.categories[i].name = name
+                if let icon { db.categories[i].icon = icon }
+                if let color { db.categories[i].color = color }
+                return
+            }
             let parent = db.category(parentID)
             guard parentID == nil || (parent?.kind == kind && parent?.parentID == nil) else { throw Refused(text: "Choose a category of the same type.") }
             let order = (db.categories.filter { $0.kind == kind && $0.parentID == parentID }.map(\.order).max() ?? -1) + 1
-            db.categories.append(Category(kind: kind, name: name, icon: CategoryIcon.match(name) ?? parent?.icon ?? "tag", color: parent?.color ?? "gray", parentID: parentID, order: order))
+            db.categories.append(Category(kind: kind, name: name, icon: icon ?? CategoryIcon.match(name) ?? parent?.icon ?? "tag", color: color ?? parent?.color ?? "gray", parentID: parentID, order: order))
+        }
+    }
+
+    static let colors = ["blue", "cyan", "teal", "mint", "green", "yellow", "orange", "red", "pink", "purple", "indigo", "brown", "gray"]
+
+    private struct Settlement: Codable {
+        var id: UUID
+        var received: String
+        var accountID: UUID?
+        /// Whether what is not paid back keeps waiting.
+        var keep: Bool
+
+        func apply(to db: inout Database) throws {
+            guard let amount = Decimal(string: received), amount > 0 else { throw EntryProblem.amount }
+            guard db.settleClaim(id, received: amount, to: db.account(accountID)?.id, shortfall: keep ? .keepPending : .recordExpense) else {
+                throw Refused(text: "That claim could not be marked as paid back.")
+            }
+        }
+    }
+
+    private struct Refund: Codable {
+        var id: UUID
+        var amount: String
+        var accountID: UUID?
+
+        func apply(to db: inout Database) throws {
+            guard let amount = Decimal(string: amount), db.refund(id, amount: amount, to: db.account(accountID)?.id) else {
+                throw Refused(text: "A refund can't be more than what is left of the expense.")
+            }
+        }
+    }
+
+    private struct Removal: Codable {
+        /// category, account or ledger.
+        var what: String
+        var id: UUID
+        /// Where the records of a deleted category go.
+        var into: UUID?
+
+        func apply(to db: inout Database) throws {
+            switch what {
+            case "category":
+                guard let category = db.category(id) else { return }
+                let target = db.category(into)
+                guard into == nil || (target?.kind == category.kind && target?.parentID != id && into != id) else { throw Refused(text: "Choose a category of the same type.") }
+                db.mergeCategory(id, into: into)
+            case "account": db.deleteAccount(id)
+            default: throw Refused(text: "That change could not be read.")
+            }
+        }
+    }
+
+    private struct Order: Codable {
+        /// category or account.
+        var what: String
+        var ids: [UUID]
+
+        /// The listed things swap places among themselves, so the others stay where they are.
+        func apply(to db: inout Database) throws {
+            let places = Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+            func arranged(_ current: [(UUID, Int)]) -> [UUID: Int] {
+                let found = current.filter { places[$0.0] != nil }
+                var slots = found.map(\.1).sorted()
+                // Equal places would leave the new order to chance.
+                for i in slots.indices.dropFirst() where slots[i] <= slots[i - 1] { slots[i] = slots[i - 1] + 1 }
+                let ordered = found.map(\.0).sorted { places[$0]! < places[$1]! }
+                return Dictionary(uniqueKeysWithValues: zip(ordered, slots))
+            }
+            if what == "account" {
+                let new = arranged(db.accounts.map { ($0.id, $0.order) })
+                for i in db.accounts.indices { db.accounts[i].order = new[db.accounts[i].id] ?? db.accounts[i].order }
+            } else {
+                let new = arranged(db.categories.map { ($0.id, $0.order) })
+                for i in db.categories.indices { db.categories[i].order = new[db.categories[i].id] ?? db.categories[i].order }
+            }
+        }
+    }
+
+    private struct LedgerEdit: Codable {
+        var id: UUID?
+        var name: String
+
+        func apply(to db: inout Database) throws {
+            let name = try WebDesk.name(name)
+            if let i = db.ledgers.firstIndex(where: { $0.id == id }) { db.ledgers[i].name = name } else { db.ledgers.append(Ledger(name: name)) }
         }
     }
 
     /// Changes whenever anything the page shows changes.
     private static func stamp(_ db: Database) -> String {
         var hasher = Hasher()
-        hasher.combine(db.transactions); hasher.combine(db.accounts); hasher.combine(db.categories); hasher.combine(db.ledgers); hasher.combine(db.budgets)
+        hasher.combine(db.transactions); hasher.combine(db.accounts); hasher.combine(db.categories); hasher.combine(db.ledgers); hasher.combine(db.budgets); hasher.combine(db.templates)
         return "\(hasher.finalize())"
     }
 
@@ -241,34 +370,77 @@ public struct WebDesk: Sendable {
         t.payee = item.payee
         t.note = item.note
         t.tags = item.tags
+        if let claim = item.claim, t.claim != .settled { t.claim = claim && item.kind == .expense ? .pending : .none }
+        if let excluded = item.excludeStats { t.excludeFromStats = excluded }
+        if let excluded = item.excludeBudget { t.excludeFromBudget = excluded }
         if isNew { t.currency = db.account(t.accountID)?.currency ?? db.settings.baseCurrency }
         return t
     }
 
+    private func item(_ t: Transaction) -> Item {
+        Item(id: t.id, kind: t.kind, amount: "\(t.net)", currency: t.currency, date: t.date.timeIntervalSince1970, ledgerID: t.ledgerID, accountID: t.accountID,
+             toAccountID: t.toAccountID, categoryID: t.categoryID, payee: t.payee, note: t.note, tags: t.tags, locked: t.isLocked,
+             claim: t.claim == .pending, settled: t.claim == .settled, excludeStats: t.excludeFromStats, excludeBudget: t.excludeFromBudget)
+    }
+
+    private func page(_ db: Database, _ query: [String: String]) -> Page {
+        let ledger = db.ledger(query["ledger"].flatMap { UUID(uuidString: $0) })?.id ?? db.settings.defaultLedgerID
+        let unit = query["unit"].flatMap(PeriodUnit.init) ?? .month
+        let interval = period(db, query) ?? db.periods.interval(unit, containing: Date())
+        return Page(cards: look.cards(query["page"] ?? "records").compactMap { db.webCard($0, ledgerID: ledger, page: interval, unit: unit) })
+    }
+
+    /// The week, month or year the page asks for, counted from the current one, or all time. nil when it names none.
+    private func period(_ db: Database, _ query: [String: String]) -> DateInterval? {
+        if query["unit"] == "all" { return db.allTime() }
+        guard let unit = query["unit"].flatMap(PeriodUnit.init) else { return nil }
+        let offset = min(max(query["offset"].flatMap { Int($0) } ?? 0, -1200), 1200)
+        return db.periods.neighbour(unit, of: db.periods.interval(unit, containing: Date()), offset: offset)
+    }
+
+    private func claims(_ db: Database, _ query: [String: String]) -> Claims {
+        let ledger = db.ledger(query["ledger"].flatMap { UUID(uuidString: $0) })?.id
+        let paid = db.transactions.filter { $0.claim == .settled && (ledger == nil || $0.ledgerID == ledger) }.sorted { $0.date > $1.date }
+        return Claims(pending: db.pendingClaims(ledgerID: ledger).map { claim in
+            var row = item(claim.record)
+            row.amount = "\(claim.owed)"
+            return row
+        }, paid: paid.prefix(100).map(item))
+    }
+
     private func everything(_ db: Database, _ query: [String: String]) -> Everything {
-        let from = query["from"].flatMap(Double.init) ?? 0, to = query["to"].flatMap(Double.init) ?? .greatestFiniteMagnitude
+        let asked = period(db, query)
+        let from = asked?.start.timeIntervalSince1970 ?? query["from"].flatMap(Double.init) ?? 0
+        let to = asked?.end.timeIntervalSince1970 ?? query["to"].flatMap(Double.init) ?? .greatestFiniteMagnitude
         let list = db.transactions.filter { $0.date.timeIntervalSince1970 >= from && $0.date.timeIntervalSince1970 < to }.sorted { $0.date > $1.date }
         let ids = Set(list.map(\.id)), balances = db.balances()
         var stats: [String: Stat] = [:]
         for e in db.entries(ledgerID: nil) where ids.contains(e.transactionID) { stats[e.transactionID.uuidString] = Stat(income: e.isIncome, amount: "\(e.amount)", categoryID: e.categoryID) }
+        // The latest names first, to offer while typing.
+        var payees: [String] = [], seen = Set<String>()
+        for t in db.transactions.sorted(by: { $0.date > $1.date }) where payees.count < 200 && !t.payee.isEmpty && seen.insert(t.payee).inserted { payees.append(t.payee) }
         return Everything(
-            ledgers: db.ledgers.filter { !$0.archived }.map { Choice(id: $0.id, name: $0.name) },
+            ledgers: db.ledgers.filter { !$0.archived }.map { Choice(id: $0.id, name: $0.name, icon: $0.icon, color: $0.color) },
             accounts: db.accounts.filter { !$0.archived }.sorted { $0.order < $1.order }.map {
-                Choice(id: $0.id, name: $0.name, currency: $0.currency, balance: "\(balances[$0.id] ?? 0)", group: $0.group.isEmpty ? $0.type.title : $0.group, type: $0.type.rawValue)
+                Choice(id: $0.id, name: $0.name, currency: $0.currency, balance: "\(balances[$0.id] ?? 0)", group: $0.heading, type: $0.type.rawValue,
+                       icon: $0.icon, color: $0.color, counted: !$0.excludeFromNetWorth)
             },
             categories: CategoryKind.allCases.flatMap { kind in
-                db.topCategories(kind).flatMap { [$0] + db.children(of: $0.id) }.map { Choice(id: $0.id, name: db.categoryPath($0.id), kind: kind.rawValue, parentID: $0.parentID, shortName: $0.name) }
+                db.topCategories(kind).flatMap { [$0] + db.children(of: $0.id) }.map {
+                    Choice(id: $0.id, name: db.categoryPath($0.id), kind: kind.rawValue, parentID: $0.parentID, shortName: $0.name, icon: $0.icon, color: $0.color)
+                }
             },
-            items: list.map { t in
-                Item(id: t.id, kind: t.kind, amount: "\(t.net)", currency: t.currency, date: t.date.timeIntervalSince1970, ledgerID: t.ledgerID, accountID: t.accountID,
-                     toAccountID: t.toAccountID, categoryID: t.categoryID, payee: t.payee, note: t.note, tags: t.tags, locked: t.isLocked)
-            },
+            items: list.map(item),
             ledgerID: db.settings.defaultLedgerID, accountID: db.settings.defaultAccountID, baseCurrency: db.settings.baseCurrency, stats: stats,
             budgets: db.budgets.map { b in
                 let status = db.budgetStatus(b)
                 return Limit(id: b.id, ledgerID: b.ledgerID, categoryID: b.categoryID, period: b.period, amount: "\(b.amount)", spent: "\(status.spent)", limit: "\(status.limit)")
             },
-            accountTypes: AccountType.allCases.map { TypeName(id: $0.rawValue, name: $0.title) }, stamp: Self.stamp(db))
+            accountTypes: AccountType.allCases.map { TypeName(id: $0.rawValue, name: $0.title) }, stamp: Self.stamp(db),
+            templates: db.templates.sorted { $0.order < $1.order }.map { Saved(id: $0.id, name: $0.name, item: item($0.transaction)) },
+            tags: Array(Set(db.transactions.flatMap(\.tags))).sorted(), payees: payees, accent: look.accent,
+            from: asked?.start.timeIntervalSince1970, to: asked?.end.timeIntervalSince1970,
+            weekStart: db.settings.weekStart)
     }
 
     private static func json(_ value: some Encodable) -> Data { reply(200, (try? JSONEncoder().encode(value)) ?? Data("{}".utf8), type: "application/json") }
@@ -276,9 +448,15 @@ public struct WebDesk: Sendable {
         reply(status, (try? JSONEncoder().encode(["error": text])) ?? Data(), type: "application/json")
     }
 
-    private static func reply(_ status: Int, _ body: Data, type: String) -> Data {
-        let head = "HTTP/1.1 \(status) \(status == 200 ? "OK" : "Error")\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\nCache-Control: no-store\r\n"
-            + "X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'\r\nConnection: close\r\n\r\n"
+    /// A picture the app drew for the page.
+    public static func picture(_ png: Data) -> Data { reply(200, png, type: "image/png", cache: "private, max-age=600") }
+
+    /// Whether the request carries the token that login handed out, as a picture's address has to.
+    public func knows(_ key: String?) -> Bool { key == token }
+
+    private static func reply(_ status: Int, _ body: Data, type: String, cache: String = "no-store") -> Data {
+        let head = "HTTP/1.1 \(status) \(status == 200 ? "OK" : "Error")\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\nCache-Control: \(cache)\r\n"
+            + "X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'none'\r\nConnection: close\r\n\r\n"
         return Data(head.utf8) + body
     }
 }

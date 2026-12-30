@@ -53,7 +53,7 @@ The lists come from each app's App Store page and iCost's help site.
 | Apple Pay payments recorded by a Shortcuts automation | Yes | Not listed |
 | Syncing between devices through a shared iCloud Drive folder | Yes | Yes |
 | Sharing with family through the same folder | Yes | Not listed |
-| View and edit records, budgets, accounts and categories on a computer over Wi-Fi | Not listed | Yes |
+| The iPhone's pages and cards on a computer over Wi-Fi, with editing | Not listed | Yes |
 | Apple Watch app | Yes | Not listed |
 | Share a record as a picture | Yes | Not listed |
 | English and Chinese interface | Yes | Not listed |

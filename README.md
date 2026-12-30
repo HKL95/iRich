@@ -13,7 +13,7 @@ A private money manager for iPhone. Records stay on the phone, with no account a
 - **Live cards:** time, stock prices, news, weather, exchange rates and countdowns.
 - **Shortcuts:** Siri, Shortcuts actions, links, widgets and an Apple Watch app.
 - **Your data:** import from iCost, WeChat Pay, Alipay, Excel and CSV, export to Excel and CSV, back up to iCloud Drive, and sync or share through a shared folder.
-- **On a computer:** view and edit records over your own Wi-Fi.
+- **On a computer:** your pages, cards and records in a browser over your own Wi-Fi, where you can edit them too.
 - **Your look:** colours, lettering, wallpapers, moving effects, card layout, passcode and Face ID.
 
 [FEATURES.md](FEATURES.md) has the full list and the limits.
