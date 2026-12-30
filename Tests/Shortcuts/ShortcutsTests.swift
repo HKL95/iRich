@@ -237,4 +237,27 @@ final class ShortcutsTests: XCTestCase {
         _ = try await intent.perform()
         XCTAssertEqual(store.db.balance(intent.account.id), Decimal(string: "1234.5"))
     }
+
+    func testFindCategoryAccountAndCurrency() async throws {
+        let food = try XCTUnwrap(try await CategoryQuery().entities(matching: "Food").first)
+        let found = try await FindCategoryIntent(text: "food").perform()
+        XCTAssertEqual(found.value?.id, food.id)
+        let groceries = try await FindCategoryIntent(text: "Groceries").perform()
+        XCTAssertEqual(groceries.value?.name.hasSuffix("Groceries"), true)
+        await XCTAssertThrowsErrorAsync(try await FindCategoryIntent(text: "Nothing like this").perform())
+
+        let bank = try await FindAccountIntent(text: store.db.accounts[0].name).perform()
+        XCTAssertEqual(bank.value?.id, store.db.accounts[0].id)
+
+        let usd = CurrencyEntity(id: "USD", name: "US Dollar")
+        let currency = FindCurrencyIntent()
+        currency.currency = usd
+        let code = try await currency.perform()
+        XCTAssertEqual(code.value, "USD")
+        XCTAssertFalse(try await CurrencyQuery().entities(matching: "dollar").isEmpty)
+    }
+}
+
+private func XCTAssertThrowsErrorAsync<T>(_ expression: @autoclosure () async throws -> T, file: StaticString = #filePath, line: UInt = #line) async {
+    do { _ = try await expression(); XCTFail("Expected an error", file: file, line: line) } catch {}
 }
