@@ -46,6 +46,32 @@ final class AccountShelvesTests: XCTestCase {
         XCTAssertEqual(names(db)[0], [AccountType.cash.title, "W", "Cash"])
     }
 
+    func testEachLedgerKeepsItsOwnOrder() {
+        var (db, ids) = make()
+        db.ledgers = [Ledger(name: "Home"), Ledger(name: "Work")]
+        let home = db.ledgers[0].id, work = db.ledgers[1].id
+        func order(_ ledger: UUID?) -> [String] { db.openAccounts(in: ledger).map(\.name) }
+        db.arrange([ids["B"]!, ids["A"]!], in: work)
+        XCTAssertEqual(order(work), ["Cash", "B", "A", "W"])
+        XCTAssertEqual(order(home), ["Cash", "A", "B", "W"])
+        XCTAssertEqual(order(nil), ["Cash", "A", "B", "W"])
+        // Changing the shared order leaves both ledgers as they were.
+        db.arrange([ids["W"]!, ids["Cash"]!, ids["A"]!, ids["B"]!], in: nil)
+        XCTAssertEqual(order(nil), ["W", "Cash", "A", "B"])
+        XCTAssertEqual(order(home), ["Cash", "A", "B", "W"])
+        XCTAssertEqual(order(work), ["Cash", "B", "A", "W"])
+        // Types move within a ledger in the same way.
+        let shelves = db.scoped(to: home).shelves
+        db.shelve(shelves.moving(row: shelves.rows.firstIndex(of: .type("Travel"))!, to: 0), in: home)
+        XCTAssertEqual(order(home), ["W", "Cash", "A", "B"])
+        XCTAssertEqual(order(work), ["Cash", "B", "A", "W"])
+        // An account made later goes to the end.
+        var new = Account(name: "New", type: .bank, currency: "SGD")
+        new.order = -1
+        db.accounts.append(new)
+        XCTAssertEqual(order(work).last, "New")
+    }
+
     func testAnEmptyTypeOfYourOwnIsListed() {
         var (db, _) = make()
         db.saveKind(AccountKind(name: "Family"))

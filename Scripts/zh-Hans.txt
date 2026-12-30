@@ -1581,3 +1581,4 @@ Delete with its subcategories=连同子分类删除
 Delete, keep the subcategories=删除，保留子分类
 Choose where its records go=选择记录移到哪里
 %lld records are filed here. Records of a deleted category stay, without a category.=这里有 %lld 笔记录。删除分类后记录保留，但没有分类。
+This order is for %@ only. A change of type applies to every ledger.=此顺序只用于“%@”。更改类型会影响所有账本。

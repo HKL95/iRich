@@ -168,6 +168,8 @@ public struct Ledger: Codable, Identifiable, Hashable, Sendable {
     public var icon: String
     public var color: String
     public var archived = false
+    /// The accounts in this ledger's own order. nil follows the order of the accounts themselves.
+    public var accountOrder: [UUID]?
 
     public init(name: String, icon: String = "book.closed", color: String = "teal") {
         self.name = name; self.icon = icon; self.color = color
