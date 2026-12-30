@@ -18,7 +18,8 @@ final class ComputerPageTests: XCTestCase {
         var login = URLRequest(url: URL(string: "\(server)/api/login")!)
         login.httpMethod = "POST"
         login.httpBody = Data("{\"code\":\"\(shown.label)\"}".utf8)
-        let token = try XCTUnwrap(try JSONDecoder().decode([String: String].self, from: await URLSession.shared.data(for: login).0)["token"])
+        let (loginReply, _) = try await URLSession.shared.data(for: login)
+        let token = try XCTUnwrap(try JSONDecoder().decode([String: String].self, from: loginReply)["token"])
         func get(_ path: String) async throws -> (Data, Int) {
             var request = URLRequest(url: URL(string: server + path)!)
             request.setValue(token, forHTTPHeaderField: "X-iRich-Token")
