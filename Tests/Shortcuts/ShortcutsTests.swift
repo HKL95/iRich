@@ -239,7 +239,8 @@ final class ShortcutsTests: XCTestCase {
     }
 
     func testFindCategoryAccountAndCurrency() async throws {
-        let food = try XCTUnwrap(try await CategoryQuery().entities(matching: "Food").first)
+        let matchingFood = try await CategoryQuery().entities(matching: "Food")
+        let food = try XCTUnwrap(matchingFood.first)
         var find = FindCategoryIntent()
         find.text = "food"
         let foundCategory = try await find.perform().value
