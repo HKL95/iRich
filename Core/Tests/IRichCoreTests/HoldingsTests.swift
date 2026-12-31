@@ -58,3 +58,25 @@ final class HoldingsTests: XCTestCase {
         XCTAssertEqual(database.balances()[account.id], 0)
     }
 }
+
+final class ListingsTests: XCTestCase {
+    func testPopularSymbolsAreCleanAndUnique() {
+        let symbols = Listings.popular.map(\.symbol)
+        XCTAssertEqual(Set(symbols).count, symbols.count)
+        for symbol in symbols { XCTAssertEqual(Holding.clean(symbol), symbol) }
+    }
+
+    func testSingaporeJapanAndMalaysiaAreListed() {
+        for market in ["Singapore", "Japan", "Malaysia"] {
+            XCTAssertFalse(Listings.listings(in: market).isEmpty, market)
+        }
+        XCTAssertTrue(Listings.markets.contains("United States"))
+        XCTAssertEqual(Set(Listings.markets).count, Listings.markets.count)
+    }
+
+    func testHoldingCurrenciesGetALiveRate() {
+        var database = Database(baseCurrency: "SGD")
+        database.settings.holdingPrices = ["7203.T": HoldingPrice(price: 3600, currency: "JPY")]
+        XCTAssertTrue(database.liveCurrencies.contains("JPY"))
+    }
+}
