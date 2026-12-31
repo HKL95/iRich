@@ -1,3 +1,4 @@
+import Charts
 import IRichCore
 import SwiftUI
 
@@ -20,13 +21,9 @@ struct TransactionDetail: View {
 
     private func content(_ t: Transaction) -> some View {
         Form { Group {
-            Section {
-                VStack(spacing: 6) {
-                    Text(t.kind.title).font(.subheadline).foregroundStyle(.secondary)
-                    MoneyText(t.net, t.currency).font(.system(.largeTitle, design: .rounded).weight(.semibold))
-                }
-                .frame(maxWidth: .infinity)
-            }
+            header(t)
+            compare(t)
+            tiles(t)
             facts(t)
             if !t.photos.isEmpty {
                 Section("Photos") {
@@ -85,15 +82,174 @@ struct TransactionDetail: View {
         store.change { $0.templates.append(template) }
     }
 
+    /// The card at the top: the icon, what it is, the amount and its marks, on the page's accent colour.
+    @ViewBuilder private func header(_ t: Transaction) -> some View {
+        let db = store.db
+        let mark = badge(t)
+        let name = t.kind == .transfer ? "\(db.account(t.accountID)?.name ?? "") → \(db.account(t.toAccountID)?.name ?? "")" : db.categoryPath(t.categoryID)
+        Section {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    IconBadge(icon: mark.0, color: mark.1, size: 50, style: .solid)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(t.kind.title).font(.subheadline).opacity(0.85)
+                        Text(verbatim: name).font(.title3.weight(.semibold)).lineLimit(2)
+                    }
+                }
+                MoneyText(t.net, t.currency)
+                    .font(.system(size: 40, weight: .semibold, design: .rounded))
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                if t.claim == .pending || t.claim == .settled || t.excludeFromStats || t.excludeFromBudget {
+                    HStack(spacing: 6) {
+                        if t.claim == .pending { chip("To claim") }
+                        if t.claim == .settled { chip("Paid back") }
+                        if t.excludeFromStats { chip("Excluded from income/expense") }
+                        if t.excludeFromBudget { chip("Excluded from budget") }
+                    }
+                }
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 6)
+            .listRowBackground(HeroFill())
+        }
+    }
+
+    private func chip(_ key: LocalizedStringKey) -> some View {
+        Text(key)
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 9).padding(.vertical, 4)
+            .background(.white.opacity(0.22), in: Capsule())
+    }
+
+    private func badge(_ t: Transaction) -> (String, String) {
+        if t.kind == .transfer { return ("arrow.left.arrow.right", "gray") }
+        if t.refundOf != nil { return ("arrow.uturn.backward", "gray") }
+        if t.claimOf != nil { return ("person.badge.clock", "gray") }
+        let category = store.db.category(t.categoryID)
+        return (category?.icon ?? "questionmark", category?.color ?? "gray")
+    }
+
+    /// Other records in the same category, with this one shown among them.
+    private func peers(_ t: Transaction) -> [Transaction] {
+        guard t.kind != .transfer, t.categoryID != nil else { return [] }
+        return store.db.transactions
+            .filter { $0.categoryID == t.categoryID && $0.kind == t.kind && $0.refundOf == nil && $0.claimOf == nil }
+            .sorted { $0.date < $1.date }
+    }
+
+    /// A small chart of the last records in this category, with their average, and the figures beside it.
+    @ViewBuilder private func compare(_ t: Transaction) -> some View {
+        let db = store.db
+        let base = db.settings.baseCurrency
+        let all = peers(t)
+        let others = all.filter { $0.id != t.id }
+        let mine = db.toBase(t.net, t.currency)
+        let average = others.isEmpty ? Decimal(0) : others.reduce(Decimal(0)) { $0 + db.toBase($1.net, $1.currency) } / Decimal(others.count)
+        let largest = all.map { db.toBase($0.net, $0.currency) }.max() ?? 0
+        let month = all.filter { Calendar.current.isDate($0.date, equalTo: t.date, toGranularity: .month) }.reduce(Decimal(0)) { $0 + db.toBase($1.net, $1.currency) }
+        if t.kind != .transfer, t.categoryID != nil {
+            Section("Same category") {
+                VStack(alignment: .leading, spacing: 14) {
+                    if others.isEmpty {
+                        Text("No other records in this category yet.").font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        HStack(alignment: .top) {
+                            Figure("Average", average, base)
+                            Spacer(minLength: 8)
+                            Figure("Largest", largest, base)
+                            Spacer(minLength: 8)
+                            Figure("This month", month, base)
+                        }
+                        if average > 0 {
+                            let share = abs(mine / average - 1).double.formatted(.percent.precision(.fractionLength(0)))
+                            if mine > average {
+                                Text("\(share) above average").font(.footnote).foregroundStyle(.secondary)
+                            } else if mine < average {
+                                Text("\(share) below average").font(.footnote).foregroundStyle(.secondary)
+                            } else {
+                                Text("Same as average").font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        Chart {
+                            ForEach(Array(all.suffix(12))) { r in
+                                BarMark(x: .value("Date", r.date, unit: .day), y: .value("Amount", db.toBase(r.net, r.currency).double))
+                                    .foregroundStyle(r.id == t.id ? Layout.shared.accentColor : Color.secondary.opacity(0.35))
+                                    .cornerRadius(4)
+                            }
+                            if average > 0 {
+                                RuleMark(y: .value("Average", average.double))
+                                    .foregroundStyle(.secondary)
+                                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                            }
+                        }
+                        .chartXAxis(.hidden)
+                        .frame(height: 120)
+                    }
+                }
+                .padding(.vertical, 6)
+            }
+        }
+    }
+
+    private struct Tile: Identifiable {
+        var id: Int
+        var title: LocalizedStringKey
+        var value: String
+        var symbol: String
+    }
+
+    /// The main facts as tiles, two to a row.
+    private func tileItems(_ t: Transaction) -> [Tile] {
+        let db = store.db
+        var items: [Tile] = [
+            Tile(id: 0, title: t.kind == .transfer ? "From" : "Account", value: db.account(t.accountID)?.name ?? String(localized: "None"), symbol: "creditcard"),
+        ]
+        if t.kind == .transfer {
+            items.append(Tile(id: 1, title: "To", value: db.account(t.toAccountID)?.name ?? String(localized: "None"), symbol: "arrow.right.circle"))
+        } else {
+            items.append(Tile(id: 1, title: "Category", value: db.categoryPath(t.categoryID), symbol: "tag"))
+        }
+        items += [
+            Tile(id: 2, title: "Date", value: t.date.formatted(date: .abbreviated, time: .omitted), symbol: "calendar"),
+            Tile(id: 3, title: "Time", value: t.date.formatted(date: .omitted, time: .shortened), symbol: "clock"),
+            Tile(id: 4, title: "Ledger", value: db.ledger(t.ledgerID)?.name ?? "", symbol: "book.closed"),
+        ]
+        return items
+    }
+
+    @ViewBuilder private func tiles(_ t: Transaction) -> some View {
+        let items = tileItems(t)
+        Section {
+            VStack(spacing: 10) {
+                ForEach(0..<(items.count + 1) / 2, id: \.self) { row in
+                    HStack(spacing: 10) {
+                        tile(items[row * 2])
+                        if row * 2 + 1 < items.count { tile(items[row * 2 + 1]) } else { Color.clear.frame(maxWidth: .infinity) }
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+            .listRowBackground(Color.clear)
+        }
+    }
+
+    private func tile(_ item: Tile) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Image(systemName: item.symbol).font(.subheadline).foregroundStyle(Layout.shared.accentColor)
+            Text(item.title).font(.caption).foregroundStyle(.secondary)
+            Text(verbatim: item.value).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Color.cardFill, in: RoundedRectangle(cornerRadius: 14))
+        .accessibilityElement(children: .combine)
+    }
+
     @ViewBuilder private func facts(_ t: Transaction) -> some View {
         let db = store.db
         Section {
-            if t.kind != .transfer { LabeledContent("Category", value: db.categoryPath(t.categoryID)) }
-            LabeledContent(t.kind == .transfer ? "From" : "Account", value: db.account(t.accountID)?.name ?? String(localized: "None"))
-            if t.kind == .transfer { LabeledContent("To", value: db.account(t.toAccountID)?.name ?? String(localized: "None")) }
             if let received = t.toAmount, let to = db.account(t.toAccountID) { LabeledContent("Received") { MoneyText(received, to.currency) } }
-            LabeledContent("Date", value: t.date.formatted(date: .long, time: .shortened))
-            LabeledContent("Ledger", value: db.ledger(t.ledgerID)?.name ?? "")
             if t.discount > 0 { LabeledContent("Discount") { MoneyText(t.discount, t.currency) } }
             if t.fee > 0 { LabeledContent("Fee") { MoneyText(t.fee, t.currency) } }
             let early = [db.account(t.accountID), db.account(t.toAccountID)].compactMap { $0 }.filter { a in a.startDate.map { t.date < $0 } ?? false }
