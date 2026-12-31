@@ -90,6 +90,7 @@ struct HoldingsFields: View {
             Text("Off unless you switch it on. When on, iRich reads each ticker's price and adds the value of the holdings to the balance in totals and net worth.")
         }
         if tracks {
+            ListingFinder(holdings: $holdings)
             Section {
                 ForEach($holdings) { $holding in
                     VStack(alignment: .leading, spacing: 2) {
@@ -106,5 +107,55 @@ struct HoldingsFields: View {
                 Text("Units can be fractions. The cost per unit is optional and is used for the gain.")
             }
         }
+    }
+}
+
+/// Finds any listing by name or ticker, or adds one of the popular listings. One account can hold tickers in any currency; each price is converted into the account's currency.
+struct ListingFinder: View {
+    @Binding var holdings: [Holding]
+    @State private var query = ""
+    @State private var results: [SymbolMatch] = []
+
+    var body: some View {
+        Section {
+            TextField("Search a company, fund or ticker", text: $query)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .onSubmit { Task { await find() } }
+            ForEach(results) { match in
+                Button { add(match.symbol) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(match.symbol).font(.headline)
+                        Text(match.name).font(.caption).foregroundStyle(.secondary)
+                        if !match.place.isEmpty { Text(match.place).font(.caption2).foregroundStyle(.secondary) }
+                    }
+                }
+            }
+            DisclosureGroup("Popular listings") {
+                ForEach(Listings.markets, id: \.self) { market in
+                    DisclosureGroup(market) {
+                        ForEach(Listings.listings(in: market)) { listing in
+                            Button { add(listing.symbol) } label: {
+                                LabeledContent(listing.name) { Text(listing.symbol).foregroundStyle(.secondary) }
+                            }
+                        }
+                    }
+                }
+            }
+        } header: { Text("Find a listing") } footer: {
+            Text("Any listing on Yahoo Finance works, such as D05.SI for DBS, 7203.T for Toyota or 1155.KL for Maybank. Tap one to add it to the holdings below.")
+        }
+    }
+
+    private func find() async {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { results = []; return }
+        results = (try? await LiveCenter.shared.search(text)) ?? []
+    }
+
+    private func add(_ symbol: String) {
+        let clean = Holding.clean(symbol)
+        guard !holdings.contains(where: { $0.symbol == clean }) else { return }
+        holdings.append(Holding(symbol: clean, quantity: 0))
     }
 }
