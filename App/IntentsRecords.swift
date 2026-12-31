@@ -215,6 +215,7 @@ struct DeleteAllRecordsIntent: AppIntent {
 }
 
 struct RecordRefundIntent: AppIntent {
+    static let isDiscoverable = false
     static let title: LocalizedStringResource = "Record a Refund"
     static let description = IntentDescription("Links a refund to the expense it belongs to, so your spending goes down.")
 
@@ -225,18 +226,13 @@ struct RecordRefundIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let store = Store.shared
-        guard let expense = store.db.transaction(record.id), expense.kind == .expense else { throw IntentProblem(localizedStringResource: "Choose an expense.") }
-        let value = try amount.map { try Recorder.money($0) } ?? expense.net - store.db.refunded(expense.id)
-        var done = false
-        store.change { done = $0.refund(expense.id, amount: value, to: account?.id ?? expense.accountID) }
-        guard done else { throw IntentProblem(localizedStringResource: "The refund is larger than the expense.") }
-        store.flush()
-        return .result(dialog: "Recorded a refund of \(value.money(expense.currency)).")
+        let text = try MoneyBack.refund(record, amount: amount, account: account)
+        return .result(dialog: "\(text)")
     }
 }
 
 struct RecordReimbursementIntent: AppIntent {
+    static let isDiscoverable = false
     static let title: LocalizedStringResource = "Mark Claim as Paid Back"
     static let description = IntentDescription("Records the money you got back for an expense marked To claim.")
 
@@ -247,14 +243,8 @@ struct RecordReimbursementIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let store = Store.shared
-        guard let expense = store.db.transaction(record.id), expense.claim == .pending else {
-            throw IntentProblem(localizedStringResource: "Choose an expense marked To claim.")
-        }
-        let value = try amount.map { try Recorder.money($0) } ?? expense.net
-        store.change { $0.settleClaim(expense.id, received: value, to: account?.id ?? expense.accountID, shortfall: .recordExpense) }
-        store.flush()
-        return .result(dialog: "Recorded \(value.money(expense.currency)) received for the claim.")
+        let text = try MoneyBack.claim(record, amount: amount, account: account)
+        return .result(dialog: "\(text)")
     }
 }
 
@@ -280,6 +270,7 @@ struct MatchBalanceIntent: AppIntent {
 // MARK: Asking
 
 struct GetTotalIntent: AppIntent {
+    static let isDiscoverable = false
     static let title: LocalizedStringResource = "Get Total"
     static let description = IntentDescription("Gives your spending, income or balance left for a period.")
 
@@ -303,22 +294,13 @@ struct GetTotalIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Double> & ProvidesDialog {
-        let db = Store.shared.db
-        var entries = db.entries(ledgerID: ledger?.id ?? db.settings.defaultLedgerID, in: span.interval(db.periods, from: from, to: to))
-        if let id = category?.id {
-            let family = Set([id] + db.children(of: id).map(\.id))
-            entries = entries.filter { $0.categoryID.map(family.contains) ?? false }
-        }
-        if let account { entries = entries.filter { $0.accountID == account.id } }
-        if let payee { entries = entries.filter { $0.payee.localizedCaseInsensitiveContains(payee) } }
-        if let tag = Recorder.tidy([tag ?? ""]).first { entries = entries.filter { $0.tags.contains { $0.caseInsensitiveCompare(tag) == .orderedSame } } }
-        let totals = db.totals(entries)
-        let value = figure == .expense ? totals.expense : figure == .income ? totals.income : totals.balance
-        return .result(value: value.double, dialog: "\(value.money(db.settings.baseCurrency))")
+        let answer = Figures.total(figure, span: span, from: from, to: to, category: category, account: account, payee: payee, tag: tag, ledger: ledger)
+        return .result(value: answer.value, dialog: "\(answer.text)")
     }
 }
 
 struct GetBalanceIntent: AppIntent {
+    static let isDiscoverable = false
     static let title: LocalizedStringResource = "Get Balance"
     static let description = IntentDescription("Gives an account's balance, or your net worth when no account is chosen.")
 
@@ -327,13 +309,8 @@ struct GetBalanceIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Double> & ProvidesDialog {
-        let db = Store.shared.db
-        if let found = db.account(account?.id) {
-            let value = db.balance(found.id)
-            return .result(value: value.double, dialog: "\(found.name): \(value.money(found.currency))")
-        }
-        let value = db.netWorth().total
-        return .result(value: value.double, dialog: "\(value.money(db.settings.baseCurrency))")
+        let answer = Figures.balance(account)
+        return .result(value: answer.value, dialog: "\(answer.text)")
     }
 }
 
@@ -351,6 +328,7 @@ enum BudgetFigure: String, AppEnum {
 }
 
 struct GetBudgetIntent: AppIntent {
+    static let isDiscoverable = false
     static let title: LocalizedStringResource = "Get Budget Left"
     static let description = IntentDescription("Gives what is left of a budget, for everything or for one category. It can also give what you spent, the limit or the percent used.")
 
@@ -362,14 +340,8 @@ struct GetBudgetIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Double> & ProvidesDialog {
-        let db = Store.shared.db, book = ledger?.id ?? db.settings.defaultLedgerID
-        guard let budget = db.budgets.first(where: { $0.ledgerID == book && $0.categoryID == category?.id && $0.period == period.unit }) else {
-            throw IntentProblem(localizedStringResource: "There is no budget for that yet.")
-        }
-        let status = db.budgetStatus(budget)
-        if figure == .percent { return .result(value: (status.fraction * 100).rounded(), dialog: "\(status.fraction.formatted(.percent.precision(.fractionLength(0))))") }
-        let value = figure == .left ? status.remaining : figure == .spent ? status.spent : status.limit
-        return .result(value: value.double, dialog: "\(value.money(db.settings.baseCurrency))")
+        let answer = try Figures.budget(figure, category: category, period: period, ledger: ledger)
+        return .result(value: answer.value, dialog: "\(answer.text)")
     }
 }
 
@@ -445,6 +417,7 @@ enum ExportApp: String, AppEnum {
 }
 
 struct ExportRecordsIntent: AppIntent {
+    static let isDiscoverable = false
     static let title: LocalizedStringResource = "Export Records"
     static let description = IntentDescription("Makes an Excel or CSV file that you can save, mail or send with the next action.")
 
@@ -465,25 +438,12 @@ struct ExportRecordsIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
-        let db = Store.shared.db
-        let list: [Transaction]
-        if let records, !records.isEmpty {
-            let ids = Set(records.map(\.id))
-            list = db.transactions.filter { ids.contains($0.id) }
-        } else {
-            var filter = SearchFilter()
-            filter.ledgerID = ledger?.id
-            filter.interval = span.interval(db.periods, from: from, to: to)
-            list = db.search(filter)
-        }
-        let made = db.exportFile(list, for: ExportTarget(rawValue: app.rawValue) ?? .iRich, excel: format == .excel)
-        let types = ["xlsx": UTType(filenameExtension: "xlsx") ?? .spreadsheet, "tsv": .tabSeparatedText, "csv": .commaSeparatedText]
-        let file = IntentFile(data: made.data, filename: "iRich-\(Store.stamp("yyyy-MM-dd")).\(made.fileExtension)", type: types[made.fileExtension])
-        return .result(value: file)
+        .result(value: Files.export(span: span, excel: format == .excel, app: app, from: from, to: to, ledger: ledger, records: records))
     }
 }
 
 struct MakeBackupIntent: AppIntent {
+    static let isDiscoverable = false
     static let title: LocalizedStringResource = "Make Backup File"
     static let description = IntentDescription("Makes a full backup file. Follow it with Save File to keep it in iCloud Drive. The file isn't encrypted.")
 
@@ -492,9 +452,7 @@ struct MakeBackupIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
-        let db = Store.shared.db, photos = photos
-        let data = try await Task.detached { try Backup(database: db, withPhotos: photos).data() }.value
-        return .result(value: IntentFile(data: data, filename: "iRich-\(Store.stamp("yyyy-MM-dd-HHmm")).irich", type: .data))
+        .result(value: try await Files.backup(photos: photos))
     }
 }
 
