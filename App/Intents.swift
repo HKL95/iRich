@@ -30,15 +30,17 @@ struct AccountEntity: AppEntity {
 }
 
 /// Listing every account gives the Shortcuts app a Find Account action with filters.
+/// Lists the accounts of the ledger that is switched on in iRich. Accounts already saved in a shortcut still resolve.
 struct AccountQuery: EntityStringQuery, EnumerableEntityQuery {
-    @MainActor private func all() -> [AccountEntity] {
+    @MainActor private func all(shortlisted: Bool = true) -> [AccountEntity] {
         let db = Store.shared.db, balances = db.balances()
-        return db.accounts.filter { !$0.archived }.sorted { $0.order < $1.order }.map {
+        let accounts = shortlisted ? ShortcutAdvisor.accounts(in: db.settings.defaultLedgerID, db) : db.accounts.filter { !$0.archived }
+        return accounts.sorted { $0.order < $1.order }.map {
             AccountEntity($0, balance: balances[$0.id] ?? 0, credit: db.creditStatus($0.id))
         }
     }
     func allEntities() async throws -> [AccountEntity] { await all() }
-    func entities(for ids: [UUID]) async throws -> [AccountEntity] { await all().filter { ids.contains($0.id) } }
+    func entities(for ids: [UUID]) async throws -> [AccountEntity] { await all(shortlisted: false).filter { ids.contains($0.id) } }
     func entities(matching text: String) async throws -> [AccountEntity] { await all().filter { $0.name.localizedCaseInsensitiveContains(text) } }
     func suggestedEntities() async throws -> [AccountEntity] { await all() }
 }
@@ -166,8 +168,14 @@ struct RecordDetails {
 enum Recorder {
     static func draft(_ kind: TransactionKind, _ amount: Double, _ d: RecordDetails) throws -> Transaction {
         let db = Store.shared.db
+        let ledgerID = d.ledger?.id ?? db.settings.defaultLedgerID
+        for picked in [d.account, d.to] {
+            if let account = db.account(picked?.id), let ids = account.ledgerIDs, !ids.contains(ledgerID) {
+                throw IntentProblem(localizedStringResource: "That account is not in this ledger.")
+            }
+        }
         let chosen = db.account(d.account?.id) ?? db.account(db.settings.defaultAccountID)
-        var t = Transaction(ledgerID: d.ledger?.id ?? db.settings.defaultLedgerID, kind: kind, amount: try money(amount),
+        var t = Transaction(ledgerID: ledgerID, kind: kind, amount: try money(amount),
                             currency: try code(d.currency) ?? chosen?.currency ?? db.settings.baseCurrency, date: d.date ?? Date())
         t.accountID = chosen?.id
         t.toAccountID = d.to?.id
@@ -265,7 +273,7 @@ struct AddExpenseIntent: AppIntent {
     @Parameter(title: "Date") var date: Date?
     @Parameter(title: "Tags") var tags: [String]?
     @Parameter(title: "Ledger") var ledger: LedgerEntity?
-    @Parameter(title: "Currency", description: "A code such as USD. Leave it empty to use the account's currency.") var currency: String?
+    @Parameter(title: "Currency", description: "A code such as USD. Leave it empty to use the account's currency, which is the usual case.") var currency: String?
     @Parameter(title: "Discount") var discount: Double?
     @Parameter(title: "To claim", default: false) var claim: Bool
     @Parameter(title: "Exclude from budget", default: false) var noBudget: Bool
@@ -273,7 +281,7 @@ struct AddExpenseIntent: AppIntent {
 
     static var parameterSummary: some ParameterSummary {
         Summary("Add an expense of \(\.$amount)") {
-            \.$category; \.$account; \.$payee; \.$note; \.$date; \.$tags; \.$ledger; \.$currency; \.$discount; \.$claim; \.$noBudget; \.$saving
+            \.$ledger; \.$account; \.$category; \.$payee; \.$note; \.$date; \.$tags; \.$discount; \.$claim; \.$noBudget; \.$saving
         }
     }
 
@@ -298,12 +306,12 @@ struct AddIncomeIntent: AppIntent {
     @Parameter(title: "Date") var date: Date?
     @Parameter(title: "Tags") var tags: [String]?
     @Parameter(title: "Ledger") var ledger: LedgerEntity?
-    @Parameter(title: "Currency", description: "A code such as USD. Leave it empty to use the account's currency.") var currency: String?
+    @Parameter(title: "Currency", description: "A code such as USD. Leave it empty to use the account's currency, which is the usual case.") var currency: String?
     @Parameter(title: "How to save", default: .save) var saving: SaveChoice
 
     static var parameterSummary: some ParameterSummary {
         Summary("Add income of \(\.$amount)") {
-            \.$category; \.$account; \.$payee; \.$note; \.$date; \.$tags; \.$ledger; \.$currency; \.$saving
+            \.$ledger; \.$account; \.$category; \.$payee; \.$note; \.$date; \.$tags; \.$saving
         }
     }
 
@@ -332,7 +340,7 @@ struct AddTransferIntent: AppIntent {
     @Parameter(title: "How to save", default: .save) var saving: SaveChoice
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Transfer \(\.$amount) from \(\.$from) to \(\.$to)") { \.$note; \.$fee; \.$received; \.$date; \.$tags; \.$ledger; \.$saving }
+        Summary("Transfer \(\.$amount) from \(\.$from) to \(\.$to)") { \.$ledger; \.$note; \.$fee; \.$received; \.$date; \.$tags; \.$saving }
     }
 
     @MainActor
