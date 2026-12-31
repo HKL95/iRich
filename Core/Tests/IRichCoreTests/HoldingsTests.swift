@@ -74,6 +74,22 @@ final class ListingsTests: XCTestCase {
         XCTAssertEqual(Set(Listings.markets).count, Listings.markets.count)
     }
 
+    func testOneAccountHoldsTickersInSeveralCurrencies() {
+        var database = Database(baseCurrency: "SGD")
+        database.settings.rates = ["USD": 1.35, "JPY": 0.0135]
+        database.settings.holdingPrices = [
+            "7203.T": HoldingPrice(price: 3600, currency: "JPY"),
+            "D05.SI": HoldingPrice(price: 135, currency: "SGD"),
+        ]
+        var broker = Account(name: "Moomoo", type: .investment, currency: "USD")
+        broker.livePrices = true
+        broker.holdings = [Holding(symbol: "7203.T", quantity: 10), Holding(symbol: "D05.SI", quantity: 5)]
+        database.accounts = [broker]
+        // 10 Toyota at 3600 yen = 360 USD, and 5 DBS at 135 SGD = 500 USD.
+        XCTAssertEqual(database.liveHoldingsValue(broker.id), 860)
+        XCTAssertEqual(database.holdingValues(broker.id).map(\.price), [36, 100])
+    }
+
     func testHoldingCurrenciesGetALiveRate() {
         var database = Database(baseCurrency: "SGD")
         database.settings.holdingPrices = ["7203.T": HoldingPrice(price: 3600, currency: "JPY")]
