@@ -46,6 +46,7 @@ The lists come from each app's App Store page and iCost's help site.
 | Your own questions and reply messages in shortcuts | Not listed | Not listed |
 | One-tap shortcut templates and recipes inside the app | Not listed | Not listed |
 | Live prices for holdings on many markets, in several currencies in one account | Not listed | Not listed |
+| Current price and today's change of each holding on the account cards | Not listed | Not listed |
 | Shortcut templates suggested from your records, or typed as a phrase | Not listed | Not listed |
 | Home Screen and Lock Screen widgets | Yes | Yes |
 | Passcode with Face ID and a delay | Yes | Yes |

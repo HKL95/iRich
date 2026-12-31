@@ -249,7 +249,7 @@ struct WalletCard: View {
                 Capsule().fill(.white.opacity(0.3)).frame(height: 5).overlay(alignment: .leading) { GeometryReader { Capsule().fill(.white).frame(width: $0.size.width * used) } }
                     .accessibilityHidden(true)
                 Text("\(used.formatted(.percent.precision(.fractionLength(0)))) of your limit used").font(.caption2).opacity(0.85).padding(.top, 4)
-            } else if Set(trend).count > 1 { MiniLine(values: trend, color: .white).frame(height: 34) }
+            } else if Set(trend).count > 1, !account.tracksPrices { MiniLine(values: trend, color: .white).frame(height: 34) }
             Spacer(minLength: 8)
             AccountAmount(account: account, balance: balance, alignment: .leading, isOnColor: true).font(.system(.title3, design: .rounded).weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
         }

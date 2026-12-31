@@ -753,8 +753,9 @@ private struct OneAccountCard: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
                     IconBadge(icon: account.icon, color: account.color, size: isSmall ? 24 : 36)
-                    MoneyText(db.balance(account.id), account.currency).font(.system(isSmall ? .subheadline : .title2, design: .rounded).weight(.semibold)).lineLimit(1).minimumScaleFactor(0.5)
+                    MoneyText(db.balance(account.id) + db.liveHoldingsValue(account.id), account.currency).font(.system(isSmall ? .subheadline : .title2, design: .rounded).weight(.semibold)).lineLimit(1).minimumScaleFactor(0.5)
                 }
+                if account.tracksPrices { HoldingTicks(account: account, alignment: .leading, limit: isSmall ? 1 : 3) }
                 Sparkline(points: db.balanceHistory(account.id, months: months), color: .income).frame(height: card.size.pick(50, tall: 170, 90, large: 180, huge: 360))
                 Text(rangeTitle(months)).font(.caption2).foregroundStyle(.secondary)
             }
