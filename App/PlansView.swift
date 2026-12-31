@@ -322,10 +322,41 @@ struct InstallmentEditor: View {
 struct TemplatesView: View {
     @Environment(Store.self) private var store
     @State private var editing: Template?
+    @State private var phrase = ""
 
     var body: some View {
         let list = store.db.templates.sorted { $0.order < $1.order }
+        let preview = ShortcutAdvisor.draft(from: phrase, in: store.db)
+        let suggestions = ShortcutAdvisor.suggestions(in: store.db, ledgerID: store.db.settings.defaultLedgerID)
         List { Group {
+            Section {
+                TextField("e.g. lunch 12 card", text: $phrase)
+                    .textInputAutocapitalization(.never)
+                if let preview {
+                    TransactionRow(t: preview.transaction)
+                    Button("Save as a template") { add(preview.name, preview.transaction) }
+                } else if !phrase.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Text("Add an amount, such as 12.50.").font(.footnote).foregroundStyle(.secondary)
+                }
+            } header: { Text("Describe a record") } footer: {
+                Text("Type a short phrase with the amount, category or account. iRich reads it on this iPhone, with no account needed.")
+            }
+            if !suggestions.isEmpty {
+                Section {
+                    ForEach(suggestions) { s in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(s.name).font(.headline)
+                                Text("Recorded \(s.count) times in the last 6 months").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("Add") { add(s.name, s.transaction) }.buttonStyle(.bordered)
+                        }
+                    }
+                } header: { Text("Suggested from your records") } footer: {
+                    Text("Repeated records in this ledger that have no template yet.")
+                }
+            }
             if list.isEmpty { EmptyNote(title: "No templates yet", icon: "bolt", text: "Save something you buy often, then record it with two taps from the Records screen.") }
             ForEach(list) { template in
                 Button { editing = template } label: {
@@ -359,6 +390,14 @@ struct TemplatesView: View {
             }
         }
         .sheet(item: $editing) { TemplateEditor(template: $0) }
+    }
+
+    private func add(_ name: String, _ transaction: Transaction) {
+        store.change { db in
+            var template = Template(name: name, transaction: transaction)
+            template.order = db.templates.count
+            db.templates.append(template)
+        }
     }
 }
 

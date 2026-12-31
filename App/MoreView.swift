@@ -591,7 +591,10 @@ struct ShortcutsHelp: View {
         List { Group {
             Section("Shortcuts app and Siri") {
                 Text("Search for iRich in the Shortcuts app. Every action has more details under its arrow, such as tags, ledger and currency.")
+                Text("Choose the Ledger first. The Account list then shows only the accounts of the ledger you have switched on in iRich, and a record with an account from another ledger is refused.")
+                Text("Currency is left out: a record uses the currency of its account. Open Show More to pick another.")
                 Text("Under How to save, choose whether iRich saves right away, asks you first, or opens the filled-in record.")
+                Text("Templates has Suggested from your records, and a box where you can type a phrase such as lunch 12 card to make a template from it. Both work on this iPhone, with no AI.")
                 Text("Find Record filters and sorts your records. Pass what it finds to Change Records, Delete Records or Export Records.")
                 Text("Delete All Records empties iRich in one go. It asks first and keeps a copy under Backups.")
             }
