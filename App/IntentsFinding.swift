@@ -58,6 +58,8 @@ struct CurrencyEntity: AppEntity {
 }
 
 struct CurrencyQuery: EntityStringQuery {
+    @IntentParameterDependency<FindIntent>(\.$nameContains) var searchingName
+
     @MainActor private func all() -> [CurrencyEntity] {
         let db = Store.shared.db
         let inUse = Set([db.settings.baseCurrency] + db.accounts.map(\.currency))
@@ -67,11 +69,15 @@ struct CurrencyQuery: EntityStringQuery {
         .sorted { (inUse.contains($0.0) ? 0 : 1, $0.0) < (inUse.contains($1.0) ? 0 : 1, $1.0) }
         .map { CurrencyEntity(id: $0.0, name: $0.1) }
     }
+    @MainActor private func shown() -> [CurrencyEntity] {
+        let part: String? = searchingName?.nameContains
+        return all().filter { Matches.has("\($0.id) \($0.name)", part) }
+    }
     func entities(for ids: [String]) async throws -> [CurrencyEntity] { await all().filter { ids.contains($0.id) } }
     func entities(matching text: String) async throws -> [CurrencyEntity] {
         await all().filter { $0.id.localizedCaseInsensitiveContains(text) || $0.name.localizedCaseInsensitiveContains(text) }
     }
-    func suggestedEntities() async throws -> [CurrencyEntity] { Array(await all().prefix(12)) }
+    func suggestedEntities() async throws -> [CurrencyEntity] { Array(await shown().prefix(12)) }
 }
 
 /// Finds a currency by its code, such as USD, or its name, such as Dollar, and gives the code to the next action.

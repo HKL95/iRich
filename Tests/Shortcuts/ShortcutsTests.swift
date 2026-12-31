@@ -275,6 +275,13 @@ final class ShortcutsTests: XCTestCase {
         let name = try await find.perform().value
         XCTAssertEqual(name, store.db.accounts[0].name)
 
+        // A filter that leaves one account picks it without a list.
+        let narrowed = FindIntent()
+        narrowed.what = .account
+        narrowed.nameContains = "Everyday Bank"
+        let only = try await narrowed.perform().value
+        XCTAssertEqual(only, "Everyday Bank")
+
         let set = SetAmountIntent()
         set.what = .balance; set.amount = 321; set.count = false
         set.account = try await account("Everyday Bank")

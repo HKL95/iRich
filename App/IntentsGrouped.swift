@@ -105,11 +105,55 @@ enum FindChoice: String, AppEnum {
 struct FindIntentCategories: DynamicOptionsProvider {
     @IntentParameterDependency<FindIntent>(\.$kind) var byKind
     @IntentParameterDependency<FindIntent>(\.$ledger) var byLedger
+    @IntentParameterDependency<FindIntent>(\.$group) var byGroup
+    @IntentParameterDependency<FindIntent>(\.$nameContains) var byName
 
     @MainActor func results() async throws -> [CategoryEntity] {
         let kind: CategoryKindChoice = byKind?.kind ?? .any
         let ledger: LedgerEntity? = byLedger?.ledger
-        return categoryChoices(kind.kinds, ledger: ledger)
+        let group: CategoryEntity? = byGroup?.group
+        let name: String? = byName?.nameContains
+        return Matches.categories(kind.kinds, ledger: ledger, under: group, name: name)
+    }
+}
+
+struct FindMainCategories: DynamicOptionsProvider {
+    @IntentParameterDependency<FindIntent>(\.$kind) var byKind
+    @IntentParameterDependency<FindIntent>(\.$ledger) var byLedger
+
+    @MainActor func results() async throws -> [CategoryEntity] {
+        let kind: CategoryKindChoice = byKind?.kind ?? .any
+        let ledger: LedgerEntity? = byLedger?.ledger
+        let db = Store.shared.db, book = ledger?.id ?? db.settings.defaultLedgerID
+        return kind.kinds.flatMap { db.topCategories($0, in: book) }.map { CategoryEntity(id: $0.id, name: $0.name) }
+    }
+}
+
+/// The account types in use, such as Bank or E-wallet, and the user's own types.
+struct AccountTypeChoices: DynamicOptionsProvider {
+    @MainActor func results() async throws -> [String] {
+        Set(Store.shared.db.accounts.filter { !$0.archived }.map(Matches.type)).sorted()
+    }
+}
+
+/// What the filters of Find leave.
+@MainActor enum Matches {
+    static func type(_ account: Account) -> String { account.group.isEmpty ? account.type.title : account.group }
+
+    static func has(_ text: String, _ part: String?) -> Bool {
+        let part = part?.trimmingCharacters(in: .whitespaces) ?? ""
+        return part.isEmpty || text.localizedCaseInsensitiveContains(part)
+    }
+
+    static func accounts(ledger: LedgerEntity?, currency: CurrencyEntity?, type: String?, name: String?) -> [Account] {
+        let db = Store.shared.db
+        return ShortcutAdvisor.accounts(in: ledger?.id ?? db.settings.defaultLedgerID, db)
+            .filter { (currency == nil || $0.currency == currency?.id) && (type == nil || Matches.type($0) == type) && has($0.name, name) }
+            .sorted { $0.order < $1.order }
+    }
+
+    static func categories(_ kinds: [CategoryKind], ledger: LedgerEntity?, under group: CategoryEntity?, name: String?) -> [CategoryEntity] {
+        categoryChoices(kinds, ledger: ledger, under: group).filter { has($0.name, name) }
     }
 }
 
@@ -118,6 +162,9 @@ struct FindIntent: AppIntent {
     static let description = IntentDescription("Lets you pick an account, category or currency from a list and gives its name or code to the next action.")
 
     @Parameter(title: "What to find", default: .account) var what: FindChoice
+    @Parameter(title: "Name contains", description: "Shows only items with this in their name. When one is left, it is chosen.") var nameContains: String?
+    @Parameter(title: "Account type", optionsProvider: AccountTypeChoices()) var accountType: String?
+    @Parameter(title: "Main category", optionsProvider: FindMainCategories()) var group: CategoryEntity?
     @Parameter(title: "Account") var account: AccountEntity?
     @Parameter(title: "Category", optionsProvider: FindIntentCategories()) var category: CategoryEntity?
     @Parameter(title: "Currency") var currency: CurrencyEntity?
@@ -127,9 +174,9 @@ struct FindIntent: AppIntent {
 
     static var parameterSummary: some ParameterSummary {
         Switch(\FindIntent.$what) {
-            Case(FindChoice.account) { Summary("Find the \(\.$what) \(\.$account)") { \.$ledger; \.$currency; \.$ask } }
-            Case(FindChoice.category) { Summary("Find the \(\.$what) \(\.$category)") { \.$ledger; \.$kind; \.$ask } }
-            DefaultCase { Summary("Find the \(\.$what) \(\.$currency)") { \.$ask } }
+            Case(FindChoice.account) { Summary("Find the \(\.$what) \(\.$account)") { \.$nameContains; \.$ledger; \.$currency; \.$accountType; \.$ask } }
+            Case(FindChoice.category) { Summary("Find the \(\.$what) \(\.$category)") { \.$nameContains; \.$ledger; \.$kind; \.$group; \.$ask } }
+            DefaultCase { Summary("Find the \(\.$what) \(\.$currency)") { \.$nameContains; \.$ask } }
         }
     }
 
@@ -137,12 +184,24 @@ struct FindIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
         switch what {
         case .account:
-            guard let account, let found = Store.shared.db.account(account.id) else { throw $account.needsValueError(question(ask, "Which account?")) }
+            var picked = Store.shared.db.account(account?.id)
+            if picked == nil, nameContains != nil || accountType != nil {
+                let left = Matches.accounts(ledger: ledger, currency: currency, type: accountType, name: nameContains)
+                guard !left.isEmpty else { throw IntentProblem(localizedStringResource: "Nothing matches.") }
+                if left.count == 1 { picked = left[0] }
+            }
+            guard let found = picked else { throw $account.needsValueError(question(ask, "Which account?")) }
             let balance = Store.shared.db.balance(found.id)
             return .result(value: found.name, dialog: "\(found.name), \(found.currency), \(balance.money(found.currency))")
         case .category:
-            guard let category else { throw $category.needsValueError(question(ask, "Which category?")) }
-            return .result(value: category.name, dialog: "\(category.name)")
+            var picked = category
+            if picked == nil, nameContains != nil || group != nil {
+                let left = Matches.categories(kind.kinds, ledger: ledger, under: group, name: nameContains)
+                guard !left.isEmpty else { throw IntentProblem(localizedStringResource: "Nothing matches.") }
+                if left.count == 1 { picked = left[0] }
+            }
+            guard let found = picked else { throw $category.needsValueError(question(ask, "Which category?")) }
+            return .result(value: found.name, dialog: "\(found.name)")
         case .currency:
             guard let currency else { throw $currency.needsValueError(question(ask, "Which currency?")) }
             return .result(value: currency.id, dialog: "\(currency.id) · \(currency.name)")

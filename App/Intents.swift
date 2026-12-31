@@ -38,6 +38,8 @@ struct AccountQuery: EntityStringQuery {
     @IntentParameterDependency<FindAccountIntent>(\.$currency) var inCurrency
     @IntentParameterDependency<FindIntent>(\.$ledger) var searching
     @IntentParameterDependency<FindIntent>(\.$currency) var searchingCurrency
+    @IntentParameterDependency<FindIntent>(\.$nameContains) var searchingName
+    @IntentParameterDependency<FindIntent>(\.$accountType) var searchingType
 
     @MainActor private func all(shortlisted: Bool = true) -> [AccountEntity] {
         let db = Store.shared.db, balances = db.balances()
@@ -45,6 +47,8 @@ struct AccountQuery: EntityStringQuery {
         let currency: CurrencyEntity? = inCurrency?.currency ?? searchingCurrency?.currency
         var accounts = shortlisted ? ShortcutAdvisor.accounts(in: chosen?.id ?? db.settings.defaultLedgerID, db) : db.accounts.filter { !$0.archived }
         if shortlisted, let currency { accounts = accounts.filter { $0.currency == currency.id } }
+        let name: String? = searchingName?.nameContains, type: String? = searchingType?.accountType
+        if shortlisted { accounts = accounts.filter { Matches.has($0.name, name) && (type == nil || Matches.type($0) == type) } }
         return accounts.sorted { $0.order < $1.order }.map {
             AccountEntity($0, balance: balances[$0.id] ?? 0, credit: db.creditStatus($0.id))
         }

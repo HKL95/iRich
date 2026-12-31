@@ -1743,3 +1743,7 @@ Smart Record: Picture=智能记账：图片
 iRich Controls: Switch ledger=iRich 控制：切换账本
 Automation: Transaction=自动化：交易
 Expense with details=带明细的支出
+Name contains=名称包含
+Account type=账户类型
+Nothing matches.=没有匹配的项目。
+Shows only items with this in their name. When one is left, it is chosen.=只显示名称中含有这些文字的项目。只剩一个时会自动选中。
