@@ -42,6 +42,9 @@ The lists come from each app's App Store page and iCost's help site.
 | Entry by text, speech, and receipt or screenshot | Yes | Not listed |
 | Siri, Shortcuts and links | Yes | Not listed |
 | Shortcuts that find, change, delete and export records, back up, set budgets, switch ledger and delete everything at once | Not listed | Not listed |
+| Shortcut lists that follow the chosen ledger | Not listed | Not listed |
+| Live prices for holdings on many markets, in several currencies in one account | Not listed | Not listed |
+| Shortcut templates suggested from your records, or typed as a phrase | Not listed | Not listed |
 | Home Screen and Lock Screen widgets | Yes | Yes |
 | Passcode with Face ID and a delay | Yes | Yes |
 | Hide amounts, dark mode, and opening straight to a new record | Yes | Not listed |

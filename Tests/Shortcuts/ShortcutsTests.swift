@@ -238,21 +238,42 @@ final class ShortcutsTests: XCTestCase {
         XCTAssertEqual(store.db.balance(intent.account.id), Decimal(string: "1234.5"))
     }
 
+    func testCombinedActions() async throws {
+        let add = AddRecordIntent()
+        add.kind = .expense; add.amount = 12; add.payee = "Kopi"
+        add.saving = .save; add.claim = true; add.noBudget = false
+        _ = try await add.perform()
+        XCTAssertEqual(newest.amount, 12)
+
+        let back = MoneyBackIntent()
+        back.kind = .claim
+        back.record = RecordEntity(newest, store.db)
+        let id = newest.id
+        _ = try await back.perform()
+        XCTAssertEqual(store.db.transaction(id)?.claim, .settled)
+
+        let get = GetAmountIntent()
+        get.what = .netWorth
+        let worth = try await get.perform().value
+        XCTAssertEqual(try XCTUnwrap(worth), store.db.netWorth().total.double, accuracy: 0.001)
+
+        let file = SaveFileIntent()
+        file.what = .csv; file.span = .month; file.app = .iRich
+        let csv = try await file.perform().value
+        XCTAssertGreaterThan(try XCTUnwrap(csv).data.count, 500)
+    }
+
     func testFindCategoryAccountAndCurrency() async throws {
         let matchingFood = try await CategoryQuery().entities(matching: "Food")
         let food = try XCTUnwrap(matchingFood.first)
-        var find = FindCategoryIntent()
-        find.text = "food"
+        let find = FindCategoryIntent()
+        find.category = food
         let foundCategory = try await find.perform().value
         XCTAssertEqual(foundCategory?.id, food.id)
 
-        find = FindCategoryIntent()
-        find.text = "Nothing like this"
-        do { _ = try await find.perform(); XCTFail("Expected an error") } catch {}
-
-        var account = FindAccountIntent()
-        account.text = store.db.accounts[0].name
-        let foundAccount = try await account.perform().value
+        let pick = FindAccountIntent()
+        pick.account = try await account(store.db.accounts[0].name)
+        let foundAccount = try await pick.perform().value
         XCTAssertEqual(foundAccount?.id, store.db.accounts[0].id)
 
         let currency = FindCurrencyIntent()

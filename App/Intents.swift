@@ -30,16 +30,23 @@ struct AccountEntity: AppEntity {
 }
 
 /// Listing every account gives the Shortcuts app a Find Account action with filters.
-/// Lists the accounts of the ledger that is switched on in iRich. Accounts already saved in a shortcut still resolve.
-struct AccountQuery: EntityStringQuery, EnumerableEntityQuery {
+/// Lists the accounts of the Ledger chosen in the same action, or else the ledger switched on in iRich. Accounts already saved in a shortcut still resolve.
+struct AccountQuery: EntityStringQuery {
+    @IntentParameterDependency<AddRecordIntent>(\.$ledger) var adding
+    @IntentParameterDependency<GetAmountIntent>(\.$ledger) var asking
+    @IntentParameterDependency<FindAccountIntent>(\.$ledger) var finding
+    @IntentParameterDependency<FindAccountIntent>(\.$currency) var inCurrency
+
     @MainActor private func all(shortlisted: Bool = true) -> [AccountEntity] {
         let db = Store.shared.db, balances = db.balances()
-        let accounts = shortlisted ? ShortcutAdvisor.accounts(in: db.settings.defaultLedgerID, db) : db.accounts.filter { !$0.archived }
+        let chosen: LedgerEntity? = adding?.ledger ?? asking?.ledger ?? finding?.ledger
+        let currency: CurrencyEntity? = inCurrency?.currency
+        var accounts = shortlisted ? ShortcutAdvisor.accounts(in: chosen?.id ?? db.settings.defaultLedgerID, db) : db.accounts.filter { !$0.archived }
+        if shortlisted, let currency { accounts = accounts.filter { $0.currency == currency.id } }
         return accounts.sorted { $0.order < $1.order }.map {
             AccountEntity($0, balance: balances[$0.id] ?? 0, credit: db.creditStatus($0.id))
         }
     }
-    func allEntities() async throws -> [AccountEntity] { await all() }
     func entities(for ids: [UUID]) async throws -> [AccountEntity] { await all(shortlisted: false).filter { ids.contains($0.id) } }
     func entities(matching text: String) async throws -> [AccountEntity] { await all().filter { $0.name.localizedCaseInsensitiveContains(text) } }
     func suggestedEntities() async throws -> [AccountEntity] { await all() }
@@ -261,6 +268,7 @@ extension AppIntent {
 // MARK: Recording
 
 struct AddExpenseIntent: AppIntent {
+    static let isDiscoverable = false
     static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
     static let title: LocalizedStringResource = "Add Expense"
     static let description = IntentDescription("Records an expense without opening iRich.")
@@ -294,6 +302,7 @@ struct AddExpenseIntent: AppIntent {
 }
 
 struct AddIncomeIntent: AppIntent {
+    static let isDiscoverable = false
     static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
     static let title: LocalizedStringResource = "Add Income"
     static let description = IntentDescription("Records income without opening iRich.")
@@ -324,6 +333,7 @@ struct AddIncomeIntent: AppIntent {
 }
 
 struct AddTransferIntent: AppIntent {
+    static let isDiscoverable = false
     static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
     static let title: LocalizedStringResource = "Add Transfer"
     static let description = IntentDescription("Records money moved between two of your accounts.")
@@ -484,15 +494,12 @@ struct OpenScreenIntent: AppIntent {
 
 struct IRichShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
-        AppShortcut(intent: AddExpenseIntent(), phrases: ["Add an expense in \(.applicationName)"], shortTitle: "Add Expense", systemImageName: "minus.circle")
-        AppShortcut(intent: AddIncomeIntent(), phrases: ["Add income in \(.applicationName)"], shortTitle: "Add Income", systemImageName: "plus.circle")
+        AppShortcut(intent: AddRecordIntent(), phrases: ["Add a record in \(.applicationName)", "Add \(\.$kind) in \(.applicationName)"], shortTitle: "Add Record", systemImageName: "plus.circle")
         AppShortcut(intent: RecordTextIntent(), phrases: ["Record in \(.applicationName)"], shortTitle: "Record from Text", systemImageName: "text.bubble")
-        AppShortcut(intent: UseTemplateIntent(), phrases: ["Record \(\.$template) in \(.applicationName)", "Use a template in \(.applicationName)"], shortTitle: "Record a Template", systemImageName: "bolt")
-        AppShortcut(intent: GetTotalIntent(), phrases: ["How much have I spent in \(.applicationName)"], shortTitle: "Get Total", systemImageName: "sum")
-        AppShortcut(intent: GetBalanceIntent(), phrases: ["What is my balance in \(.applicationName)"], shortTitle: "Get Balance", systemImageName: "creditcard")
-        AppShortcut(intent: GetBudgetIntent(), phrases: ["How much budget is left in \(.applicationName)"], shortTitle: "Get Budget Left", systemImageName: "gauge.with.needle")
-        AppShortcut(intent: GetSummaryIntent(), phrases: ["Give me my summary from \(.applicationName)"], shortTitle: "Get Summary", systemImageName: "text.alignleft")
         AppShortcut(intent: RecordPictureIntent(), phrases: ["Read a receipt with \(.applicationName)"], shortTitle: "Record from Picture", systemImageName: "doc.text.viewfinder")
+        AppShortcut(intent: UseTemplateIntent(), phrases: ["Record \(\.$template) in \(.applicationName)", "Use a template in \(.applicationName)"], shortTitle: "Record a Template", systemImageName: "bolt")
+        AppShortcut(intent: GetAmountIntent(), phrases: ["How much have I spent in \(.applicationName)", "Get \(\.$what) in \(.applicationName)"], shortTitle: "Get Amount", systemImageName: "sum")
+        AppShortcut(intent: GetSummaryIntent(), phrases: ["Give me my summary from \(.applicationName)"], shortTitle: "Get Summary", systemImageName: "text.alignleft")
         AppShortcut(intent: OpenScreenIntent(), phrases: ["New record in \(.applicationName)", "Open \(\.$screen) in \(.applicationName)"], shortTitle: "Open Screen", systemImageName: "square.grid.2x2")
     }
 }
