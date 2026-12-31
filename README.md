@@ -11,7 +11,7 @@ A private money manager for iPhone. Records stay on the phone, with no account a
 - **Planning:** budgets, recurring records, templates, installments, loans, savings, claims and refunds.
 - **Statistics:** charts including money flow, spending map, daily heatmap and spending pace, on cards you can add, move and resize.
 - **Live cards:** time, stock prices, news, weather, exchange rates and countdowns.
-- **Shortcuts:** Siri, Shortcuts actions, links, widgets and an Apple Watch app. One Add Record action covers expenses, income and transfers, and one Get Amount action covers totals, balances and budgets. Lists follow the ledger you choose.
+- **Shortcuts:** Siri, Shortcuts actions, links, widgets and an Apple Watch app. One action for each job (Add Record, Smart Record, Find, Get Amount, Edit Records and more), with your own questions and replies, one-tap templates and lists that follow the ledger you choose.
 - **Your data:** import from iCost, WeChat Pay, Alipay, Excel and CSV, export to Excel and CSV, back up to iCloud Drive, and sync or share through a shared folder.
 - **On a computer:** view and edit records over your own Wi-Fi.
 - **Your look:** colours, lettering, wallpapers, moving effects, card layout, passcode and Face ID.

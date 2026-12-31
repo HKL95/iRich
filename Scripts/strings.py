@@ -13,6 +13,7 @@ PHRASES = {
     "Add an expense in ${applicationName}": "用${applicationName}记支出",
     "Add income in ${applicationName}": "用${applicationName}记收入",
     "Record in ${applicationName}": "用${applicationName}记账",
+    "Find in ${applicationName}": "在${applicationName}查找",
     "Add a record in ${applicationName}": "用${applicationName}记一笔",
     "Add ${kind} in ${applicationName}": "用${applicationName}记${kind}",
     "Get ${what} in ${applicationName}": "用${applicationName}查${what}",

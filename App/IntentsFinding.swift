@@ -12,6 +12,7 @@ enum CategoryKindChoice: String, AppEnum {
 
 /// Gives a category picked from a list to the next action. The ledger, type and main category shorten the list.
 struct FindCategoryIntent: AppIntent {
+    static let isDiscoverable = false
     static let title: LocalizedStringResource = "Find Category"
     static let description = IntentDescription("Lets you pick a category from a list, so the next action can use it.")
 
@@ -29,6 +30,7 @@ struct FindCategoryIntent: AppIntent {
 
 /// Gives an account picked from a list to the next action, with its currency and balance in the reply.
 struct FindAccountIntent: AppIntent {
+    static let isDiscoverable = false
     static let title: LocalizedStringResource = "Find Account"
     static let description = IntentDescription("Lets you pick an account from a list, so the next action can use it.")
 
@@ -74,6 +76,7 @@ struct CurrencyQuery: EntityStringQuery {
 
 /// Finds a currency by its code, such as USD, or its name, such as Dollar, and gives the code to the next action.
 struct FindCurrencyIntent: AppIntent {
+    static let isDiscoverable = false
     static let title: LocalizedStringResource = "Find Currency"
     static let description = IntentDescription("Finds a currency by its code or name, such as USD or Dollar, so the next action can use it.")
 

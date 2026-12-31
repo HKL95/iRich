@@ -435,6 +435,7 @@ struct BackupsView: View {
 
 /// Lets a Shortcuts automation back up at a set time, without opening iRich.
 struct BackUpIntent: AppIntent {
+    static let isDiscoverable = false
     static let title: LocalizedStringResource = "Back Up Now"
     static let description = IntentDescription("Saves a backup to the folder chosen in iRich.")
 

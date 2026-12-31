@@ -36,11 +36,13 @@ struct AccountQuery: EntityStringQuery {
     @IntentParameterDependency<GetAmountIntent>(\.$ledger) var asking
     @IntentParameterDependency<FindAccountIntent>(\.$ledger) var finding
     @IntentParameterDependency<FindAccountIntent>(\.$currency) var inCurrency
+    @IntentParameterDependency<FindIntent>(\.$ledger) var searching
+    @IntentParameterDependency<FindIntent>(\.$currency) var searchingCurrency
 
     @MainActor private func all(shortlisted: Bool = true) -> [AccountEntity] {
         let db = Store.shared.db, balances = db.balances()
-        let chosen: LedgerEntity? = adding?.ledger ?? asking?.ledger ?? finding?.ledger
-        let currency: CurrencyEntity? = inCurrency?.currency
+        let chosen: LedgerEntity? = adding?.ledger ?? asking?.ledger ?? finding?.ledger ?? searching?.ledger
+        let currency: CurrencyEntity? = inCurrency?.currency ?? searchingCurrency?.currency
         var accounts = shortlisted ? ShortcutAdvisor.accounts(in: chosen?.id ?? db.settings.defaultLedgerID, db) : db.accounts.filter { !$0.archived }
         if shortlisted, let currency { accounts = accounts.filter { $0.currency == currency.id } }
         return accounts.sorted { $0.order < $1.order }.map {
@@ -409,6 +411,7 @@ struct RecordPaymentIntent: AppIntent {
 }
 
 struct RecordTextIntent: AppIntent {
+    static let isDiscoverable = false
     static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
     static let title: LocalizedStringResource = "Record from Text"
     static let description = IntentDescription("Reads a sentence or a bank message, such as “lunch 12.50 yesterday”, and records it.")
@@ -426,6 +429,7 @@ struct RecordTextIntent: AppIntent {
 }
 
 struct RecordPictureIntent: AppIntent {
+    static let isDiscoverable = false
     static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
     static let title: LocalizedStringResource = "Record from Picture"
     static let description = IntentDescription("Reads a receipt or a payment screenshot and records it. Put Take Screenshot before it to record what is on screen.")
@@ -453,8 +457,12 @@ struct UseTemplateIntent: AppIntent {
     @Parameter(title: "Template") var template: TemplateEntity
     @Parameter(title: "Amount", description: "Leave it empty to use the amount in the template.") var amount: Double?
     @Parameter(title: "Date") var date: Date?
+    @Parameter(title: "Note") var note: String?
+    @Parameter(title: "Account") var account: AccountEntity?
+    @Parameter(title: "Question to ask") var ask: String?
+    @Parameter(title: "Reply message", description: "You can use {amount}, {category}, {account} and {payee}.") var message: String?
     @Parameter(title: "How to save", default: .save) var saving: SaveChoice
-    static var parameterSummary: some ParameterSummary { Summary("Record \(\.$template)") { \.$amount; \.$date; \.$saving } }
+    static var parameterSummary: some ParameterSummary { Summary("Record \(\.$template)") { \.$amount; \.$ask; \.$account; \.$note; \.$date; \.$message; \.$saving } }
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<RecordEntity?> & ProvidesDialog {
@@ -462,14 +470,33 @@ struct UseTemplateIntent: AppIntent {
         t.id = UUID()
         t.date = date ?? Date()
         if let amount { t.amount = try Recorder.money(amount) + t.discount }
+        // A template without an amount asks for it each time.
+        guard t.amount > 0 else { throw $amount.needsValueError(question(ask, "How much?")) }
+        if let note { t.note = note }
+        if let account { t.accountID = account.id; t.currency = Store.shared.db.account(account.id)?.currency ?? t.currency }
         let done = try await finish(t, saving)
-        return .result(value: done.record, dialog: done.dialog)
+        return .result(value: done.record, dialog: reply(message, done.record, done.dialog))
     }
 }
 
 // MARK: Opening
 
+extension ScreenChoice {
+    var link: LinkAction {
+        switch self {
+        case .add: .add(.expense)
+        case .income: .add(.income)
+        case .transfer: .add(.transfer)
+        case .smart: .smart
+        case .stats: .stats
+        case .accounts: .accounts
+        case .computer: .computer
+        }
+    }
+}
+
 struct OpenScreenIntent: AppIntent {
+    static let isDiscoverable = false
     static let title: LocalizedStringResource = "Open Screen"
     static let description = IntentDescription("Opens iRich on the screen you choose.")
     static let openAppWhenRun = true
@@ -479,15 +506,7 @@ struct OpenScreenIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        Store.shared.pendingLink = switch screen {
-        case .add: .add(.expense)
-        case .income: .add(.income)
-        case .transfer: .add(.transfer)
-        case .smart: .smart
-        case .stats: .stats
-        case .accounts: .accounts
-        case .computer: .computer
-        }
+        Store.shared.pendingLink = screen.link
         return .result()
     }
 }
@@ -495,11 +514,11 @@ struct OpenScreenIntent: AppIntent {
 struct IRichShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: AddRecordIntent(), phrases: ["Add a record in \(.applicationName)", "Add \(\.$kind) in \(.applicationName)"], shortTitle: "Add Record", systemImageName: "plus.circle")
-        AppShortcut(intent: RecordTextIntent(), phrases: ["Record in \(.applicationName)"], shortTitle: "Record from Text", systemImageName: "text.bubble")
-        AppShortcut(intent: RecordPictureIntent(), phrases: ["Read a receipt with \(.applicationName)"], shortTitle: "Record from Picture", systemImageName: "doc.text.viewfinder")
+        AppShortcut(intent: SmartRecordIntent(), phrases: ["Record in \(.applicationName)", "Read a receipt with \(.applicationName)"], shortTitle: "Smart Record", systemImageName: "text.bubble")
         AppShortcut(intent: UseTemplateIntent(), phrases: ["Record \(\.$template) in \(.applicationName)", "Use a template in \(.applicationName)"], shortTitle: "Record a Template", systemImageName: "bolt")
         AppShortcut(intent: GetAmountIntent(), phrases: ["How much have I spent in \(.applicationName)", "Get \(\.$what) in \(.applicationName)"], shortTitle: "Get Amount", systemImageName: "sum")
         AppShortcut(intent: GetSummaryIntent(), phrases: ["Give me my summary from \(.applicationName)"], shortTitle: "Get Summary", systemImageName: "text.alignleft")
-        AppShortcut(intent: OpenScreenIntent(), phrases: ["New record in \(.applicationName)", "Open \(\.$screen) in \(.applicationName)"], shortTitle: "Open Screen", systemImageName: "square.grid.2x2")
+        AppShortcut(intent: FindIntent(), phrases: ["Find in \(.applicationName)"], shortTitle: "Find", systemImageName: "magnifyingglass")
+        AppShortcut(intent: ControlIntent(), phrases: ["New record in \(.applicationName)", "Open \(\.$screen) in \(.applicationName)"], shortTitle: "iRich Controls", systemImageName: "square.grid.2x2")
     }
 }
