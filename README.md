@@ -1,5 +1,7 @@
 # iRich
 
+<img src="App/Assets.xcassets/AppIcon.appiconset/icon.png" width="96" alt="iRich app icon">
+
 A private money manager for iPhone. Records stay on the phone, with no account and no ads. It needs iOS 26 or later and comes in English and Chinese.
 
 ![The Records, Accounts, money flow and new record screens](docs/screens.png)
@@ -7,7 +9,7 @@ A private money manager for iPhone. Records stay on the phone, with no account a
 ## Features
 
 - **Records:** expenses, income and transfers with a calculator keypad, categories and subcategories, tags, payees, places, notes and photos. Enter them by hand, by text or speech, or from a receipt.
-- **Accounts:** bank, card and wallet accounts with automatic logos, credit card statements, your own account types, several ledgers and many currencies with live rates. Investment accounts follow live prices from Singapore, Japan, Malaysia, Hong Kong, US and other markets, in any mix of currencies.
+- **Accounts:** bank, card and wallet accounts with automatic logos, credit card statements, your own account types, several ledgers and many currencies with live rates. Investment accounts follow live prices from Singapore, Japan, Malaysia, Hong Kong, US and other markets, in any mix of currencies. Account cards show each holding's current price and today's change, read again as soon as you open the app and about every 15 seconds while it is open.
 - **Planning:** budgets, recurring records, templates, installments, loans, savings, claims and refunds.
 - **Statistics:** charts including money flow, spending map, daily heatmap and spending pace, on cards you can add, move and resize.
 - **Live cards:** time, stock prices, news, weather, exchange rates and countdowns.

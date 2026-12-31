@@ -323,6 +323,8 @@ struct AccountAmount: View {
                 if account.currency != base, balance != 0, db.rate(account.currency) != nil {
                     HStack(spacing: 2) { Text(verbatim: "≈"); MoneyText(db.toBase(balance, account.currency), base) }.font(.caption2).foregroundStyle(isOnColor ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
                 }
+                // A wallet card has a fixed height, so it has room for one price.
+                if account.tracksPrices { HoldingTicks(account: account, alignment: alignment, isOnColor: isOnColor, limit: isOnColor ? 1 : 2) }
             }
         }
     }

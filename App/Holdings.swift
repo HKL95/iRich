@@ -8,8 +8,12 @@ import SwiftUI
 @MainActor enum HoldingPrices {
     static func refresh(_ tickers: [String]) async {
         guard !tickers.isEmpty else { return }
-        await LiveCenter.shared.loadQuotes(tickers, .day)
-        Store.shared.takeHoldingPrices(LiveCenter.shared.holdingPrices(tickers))
+        await LiveCenter.shared.loadQuotes(tickers, .day, isAsked: true)
+        let store = Store.shared
+        let found = LiveCenter.shared.holdingPrices(tickers)
+        store.takeHoldingPrices(found)
+        // A price in a currency with no rate yet would count for nothing until the app is opened again.
+        if found.values.contains(where: { store.db.rate($0.currency) == nil }) { await LiveRates.shared.update(store) }
     }
 }
 
@@ -27,16 +31,20 @@ extension LiveCenter {
     }
 }
 
-/// Keeps the prices of every ticker held in an account that tracks them, about once a minute while the app is open.
+/// Keeps the prices of every ticker held in an account that tracks them: at once when the app comes to the front, then every few seconds while it stays there.
 struct HoldingPriceKeeper: ViewModifier {
     @Environment(Store.self) private var store
+    @Environment(\.scenePhase) private var phase
+
+    private struct Watch: Equatable { var tickers: [String]; var isActive: Bool }
 
     func body(content: Content) -> some View {
-        let tickers = store.db.tickersToPrice
-        content.task(id: tickers) {
-            while !Task.isCancelled, !tickers.isEmpty {
-                await HoldingPrices.refresh(tickers)
-                try? await Task.sleep(for: .seconds(60))
+        let watch = Watch(tickers: store.db.tickersToPrice, isActive: phase == .active)
+        content.task(id: watch) {
+            while !Task.isCancelled, watch.isActive, !watch.tickers.isEmpty {
+                await HoldingPrices.refresh(watch.tickers)
+                // Longer for a long list, so the price source isn't flooded.
+                try? await Task.sleep(for: .seconds(max(15, watch.tickers.count)))
             }
         }
     }
@@ -44,6 +52,49 @@ struct HoldingPriceKeeper: ViewModifier {
 
 extension View {
     func keepsHoldingPrices() -> some View { modifier(HoldingPriceKeeper()) }
+}
+
+/// The latest price of a ticker in the currency it is quoted in, and how far it has moved today.
+struct TickerPrice: View {
+    @Environment(Store.self) private var store
+    var symbol: String
+    var isOnColor = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if let latest = store.db.settings.holdingPrices?[symbol] {
+                Text(verbatim: "\(latest.currency) \(latest.price.formatted(.number.precision(.fractionLength(2...4))))").monospacedDigit().contentTransition(.numericText())
+                if let quote = LiveCenter.shared.quote(symbol, .day), let before = quote.before, before > 0 {
+                    let change = quote.price / before - 1
+                    Text(verbatim: (change < 0 ? "▼" : "▲") + abs(change).formatted(.percent.precision(.fractionLength(2))))
+                        .foregroundStyle(isOnColor ? Color.white : change < 0 ? Color.expense : Color.income)
+                }
+            } else { Text("No price yet") }
+        }
+    }
+}
+
+/// The current prices of an account's holdings, for its cards.
+struct HoldingTicks: View {
+    var account: Account
+    var alignment: HorizontalAlignment
+    var isOnColor = false
+    var limit = 2
+
+    var body: some View {
+        let list = account.holdingList
+        VStack(alignment: alignment, spacing: 1) {
+            ForEach(list.prefix(limit)) { holding in
+                HStack(spacing: 4) {
+                    Text(verbatim: holding.symbol).fontWeight(.semibold)
+                    TickerPrice(symbol: holding.symbol, isOnColor: isOnColor)
+                }
+            }
+            if list.count > limit { Text("+\(list.count - limit) more") }
+        }
+        .font(.caption2).lineLimit(1).minimumScaleFactor(0.6)
+        .foregroundStyle(isOnColor ? AnyShapeStyle(.white.opacity(0.9)) : AnyShapeStyle(.secondary))
+    }
 }
 
 /// The holdings of one account with their prices, shown on the account's page.
@@ -62,8 +113,16 @@ struct HoldingsSection: View {
                         if let value = item.value { MoneyText(value, account.currency) } else { Text("No price yet").foregroundStyle(.secondary) }
                     }
                     HStack(spacing: 6) {
+                        Text("Now")
+                        TickerPrice(symbol: item.holding.symbol)
+                    }
+                    .font(.subheadline)
+                    HStack(spacing: 6) {
                         Text("\(item.holding.quantity.formatted()) units")
-                        if let price = item.price { Text("· \(price.formatted(.number.precision(.fractionLength(2)))) each") }
+                        if let cost = item.holding.costPerUnit {
+                            Text("· Bought at")
+                            MoneyText(cost, account.currency)
+                        }
                         Spacer()
                         if let gain = item.gain { MoneyText(gain, account.currency).foregroundStyle(gain < 0 ? Color.expense : Color.income) }
                     }
