@@ -59,7 +59,9 @@ jobs:
         with: { name: ipa, path: "*.ipa" }
 
   # The app tests run in two halves next to each other. All of them together take about an hour.
+  # Only on main: the walkthrough takes about an hour, and its pictures go into the release.
   screens:
+    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: macos-26
     timeout-minutes: 75
     strategy:
@@ -84,7 +86,7 @@ jobs:
 
   pictures:
     needs: screens
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
