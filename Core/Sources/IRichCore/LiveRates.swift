@@ -26,9 +26,9 @@ public extension Database {
     static let bankCurrencies: Set<String> = ["AUD", "BRL", "CAD", "CHF", "CNY", "CZK", "DKK", "EUR", "GBP", "HKD", "HUF", "IDR", "ILS", "INR", "ISK", "JPY", "KRW", "MXN", "MYR",
                                               "NOK", "NZD", "PHP", "PLN", "RON", "SEK", "SGD", "THB", "TRY", "USD", "ZAR"]
 
-    /// The currencies worth asking a live rate for: those in use, and those the user added that the bank doesn't cover.
+    /// The currencies worth asking a live rate for: those in use, those a held ticker is quoted in, and those the user added that the bank doesn't cover.
     var liveCurrencies: [String] {
-        let used = Set(accounts.map(\.currency) + transactions.map(\.currency) + savings.map(\.currency))
+        let used = Set(accounts.map(\.currency) + transactions.map(\.currency) + savings.map(\.currency) + (settings.holdingPrices?.values.map(\.currency) ?? []))
         return used.union(settings.rates.keys.filter { !Self.bankCurrencies.contains($0) }).subtracting([settings.baseCurrency]).filter { !$0.isEmpty }.sorted()
     }
 

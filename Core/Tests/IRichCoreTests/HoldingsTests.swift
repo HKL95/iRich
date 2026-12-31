@@ -58,3 +58,41 @@ final class HoldingsTests: XCTestCase {
         XCTAssertEqual(database.balances()[account.id], 0)
     }
 }
+
+final class ListingsTests: XCTestCase {
+    func testPopularSymbolsAreCleanAndUnique() {
+        let symbols = Listings.popular.map(\.symbol)
+        XCTAssertEqual(Set(symbols).count, symbols.count)
+        for symbol in symbols { XCTAssertEqual(Holding.clean(symbol), symbol) }
+    }
+
+    func testSingaporeJapanAndMalaysiaAreListed() {
+        for market in ["Singapore", "Japan", "Malaysia"] {
+            XCTAssertFalse(Listings.listings(in: market).isEmpty, market)
+        }
+        XCTAssertTrue(Listings.markets.contains("United States"))
+        XCTAssertEqual(Set(Listings.markets).count, Listings.markets.count)
+    }
+
+    func testOneAccountHoldsTickersInSeveralCurrencies() {
+        var database = Database(baseCurrency: "SGD")
+        database.settings.rates = ["USD": 1.25, "JPY": 0.0125]
+        database.settings.holdingPrices = [
+            "7203.T": HoldingPrice(price: 3600, currency: "JPY"),
+            "D05.SI": HoldingPrice(price: 135, currency: "SGD"),
+        ]
+        var broker = Account(name: "Moomoo", type: .investment, currency: "USD")
+        broker.livePrices = true
+        broker.holdings = [Holding(symbol: "7203.T", quantity: 10), Holding(symbol: "D05.SI", quantity: 5)]
+        database.accounts = [broker]
+        // 10 Toyota at 3600 yen = 360 USD, and 5 DBS at 135 SGD = 540 USD.
+        XCTAssertEqual(database.liveHoldingsValue(broker.id), 900)
+        XCTAssertEqual(database.holdingValues(broker.id).map(\.price), [36, 108])
+    }
+
+    func testHoldingCurrenciesGetALiveRate() {
+        var database = Database(baseCurrency: "SGD")
+        database.settings.holdingPrices = ["7203.T": HoldingPrice(price: 3600, currency: "JPY")]
+        XCTAssertTrue(database.liveCurrencies.contains("JPY"))
+    }
+}
