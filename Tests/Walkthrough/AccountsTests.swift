@@ -269,8 +269,11 @@ final class AccountsTests: XCTestCase {
         let handles = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
         XCTAssertTrue(handles.element(boundBy: 1).waitForExistence(timeout: 5))
         let second = handles.element(boundBy: 1).label
-        handles.element(boundBy: 1).press(forDuration: 0.6, thenDragTo: handles.element(boundBy: 0), withVelocity: .slow, thenHoldForDuration: 0.3)
-        sleep(1)
+        // A drag can land short while the list is still settling, so it gets one more try.
+        for _ in 0..<2 where handles.element(boundBy: 0).label != second {
+            handles.element(boundBy: 1).press(forDuration: 0.6, thenDragTo: handles.element(boundBy: 0), withVelocity: .slow, thenHoldForDuration: 0.3)
+            sleep(1)
+        }
         shoot("assets-arrange-types")
         XCTAssertEqual(handles.element(boundBy: 0).label, second)
         app.buttons["arrange-accounts-done"].firstMatch.tap()

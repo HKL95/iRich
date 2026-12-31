@@ -121,7 +121,9 @@ final class LiveCardsTests: XCTestCase {
         shoot("live-rate-turned")
         app.navigationBars.buttons.firstMatch.tap()
         find("swap-rate").tap()
-        XCTAssertTrue(find("swap-rate").label.contains("1 USD in SGD"))
+        // The label can take a moment to change after the tap, so wait for it.
+        let swapped = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "1 USD in SGD"), object: find("swap-rate"))
+        XCTAssertEqual(XCTWaiter().wait(for: [swapped], timeout: 5), .completed)
         sleep(1)
         shoot("live-rate-swapped")
         find("title-live.stock")
