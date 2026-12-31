@@ -121,5 +121,7 @@ jobs:
       - name: Publish
         run: |
           version=$(python3 Scripts/release.py iRich.ipa "${{ github.run_number }}")
-          gh release create "build-${{ github.run_number }}" iRich.ipa iRich-with-watch.ipa screenshots.zip apps.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+          # The source of this exact commit, so each release can be rebuilt or read without the repository.
+          git archive --format=zip --prefix=iRich-source/ -o iRich-source.zip "$GITHUB_SHA"
+          gh release create "build-${{ github.run_number }}" iRich.ipa iRich-with-watch.ipa screenshots.zip apps.json iRich-source.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "iRich $version${{ needs.screens.result != 'success' && ' (app test failed)' || '' }}" --notes-file notes.md ${{ needs.screens.result == 'success' && '--latest' || '--prerelease' }}
