@@ -58,7 +58,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: ipa, path: "*.ipa" }
 
-  # The app tests run in two halves next to each other. All of them together take about an hour.
+  # The app tests run in three parts next to each other. All of them together take about two hours.
   # Only on main: the walkthrough takes about an hour, and its pictures go into the release.
   screens:
     if: ${{ github.ref == 'refs/heads/main' }}
@@ -66,7 +66,7 @@ jobs:
     timeout-minutes: 75
     strategy:
       fail-fast: false
-      matrix: { part: [1, 2] }
+      matrix: { part: [1, 2, 3] }
     env: { PART: "${{ matrix.part }}" }
     steps:
       - uses: actions/checkout@v5

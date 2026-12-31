@@ -28,12 +28,15 @@ xcrun simctl spawn "$device" notifyutil -p com.apple.BiometricKit.enrollmentChan
 
 # Then use the app like a person would. A failed step fails the build, after its pictures are saved.
 xcrun simctl ui "$device" appearance light
-# GitHub runs two halves at once: part 2 has the classes named here, and part 1 has all others. Without PART, everything runs.
-second=" AccountsTests LiveCardsTests ClaimsTests "
-half() { # whether this part runs the test, by the name of its class
+# GitHub runs three parts at once: parts 2 and 3 have the classes named here, and part 1 has all others. Without PART, everything runs.
+second=" AccountsTests ClaimsTests WallpaperTests "
+third=" LiveCardsTests DepthTests "
+inPart() { # whether this part runs the test, by the name of its class
   [ -z "${PART:-}" ] && return 0
   local class; class=$(cut -d/ -f2 <<<"$1")
-  if [[ "$second" == *" $class "* ]]; then [ "$PART" = 2 ]; else [ "$PART" = 1 ]; fi
+  if [[ "$second" == *" $class "* ]]; then [ "$PART" = 2 ]
+  elif [[ "$third" == *" $class "* ]]; then [ "$PART" = 3 ]
+  else [ "$PART" = 1 ]; fi
 }
 # On a branch, a line such as "Only-tests: iRichTests/DepthTests/testLending" in the commit message runs just that test.
 names=()
@@ -42,12 +45,14 @@ if [ "${GITHUB_REF:-}" != refs/heads/main ]; then
 fi
 only=()
 if [ ${#names[@]} -gt 0 ]; then
-  for name in "${names[@]}"; do if half "$name"; then only+=("-only-testing:$name"); fi; done
+  for name in "${names[@]}"; do if inPart "$name"; then only+=("-only-testing:$name"); fi; done
   if [ ${#only[@]} = 0 ]; then echo "No tests in this part."; exit 0; fi
 elif [ -n "${PART:-}" ]; then
-  for class in $second; do
-    if [ "$PART" = 2 ]; then only+=("-only-testing:iRichTests/$class"); else only+=("-skip-testing:iRichTests/$class"); fi
-  done
+  case "$PART" in
+    2) for class in $second; do only+=("-only-testing:iRichTests/$class"); done ;;
+    3) for class in $third; do only+=("-only-testing:iRichTests/$class"); done ;;
+    *) for class in $second $third; do only+=("-skip-testing:iRichTests/$class"); done ;;
+  esac
 fi
 TEST_RUNNER_SHOTS="$PWD/shots" xcodebuild test-without-building -project iRich.xcodeproj -scheme iRich \
   -destination "id=$device" -derivedDataPath build-sim ${only[@]+"${only[@]}"} 2>&1 | grep -E "error:|Test Case .*(passed|failed)|\*\*" | tee tests.log
