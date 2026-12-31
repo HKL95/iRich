@@ -129,6 +129,7 @@ struct RecordQuery: EntityPropertyQuery, EntityStringQuery {
 // MARK: Changing
 
 struct ChangeRecordsIntent: AppIntent {
+    static let isDiscoverable = false
     static let title: LocalizedStringResource = "Change Records"
     static let description = IntentDescription("Changes the details you fill in, on one record or many. Everything else stays as it is.")
 
@@ -149,31 +150,14 @@ struct ChangeRecordsIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<[RecordEntity]> & ProvidesDialog {
-        let store = Store.shared
-        // Check every record first, so a problem with one changes none.
-        let changed = try records.compactMap { store.db.transaction($0.id) }.map { old in
-            var t = old
-            if let amount { t.amount = try Recorder.money(amount) + (t.kind == .transfer ? 0 : t.discount) }
-            if let category = store.db.category(category?.id) {
-                guard category.kind.rawValue == t.kind.rawValue else { throw IntentProblem(localizedStringResource: "Choose a category of the same type.") }
-                t.categoryID = category.id
-            }
-            if let account { t.accountID = account.id }
-            if let payee { t.payee = payee }
-            if let note { t.note = note }
-            let removed = Set(Recorder.tidy(removeTags ?? []))
-            t.tags = Recorder.tidy(t.tags + (addTags ?? [])).filter { !removed.contains($0) }
-            if let date { t.date = date }
-            if let ledger { t.ledgerID = ledger.id }
-            return try Recorder.checked(t)
-        }
-        store.change { db in for t in changed { db.save(t) } }
-        store.flush()
-        return .result(value: changed.map { RecordEntity($0, store.db) }, dialog: "Records changed: \(changed.count)")
+        let changed = try Changes.apply(to: records, amount: amount, category: category, account: account, payee: payee, note: note,
+                                        addTags: addTags, removeTags: removeTags, date: date, ledger: ledger)
+        return .result(value: changed.map { RecordEntity($0, Store.shared.db) }, dialog: "Records changed: \(changed.count)")
     }
 }
 
 struct DeleteRecordsIntent: AppIntent {
+    static let isDiscoverable = false
     static let title: LocalizedStringResource = "Delete Records"
     static let description = IntentDescription("Deletes records, along with their refunds and claim payments.")
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
@@ -194,6 +178,7 @@ struct DeleteRecordsIntent: AppIntent {
 }
 
 struct DeleteAllRecordsIntent: AppIntent {
+    static let isDiscoverable = false
     static let title: LocalizedStringResource = "Delete All Records"
     static let description = IntentDescription("Deletes every record, or every record in one ledger. Accounts, categories and budgets stay. It always asks first, and keeps a copy in iRich under More, Backups.")
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
@@ -249,6 +234,7 @@ struct RecordReimbursementIntent: AppIntent {
 }
 
 struct MatchBalanceIntent: AppIntent {
+    static let isDiscoverable = false
     static let title: LocalizedStringResource = "Correct Balance"
     static let description = IntentDescription("Corrects an account to its actual balance by recording the difference. Use a negative number for money you owe.")
 
@@ -346,6 +332,7 @@ struct GetBudgetIntent: AppIntent {
 }
 
 struct SetBudgetIntent: AppIntent {
+    static let isDiscoverable = false
     static let title: LocalizedStringResource = "Set Budget"
     static let description = IntentDescription("Adds a budget, or changes the limit of one you have.")
 
@@ -457,6 +444,7 @@ struct MakeBackupIntent: AppIntent {
 }
 
 struct SwitchLedgerIntent: AppIntent {
+    static let isDiscoverable = false
     static let title: LocalizedStringResource = "Switch Ledger"
     static let description = IntentDescription("Changes which ledger is open and gets new records. Use it in an automation, such as when you arrive at work.")
 
@@ -474,6 +462,7 @@ struct SwitchLedgerIntent: AppIntent {
 }
 
 struct SyncIntent: AppIntent {
+    static let isDiscoverable = false
     static let title: LocalizedStringResource = "Sync iRich"
     static let description = IntentDescription("Sends and fetches changes through your sync folder, without opening iRich.")
 

@@ -263,6 +263,37 @@ final class ShortcutsTests: XCTestCase {
         XCTAssertGreaterThan(try XCTUnwrap(csv).data.count, 500)
     }
 
+    func testGroupedActions() async throws {
+        let smart = SmartRecordIntent()
+        smart.source = .text; smart.text = "lunch 9"; smart.saving = .save
+        _ = try await smart.perform()
+        XCTAssertEqual(newest.amount, 9)
+
+        let find = FindIntent()
+        find.what = .account
+        find.account = try await account(store.db.accounts[0].name)
+        let name = try await find.perform().value
+        XCTAssertEqual(name, store.db.accounts[0].name)
+
+        // A filter that leaves one account picks it without a list.
+        let narrowed = FindIntent()
+        narrowed.what = .account
+        narrowed.nameContains = "Everyday Bank"
+        let only = try await narrowed.perform().value
+        XCTAssertEqual(only, "Everyday Bank")
+
+        let set = SetAmountIntent()
+        set.what = .balance; set.amount = 321; set.count = false
+        set.account = try await account("Everyday Bank")
+        _ = try await set.perform()
+        XCTAssertEqual(store.db.balance(set.account!.id), 321)
+
+        let edit = EditRecordsIntent()
+        edit.action = .change; edit.records = [RecordEntity(newest, store.db)]; edit.note = "Edited"
+        _ = try await edit.perform()
+        XCTAssertEqual(newest.note, "Edited")
+    }
+
     func testFindCategoryAccountAndCurrency() async throws {
         let matchingFood = try await CategoryQuery().entities(matching: "Food")
         let food = try XCTUnwrap(matchingFood.first)

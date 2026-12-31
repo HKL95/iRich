@@ -398,6 +398,7 @@ struct TemplatesView: View {
             template.order = db.templates.count
             db.templates.append(template)
         }
+        IRichShortcuts.updateAppShortcutParameters()
     }
 }
 
@@ -425,6 +426,7 @@ struct TemplateEditor: View {
                             store.change { db in
                                 if let i = db.templates.firstIndex(where: { $0.id == template.id }) { db.templates[i] = template } else { db.templates.append(template) }
                             }
+                            IRichShortcuts.updateAppShortcutParameters()
                             dismiss()
                         }
                         .disabled(template.name.isEmpty)

@@ -43,6 +43,8 @@ The lists come from each app's App Store page and iCost's help site.
 | Siri, Shortcuts and links | Yes | Not listed |
 | Shortcuts that find, change, delete and export records, back up, set budgets, switch ledger and delete everything at once | Not listed | Not listed |
 | Shortcut lists that follow the chosen ledger | Not listed | Not listed |
+| Your own questions and reply messages in shortcuts | Not listed | Not listed |
+| One-tap shortcut templates and recipes inside the app | Not listed | Not listed |
 | Live prices for holdings on many markets, in several currencies in one account | Not listed | Not listed |
 | Shortcut templates suggested from your records, or typed as a phrase | Not listed | Not listed |
 | Home Screen and Lock Screen widgets | Yes | Yes |
@@ -118,7 +120,7 @@ All of them answer to touch, and most lead to the records behind a part.
 These come from installing the app outside the App Store, without a paid Apple developer account.
 
 - **Syncing** sends changes a few seconds after you make them and checks for others every 30 seconds while the app is open. iCloud Drive decides how fast the files travel. Nothing syncs while the app is closed. Apple's own live sync needs a paid account.
-- **iCloud backup** goes to a folder you choose once in iCloud Drive, because Apple's automatic app storage in iCloud needs a paid account. It runs when you leave the app after a change, or from a Shortcuts automation with the Back Up Now action. App preferences such as reminders and the passcode are not in the backup.
+- **iCloud backup** goes to a folder you choose once in iCloud Drive, because Apple's automatic app storage in iCloud needs a paid account. It runs when you leave the app after a change, or from a Shortcuts automation with Make File, Backup to iRich's folder. App preferences such as reminders and the passcode are not in the backup.
 - **Family sharing** covers everything in the shared folder. You can't share one ledger and keep another private.
 - **The Apple Watch app** comes in its own IPA, `iRich-with-watch.ipa`. A free Apple ID or some installers may refuse it.
 - **Computer editing** uses an unencrypted connection, protected by a code. Use it on Wi-Fi you trust. iRich has to stay open on the iPhone, because iOS stops the connection when you leave the app.

@@ -101,7 +101,7 @@ struct AddRecordIntent: AppIntent {
     static let description = IntentDescription("Records an expense, income or transfer without opening iRich.")
 
     @Parameter(title: "Type", default: .expense) var kind: KindChoice
-    @Parameter(title: "Amount", requestValueDialog: "How much?") var amount: Double
+    @Parameter(title: "Amount") var amount: Double?
     @Parameter(title: "Ledger") var ledger: LedgerEntity?
     @Parameter(title: "Account", description: "For a transfer, the account the money leaves.") var account: AccountEntity?
     @Parameter(title: "To account") var to: AccountEntity?
@@ -117,24 +117,40 @@ struct AddRecordIntent: AppIntent {
     @Parameter(title: "To claim", default: false) var claim: Bool
     @Parameter(title: "Exclude from budget", default: false) var noBudget: Bool
     @Parameter(title: "How to save", default: .save) var saving: SaveChoice
+    @Parameter(title: "Amount question") var amountQuestion: String?
+    @Parameter(title: "Also ask for") var askFor: [AskField]?
+    @Parameter(title: "Category question") var categoryQuestion: String?
+    @Parameter(title: "Account question") var accountQuestion: String?
+    @Parameter(title: "Payee question") var payeeQuestion: String?
+    @Parameter(title: "Note question") var noteQuestion: String?
+    @Parameter(title: "Reply message", description: "You can use {amount}, {category}, {account} and {payee}.") var message: String?
 
     static var parameterSummary: some ParameterSummary {
         Switch(\AddRecordIntent.$kind) {
             Case(KindChoice.transfer) {
-                Summary("Add \(\.$kind) of \(\.$amount)") { \.$ledger; \.$account; \.$to; \.$fee; \.$received; \.$note; \.$date; \.$tags; \.$saving }
+                Summary("Add \(\.$kind) of \(\.$amount)") { \.$ledger; \.$account; \.$to; \.$fee; \.$received; \.$note; \.$date; \.$tags; \.$saving; \.$amountQuestion; \.$askFor; \.$accountQuestion; \.$noteQuestion; \.$message }
             }
             Case(KindChoice.income) {
-                Summary("Add \(\.$kind) of \(\.$amount)") { \.$ledger; \.$account; \.$category; \.$payee; \.$note; \.$date; \.$tags; \.$saving }
+                Summary("Add \(\.$kind) of \(\.$amount)") { \.$ledger; \.$account; \.$category; \.$payee; \.$note; \.$date; \.$tags; \.$saving; \.$amountQuestion; \.$askFor; \.$categoryQuestion; \.$accountQuestion; \.$payeeQuestion; \.$noteQuestion; \.$message }
             }
             DefaultCase {
-                Summary("Add \(\.$kind) of \(\.$amount)") { \.$ledger; \.$account; \.$category; \.$payee; \.$note; \.$date; \.$tags; \.$discount; \.$claim; \.$noBudget; \.$saving }
+                Summary("Add \(\.$kind) of \(\.$amount)") { \.$ledger; \.$account; \.$category; \.$payee; \.$note; \.$date; \.$tags; \.$discount; \.$claim; \.$noBudget; \.$saving; \.$amountQuestion; \.$askFor; \.$categoryQuestion; \.$accountQuestion; \.$payeeQuestion; \.$noteQuestion; \.$message }
             }
         }
     }
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<RecordEntity?> & ProvidesDialog {
+        guard let amount else { throw $amount.needsValueError(question(amountQuestion, "How much?")) }
         let transfer = kind == .transfer
+        for field in askFor ?? [] {
+            switch field {
+            case .category: if !transfer, category == nil { throw $category.needsValueError(question(categoryQuestion, "Which category?")) }
+            case .account: if account == nil { throw $account.needsValueError(question(accountQuestion, "Which account?")) }
+            case .payee: if !transfer, payee == nil { throw $payee.needsValueError(question(payeeQuestion, "Who was it?")) }
+            case .note: if note == nil { throw $note.needsValueError(question(noteQuestion, "Any note?")) }
+            }
+        }
         if transfer {
             guard account != nil else { throw $account.needsValueError("Which account does the money leave?") }
             guard to != nil else { throw $to.needsValueError("Which account does it go to?") }
@@ -144,7 +160,7 @@ struct AddRecordIntent: AppIntent {
                                     received: transfer ? received : nil, claim: kind == .expense && claim, noBudget: kind == .expense && noBudget)
         let made = TransactionKind(rawValue: kind.rawValue) ?? .expense
         let done = try await finish(try Recorder.draft(made, amount, details), saving)
-        return .result(value: done.record, dialog: done.dialog)
+        return .result(value: done.record, dialog: reply(message, done.record, done.dialog))
     }
 }
 
@@ -300,9 +316,9 @@ struct MoneyBackIntent: AppIntent {
 // MARK: Files
 
 enum FileChoice: String, AppEnum {
-    case excel, csv, backup
+    case excel, csv, backup, folder
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "File"
-    static let caseDisplayRepresentations: [FileChoice: DisplayRepresentation] = [.excel: "Excel export", .csv: "CSV export", .backup: "Full backup"]
+    static let caseDisplayRepresentations: [FileChoice: DisplayRepresentation] = [.excel: "Excel export", .csv: "CSV export", .backup: "Full backup", .folder: "Backup to iRich's folder"]
 }
 
 struct SaveFileIntent: AppIntent {
@@ -319,16 +335,19 @@ struct SaveFileIntent: AppIntent {
     @Parameter(title: "Include photos", default: true) var photos: Bool
 
     static var parameterSummary: some ParameterSummary {
-        When(\SaveFileIntent.$what, .equalTo, FileChoice.backup) {
-            Summary("Make a \(\.$what)") { \.$photos }
-        } otherwise: {
-            Summary("Make a \(\.$what) for \(\.$span)") { \.$from; \.$to; \.$ledger; \.$app; \.$records }
+        Switch(\SaveFileIntent.$what) {
+            Case(FileChoice.backup) { Summary("Make a \(\.$what)") { \.$photos } }
+            Case(FileChoice.folder) { Summary("Make a \(\.$what)") }
+            DefaultCase { Summary("Make a \(\.$what) for \(\.$span)") { \.$from; \.$to; \.$ledger; \.$app; \.$records } }
         }
     }
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
-        if what == .backup { return .result(value: try await Files.backup(photos: photos)) }
+        if what == .folder {
+            do { try await Store.shared.backUp() } catch { throw IntentProblem(localizedStringResource: "\(error.localizedDescription)") }
+        }
+        if what == .backup || what == .folder { return .result(value: try await Files.backup(photos: photos)) }
         return .result(value: Files.export(span: span, excel: what == .excel, app: app, from: from, to: to, ledger: ledger, records: records))
     }
 }
