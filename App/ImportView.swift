@@ -1,10 +1,21 @@
 import IRichCore
+import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
 struct ImportView: View {
     @Environment(Store.self) private var store
     @State private var choosing = false
+    /// The file being chosen is a statement or a picture, not a sheet of records.
+    @State private var statementFile = false
+    @State private var choosingPhoto = false
+    @State private var photo: PhotosPickerItem?
+    @State private var pasting = false
+    @State private var statement: Statement?
+    @State private var statementNote: String?
+    /// A locked PDF waiting for its password.
+    @State private var locked: Data?
+    @State private var password = ""
     @State private var reading = false
     @State private var preview: ImportPreview?
     @State private var options = ImportOptions()
@@ -21,7 +32,11 @@ struct ImportView: View {
     var body: some View {
         List { Group {
             Section {
-                Button("Choose a file", systemImage: "doc.badge.plus") { choosing = true }.disabled(reading)
+                Button("Choose a file", systemImage: "doc.badge.plus") {
+                    statementFile = false
+                    choosing = true
+                }
+                .disabled(reading)
                 if reading { HStack { Text("Reading the file"); Spacer(); ProgressView() } }
                 if let message { Text(message) }
                 if let warning { Label(warning, systemImage: "exclamationmark.triangle").font(.footnote) }
@@ -34,6 +49,20 @@ struct ImportView: View {
                 }
             } footer: {
                 if done == nil { Text("Works with Excel, CSV and TSV files from iCost, Money Manager, Wallet, Spendee, MoneyWiz, YNAB, Qianji, Suishouji and iRich, bills from WeChat Pay and Alipay, bank statements, and any sheet that has Date and Amount headings.") }
+            }
+            if preview == nil, done == nil {
+                Section {
+                    Button("Choose a PDF or picture", systemImage: "doc.text.viewfinder") {
+                        statementFile = true
+                        choosing = true
+                    }
+                    Button("Choose a photo or screenshot", systemImage: "photo") { choosingPhoto = true }
+                    Button("Paste text", systemImage: "doc.on.clipboard") { pasting = true }
+                    if let statementNote { Text(statementNote) }
+                } header: { Text("Statements, receipts and messages") } footer: {
+                    Text("iRich reads bank and card statements, app screenshots, bank messages and receipts on your device and suggests records. You check them before anything is saved.")
+                }
+                .disabled(reading)
             }
             if let preview { summary(preview) } else {
                 Section {
@@ -64,8 +93,36 @@ struct ImportView: View {
             // Lets the walkthrough import a file without the system's file browser.
             let arguments = UserDefaults.standard
             if arguments.bool(forKey: "importTest"), let path = arguments.string(forKey: "importFile"), preview == nil, done == nil { read(URL(fileURLWithPath: path)) }
+            if arguments.bool(forKey: "importTest"), let path = arguments.string(forKey: "statementFile"), statement == nil, statementNote == nil,
+               let data = try? Data(contentsOf: URL(fileURLWithPath: path)) { readStatement(data) }
         }
-        .fileImporter(isPresented: $choosing, allowedContentTypes: [.spreadsheet, UTType(filenameExtension: "xlsx") ?? .spreadsheet, .commaSeparatedText, .tabSeparatedText, .plainText]) { result in
+        .sheet(item: $statement) { found in
+            StatementReviewView(preview: found.preview) { count in statementNote = String(localized: "\(count) records imported.") }
+        }
+        .sheet(isPresented: $pasting) { PasteStatementView { show($0) } }
+        .photosPicker(isPresented: $choosingPhoto, selection: $photo, matching: .images)
+        .onChange(of: photo) { _, item in
+            guard let item else { return }
+            photo = nil
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self) { readStatement(data) } else { statementNote = StatementFile.Failure.unreadable.localizedDescription }
+            }
+        }
+        .alert("PDF password", isPresented: Binding(get: { locked != nil }, set: { if !$0 { locked = nil } })) {
+            SecureField("Password", text: $password)
+            Button("Open") { if let data = locked { readStatement(data, password: password) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text(StatementFile.Failure.locked.localizedDescription) }
+        .fileImporter(isPresented: $choosing, allowedContentTypes: statementFile ? [.pdf, .image]
+                      : [.spreadsheet, UTType(filenameExtension: "xlsx") ?? .spreadsheet, .commaSeparatedText, .tabSeparatedText, .plainText]) { result in
+            if statementFile {
+                statementNote = nil
+                guard case .success(let url) = result else { return }
+                let ok = url.startAccessingSecurityScopedResource()
+                defer { if ok { url.stopAccessingSecurityScopedResource() } }
+                do { readStatement(try Data(contentsOf: url)) } catch { statementNote = error.localizedDescription }
+                return
+            }
             message = nil
             warning = nil
             preview = nil
@@ -79,6 +136,32 @@ struct ImportView: View {
             Button("Create and import") { save() }
             Button("Look through the list first", role: .cancel) {}
         } message: { Text("iRich doesn't have these yet: \(whatIsNew).") }
+    }
+
+    private struct Statement: Identifiable {
+        let id = UUID()
+        var preview: StatementPreview
+    }
+
+    private func readStatement(_ data: Data, password: String = "") {
+        reading = true
+        statementNote = nil
+        Task {
+            do { show(try await StatementFile.lines(in: data, password: password)) }
+            catch StatementFile.Failure.locked {
+                self.password = ""
+                // The alert for the first try has to close before it can show again.
+                try? await Task.sleep(for: .milliseconds(600))
+                locked = data
+            } catch { statementNote = error.localizedDescription }
+            reading = false
+        }
+    }
+
+    private func show(_ lines: [String]) {
+        let found = store.db.previewStatement(lines)
+        if found.rows.isEmpty { statementNote = String(localized: "No records were found. A clearer picture or the PDF from your bank may work better.") }
+        else { statement = Statement(preview: found) }
     }
 
     /// The rows to save, given the switches.

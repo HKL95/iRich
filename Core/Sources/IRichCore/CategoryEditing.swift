@@ -23,6 +23,23 @@ public extension Database {
         }
     }
 
+    /// Deletes a category and files its records under another one. Its subcategories go with it,
+    /// their records moving too, or become main categories.
+    mutating func deleteCategory(_ id: UUID, movingRecordsTo target: UUID?, keepingSubcategories: Bool = false) {
+        guard let c = category(id), id != target else { return }
+        let inside = categories.filter { $0.parentID == id }.sorted { $0.order < $1.order }.map(\.id)
+        if keepingSubcategories {
+            var next = nextOrder(under: nil, c.kind)
+            for child in inside {
+                if let i = categories.firstIndex(where: { $0.id == child }) { (categories[i].parentID, categories[i].order) = (nil, next); next += 1 }
+            }
+        } else {
+            guard !(target.map(inside.contains) ?? false) else { return }
+            for child in inside { mergeCategory(child, into: target) }
+        }
+        mergeCategory(id, into: target)
+    }
+
     /// Puts categories inside a main category, or with nil makes them main categories.
     /// Only one level is allowed, so the subcategories of a moved main category go along.
     mutating func moveCategories(_ ids: Set<UUID>, under parent: UUID?) {

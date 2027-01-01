@@ -204,6 +204,96 @@ final class WalkthroughTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["2 records imported."].waitForExistence(timeout: 5))
     }
 
+    func testImportFromAStatement() throws {
+        // A made-up card statement, laid out in columns as banks print them.
+        let file = FileManager.default.temporaryDirectory.appending(path: "statement.pdf")
+        let rows = [["ICICI Bank Credit Card Statement"], ["Statement Date: 15 Dec 2026"], ["Date", "Ref. Number", "Transaction Details", "Amount"],
+                    ["18/11/2026", "74829104821", "NEFT PAYMENT RECEIVED - THANK YOU", "18,450.00 CR"],
+                    ["20/11/2026", "74830291844", "SWIGGY INSTAMART BENGALURU IN", "1,245.00 DR"],
+                    ["22/11/2026", "74832910455", "INDIAN OIL PETROL PUMP MUMBAI IN", "3,500.00 DR"]]
+        let page = CGRect(x: 0, y: 0, width: 595, height: 842)
+        try UIGraphicsPDFRenderer(bounds: page).writePDF(to: file) { context in
+            context.beginPage()
+            for (line, cells) in rows.enumerated() {
+                for (column, text) in cells.enumerated() {
+                    (text as NSString).draw(at: CGPoint(x: [30, 120, 220, 480][column], y: 50 + CGFloat(line) * 30),
+                                            withAttributes: [.font: UIFont.systemFont(ofSize: 10)])
+                }
+            }
+        }
+        app.launchArguments += ["-importTest", "YES", "-statementFile", file.path]
+        open("more")
+        row("Import").tap()
+        let save = app.buttons["Import 3 records"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 30), app.debugDescription)
+        shoot("statement-review")
+        save.tap()
+        XCTAssertTrue(app.staticTexts["3 records imported."].firstMatch.waitForExistence(timeout: 30), app.debugDescription)
+    }
+
+    func testImportFromAPictureOfAStatement() throws {
+        // A made-up card statement as a picture, with the columns and small print of a real one.
+        let lines = ["18/11/2026|74829104821|NEFT PAYMENT RECEIVED - THANK YOU|0|18,450.00 CR",
+                     "20/11/2026|74830291844|SWIGGY INSTAMART BENGALURU IN|24|1,245.00 DR",
+                     "22/11/2026|74832910455|INDIAN OIL PETROL PUMP JUHU MUMBAI IN|0|3,500.00 DR",
+                     "22/11/2026|74832910456|FUEL SURCHARGE WAIVER|0|35.00 CR",
+                     "25/11/2026|74836192033|AMAZON PAY INDIA E-COMMERCE HYDERABAD IN|180|8,999.00 DR",
+                     "28/11/2026|74839481022|PVR INOX CINEMAS JUHU MUMBAI IN|32|1,640.00 DR",
+                     "01/12/2026|74842019384|AIRTEL BROADBAND BILLDESK MUMBAI IN|30|1,499.00 DR",
+                     "04/12/2026|74845920112|ZOMATO ONLINE ORDER GURGAON IN|16|842.50 DR",
+                     "07/12/2026|74849102837|INDIGO AIRLINES TICKETING GURGAON IN|290|14,520.00 DR",
+                     "10/12/2026|74852839104|NATURE'S BASKET BANDRA WEST MUMBAI IN|68|3,410.00 DR",
+                     "12/12/2026|74855102938|UNIQLO INDIA PHOENIX PALLADIUM MUMBAI IN|164|8,195.00 DR",
+                     "15/12/2026|74858291047|FUEL SURCHARGE - INDIAN OIL|0|35.00 DR",
+                     "15/12/2026|74858291048|IGST @ 18% ON FEES & CHARGES|0|0.00 DR"]
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: 1320, height: 900), format: format).pngData { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 1320, height: 900))
+            func draw(_ text: String, _ x: CGFloat, _ y: CGFloat, size: CGFloat = 18) {
+                (text as NSString).draw(at: CGPoint(x: x, y: y), withAttributes: [.font: UIFont.systemFont(ofSize: size), .foregroundColor: UIColor.black])
+            }
+            draw("ICICI Bank Credit Card Statement", 120, 30, size: 34)
+            draw("Card Number: 4315 XXXX XXXX 8924", 730, 100)
+            draw("Statement Date: 15 Dec 2026", 730, 125)
+            draw("Payment Due Date: 02 Jan 2027", 730, 150)
+            for (text, x) in [("Date", 110), ("Ref. Number", 256), ("Transaction Details", 425), ("Reward Pts", 920), ("Amount (₹)", 1100)] { draw(text, CGFloat(x), 210) }
+            for (n, line) in lines.enumerated() {
+                for (text, x) in zip(line.split(separator: "|"), [110, 256, 425, 955, 1100]) { draw(String(text), CGFloat(x), 260 + CGFloat(n) * 42) }
+            }
+        }
+        let file = FileManager.default.temporaryDirectory.appending(path: "statement.png")
+        try picture.write(to: file)
+        app.launchArguments += ["-importTest", "YES", "-statementFile", file.path]
+        open("more")
+        row("Import").tap()
+        let save = app.buttons["Import 12 records"].firstMatch
+        let found = save.waitForExistence(timeout: 60)
+        shoot("statement-picture")
+        XCTAssertTrue(found, app.debugDescription)
+    }
+
+    func testDeleteAnIncomeCategoryAndMoveItsRecords() {
+        open("more")
+        row("Categories").tap()
+        app.buttons["Income"].firstMatch.tap()
+        let salary = app.staticTexts["Salary"].firstMatch
+        XCTAssertTrue(salary.waitForExistence(timeout: 5))
+        salary.swipeLeft(velocity: .slow)
+        if app.buttons["Delete"].firstMatch.waitForExistence(timeout: 2) { app.buttons["Delete"].firstMatch.tap() }
+        let page = app.navigationBars["Delete Salary?"]
+        XCTAssertTrue(page.waitForExistence(timeout: 5), app.debugDescription)
+        // The page must stay, not close again by itself.
+        sleep(3)
+        XCTAssertTrue(page.exists)
+        app.buttons["Bonus"].firstMatch.tap()
+        shoot("category-delete-move")
+        app.buttons["Move and delete"].firstMatch.tap()
+        XCTAssertTrue(page.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(salary.waitForNonExistence(timeout: 5), app.debugDescription)
+    }
+
     func testAddAnExpenseAndOpenIt() {
         open("home")
         app.buttons["Add record"].firstMatch.tap()

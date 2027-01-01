@@ -3,24 +3,24 @@ import Foundation
 /// Reads a sentence, a spoken phrase or a receipt into a draft transaction, entirely on the device.
 public struct SmartEntry: Sendable {
     private static let words: [(category: String, keys: [String])] = [
-        ("Groceries", ["grocer", "supermarket", "fairprice", "sheng siong", "cold storage", "超市", "买菜"]),
+        ("Groceries", ["grocer", "supermarket", "fairprice", "sheng siong", "cold storage", "instamart", "bigbasket", "blinkit", "zepto", "nature's basket", "ntuc", "giant", "tesco", "walmart", "lotus's", "aeon", "超市", "买菜"]),
         ("Coffee & snacks", ["coffee", "latte", "tea", "snack", "starbucks", "bubble", "咖啡", "奶茶", "零食"]),
-        ("Eating out", ["breakfast", "lunch", "dinner", "restaurant", "food", "meal", "mcdonald", "kfc", "早餐", "午餐", "午饭", "晚餐", "晚饭", "吃饭", "外卖"]),
+        ("Eating out", ["breakfast", "lunch", "dinner", "restaurant", "food", "meal", "mcdonald", "kfc", "swiggy", "zomato", "foodpanda", "deliveroo", "pizza", "burger", "cafe", "早餐", "午餐", "午饭", "晚餐", "晚饭", "吃饭", "外卖"]),
         ("Taxi", ["taxi", "grab", "uber", "gojek", "cab", "打车", "滴滴"]),
         ("Public transport", ["bus", "mrt", "train", "metro", "subway", "地铁", "公交"]),
-        ("Fuel & parking", ["petrol", "fuel", "parking", "gas station", "加油", "停车"]),
-        ("Clothes", ["clothes", "shirt", "shoes", "uniqlo", "衣服", "鞋"]),
-        ("Household", ["household", "furniture", "ikea", "日用品", "家具"]),
+        ("Fuel & parking", ["petrol", "fuel", "parking", "gas station", "indian oil", "shell", "caltex", "esso", "petronas", "bharat petroleum", "加油", "停车"]),
+        ("Clothes", ["clothes", "shirt", "shoes", "uniqlo", "zara", "h&m", "myntra", "衣服", "鞋"]),
+        ("Household", ["household", "furniture", "ikea", "amazon", "flipkart", "shopee", "lazada", "日用品", "家具"]),
         ("Electronics", ["laptop", "headphone", "charger", "手机", "电脑"]),
         ("Rent & mortgage", ["rent", "mortgage", "房租", "房贷"]),
         ("Utilities", ["electricity", "water bill", "utilities", "水费", "电费"]),
-        ("Phone & internet", ["phone bill", "internet", "broadband", "mobile plan", "话费", "宽带"]),
+        ("Phone & internet", ["phone bill", "internet", "broadband", "airtel", "jio", "singtel", "starhub", "maxis", "vodafone", "mobile plan", "话费", "宽带"]),
         ("Medical", ["doctor", "clinic", "hospital", "pharmacy", "medicine", "医院", "药"]),
         ("Fitness", ["gym", "yoga", "健身"]),
-        ("Movies & shows", ["movie", "cinema", "concert", "电影"]),
+        ("Movies & shows", ["movie", "cinema", "pvr", "inox", "golden village", "concert", "电影"]),
         ("Subscriptions", ["netflix", "spotify", "subscription", "icloud", "会员"]),
         ("Games", ["game", "steam", "游戏"]),
-        ("Flights", ["flight", "airline", "机票"]),
+        ("Flights", ["flight", "airline", "airlines", "indigo", "air india", "scoot", "airasia", "jetstar", "机票"]),
         ("Hotels", ["hotel", "airbnb", "酒店"]),
         ("Education", ["tuition", "course", "textbook", "学费", "课程"]),
         ("Gifts", ["gift", "present", "红包", "礼物"]),
@@ -103,7 +103,7 @@ public struct SmartEntry: Sendable {
         return t
     }
 
-    private static func contains(_ text: String, _ word: String) -> Bool {
+    static func contains(_ text: String, _ word: String) -> Bool {
         guard word.first?.isASCII == true else { return text.contains(word) }
         return text.range(of: "\\b" + NSRegularExpression.escapedPattern(for: word), options: .regularExpression) != nil
     }
@@ -166,7 +166,7 @@ public struct SmartEntry: Sendable {
         return date
     }
 
-    private static func category(for text: String, kind: CategoryKind, in db: Database) -> UUID? {
+    static func category(for text: String, kind: CategoryKind, in db: Database) -> UUID? {
         let open = db.categories.filter { $0.kind == kind && !$0.archived }
         // The user's own category names come first, then the word list.
         if let own = open.filter({ $0.name.count > 1 && contains(text, $0.name.lowercased()) }).max(by: { $0.name.count < $1.name.count }) { return own.id }
