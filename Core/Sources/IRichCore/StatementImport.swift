@@ -344,7 +344,7 @@ private struct StatementReader {
             }
         }
 
-        let history = payeeHistory()
+        let history = PayeeMemory(db)
         for (i, item) in found.enumerated() {
             var text = item.text
             if hasPoints { text = text.replacingOccurrences(of: #"\s+\d{1,5}$"#, with: "", options: .regularExpression) }
@@ -401,30 +401,11 @@ private struct StatementReader {
         return name
     }
 
-    /// What was chosen for the same shop before.
-    private func payeeHistory() -> [String: UUID] {
-        var history: [String: UUID] = [:]
-        for t in db.transactions.sorted(by: { $0.date < $1.date }) where t.kind != .transfer {
-            guard let category = t.categoryID, db.category(category)?.archived == false else { continue }
-            let key = Self.shop(t.payee)
-            if !key.isEmpty { history[key] = category }
-        }
-        return history
-    }
-
-    private static func shop(_ text: String) -> String {
-        text.lowercased().split { !$0.isLetter }.prefix(2).joined(separator: " ")
-    }
-
-    private func transaction(_ isIn: Bool, _ amount: Decimal, _ code: String?, _ date: Date, _ text: String, _ history: [String: UUID]?) -> Transaction {
+    private func transaction(_ isIn: Bool, _ amount: Decimal, _ code: String?, _ date: Date, _ text: String, _ history: PayeeMemory?) -> Transaction {
         let kind: TransactionKind = isIn ? .income : .expense
         var t = Transaction(ledgerID: db.settings.defaultLedgerID, kind: kind, amount: amount, currency: code ?? currency, date: date)
         t.payee = String(text.prefix(60))
-        if let history {
-            let wanted: CategoryKind = isIn ? .income : .expense
-            if let known = history[Self.shop(text)], db.category(known)?.kind == wanted { t.categoryID = known }
-            else { t.categoryID = SmartEntry.category(for: text.lowercased(), kind: wanted, in: db) }
-        }
+        if let history { t.categoryID = db.guessCategory(for: text, kind: isIn ? .income : .expense, memory: history) }
         return t
     }
 
@@ -436,7 +417,7 @@ private struct StatementReader {
         reader.study()
         let out = ["spent", "debited", "paid", "used", "withdrawn", "purchase", "charged", "sent", "消费", "支出", "支付"]
         let incoming = ["credited", "received", "deposited", "refunded", "收入", "到账"]
-        let history = reader.payeeHistory()
+        let history = PayeeMemory(db)
         return lines.enumerated().compactMap { n, line in
             let lower = line.lowercased()
             let isOut = out.contains { SmartEntry.contains(lower, $0) }, isIn = incoming.contains { SmartEntry.contains(lower, $0) }

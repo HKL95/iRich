@@ -106,7 +106,25 @@ public enum ImportError: LocalizedError {
 public extension Database {
     /// Reads files exported by iRich, iCost, Money Manager, Wallet, Spendee, MoneyWiz, YNAB, Qianji, Suishouji,
     /// WeChat Pay and Alipay, or any sheet with clear headings.
-    func previewImport(_ text: String) throws -> ImportPreview { try previewImport(sheets: [CSV.parse(text)]) }
+    /// OFX, QFX and QIF files from a bank are read too.
+    func previewImport(_ text: String) throws -> ImportPreview {
+        guard let table = BankFiles.table(text) else { return try previewImport(sheets: [CSV.parse(text)]) }
+        var preview = try previewImport(sheets: [table])
+        // A bank's file has no categories, or few, so they are guessed as for a statement.
+        let memory = PayeeMemory(self)
+        for i in preview.rows.indices where preview.rows[i].categoryName.isEmpty { suggest(&preview.rows[i], memory) }
+        return preview
+    }
+
+    private func suggest(_ row: inout ImportPreview.Row, _ memory: PayeeMemory?) {
+        let t = row.transaction
+        guard t.kind != .transfer else { return }
+        let kind: CategoryKind = t.kind == .income ? .income : .expense
+        let text = [t.payee, t.note].filter { !$0.isEmpty }.joined(separator: " ")
+        guard let found = category(memory.map { guessCategory(for: text, kind: kind, memory: $0) } ?? ruleCategory(for: text, kind: kind)) else { return }
+        row.categoryName = found.name
+        row.parentName = category(found.parentID)?.name ?? ""
+    }
 
     /// Reads every sheet that has a heading row, such as those of a workbook opened with `XLSX.read`.
     func previewImport(sheets: [[[String]]]) throws -> ImportPreview {
@@ -115,6 +133,10 @@ public extension Database {
         var existing = Dictionary(grouping: transactions, by: Self.fingerprint)
         for sheet in sheets where try readSheet(sheet, into: &preview, existing: &existing) { found = true }
         guard found else { throw ImportError.noHeader }
+        // The user's rules apply to any file that names no category.
+        if categoryRules != nil {
+            for i in preview.rows.indices where preview.rows[i].categoryName.isEmpty { suggest(&preview.rows[i], nil) }
+        }
         return preview
     }
 

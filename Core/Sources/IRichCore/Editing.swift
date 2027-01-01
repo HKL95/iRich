@@ -174,6 +174,11 @@ public extension Database {
         let newParent = target.flatMap { t in category(t)?.parentID ?? t }
         for i in categories.indices where categories[i].parentID == id { categories[i].parentID = newParent }
         budgets.removeAll { $0.categoryID == id }
+        categoryRules = categoryRules?.compactMap { rule in
+            var rule = rule
+            if rule.categoryID == id { guard let target else { return nil }; rule.categoryID = target }
+            return rule
+        }
         categories.removeAll { $0.id == id }
     }
 

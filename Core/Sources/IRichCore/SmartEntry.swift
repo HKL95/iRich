@@ -168,7 +168,8 @@ public struct SmartEntry: Sendable {
 
     static func category(for text: String, kind: CategoryKind, in db: Database) -> UUID? {
         let open = db.categories.filter { $0.kind == kind && !$0.archived }
-        // The user's own category names come first, then the word list.
+        // The user's rules come first, then their own category names, then the word list.
+        if let ruled = db.ruleCategory(for: text, kind: kind) { return ruled }
         if let own = open.filter({ $0.name.count > 1 && contains(text, $0.name.lowercased()) }).max(by: { $0.name.count < $1.name.count }) { return own.id }
         for row in words where row.keys.contains(where: { contains(text, $0) }) {
             if let match = open.first(where: { $0.id == Database.starterID(row.category, kind) || $0.name == row.category }) { return match.id }
