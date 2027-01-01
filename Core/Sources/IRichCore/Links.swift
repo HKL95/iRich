@@ -2,7 +2,7 @@ import Foundation
 
 /// What an `irich://` link asks the app to do.
 public enum LinkAction: Hashable, Sendable {
-    case accounts, stats, smart, computer, add(TransactionKind)
+    case accounts, stats, smart, computer, statement, add(TransactionKind)
     /// Open the entry screen already filled in, for the user to check and save.
     case draft(Transaction)
 }
@@ -18,6 +18,7 @@ public enum Links {
         case "stats": return .stats
         case "smart": return .smart
         case "computer": return .computer
+        case "statement": return .statement
         case "add": return .add(.expense)
         case "expense", "income", "transfer":
             let kind = TransactionKind(rawValue: host)!

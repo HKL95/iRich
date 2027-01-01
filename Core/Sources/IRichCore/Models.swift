@@ -408,6 +408,8 @@ public struct Database: Codable, Sendable {
     public var tagStyles: [TagStyle]?
     /// Account types the user made.
     public var accountKinds: [AccountKind]?
+    /// The user's "description says this, file it there" rules.
+    public var categoryRules: [CategoryRule]?
 
     public init(baseCurrency: String) {
         var ledger = Ledger(name: "Personal")

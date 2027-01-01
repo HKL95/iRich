@@ -43,20 +43,45 @@ jobs:
           # A throwaway signature that carries the app group, so the tool that
           # installs the IPA knows to ask for it when signing with your Apple ID.
           pack() {
-            [ -d Payload/iRich.app/Watch ] && codesign -f -s - Payload/iRich.app/Watch/iRichWatch.app
+            if [ -d Payload/iRich.app/Watch ]; then
+              codesign -f -s - --entitlements WatchWidgets/iRichWatchWidgets.entitlements Payload/iRich.app/Watch/iRichWatch.app/PlugIns/iRichWatchWidgets.appex
+              codesign -f -s - --entitlements Watch/iRichWatch.entitlements Payload/iRich.app/Watch/iRichWatch.app
+            fi
             codesign -f -s - --entitlements Widget/iRichWidgets.entitlements Payload/iRich.app/PlugIns/iRichWidgets.appex
             codesign -f -s - --entitlements App/iRich.entitlements Payload/iRich.app
             zip -qry "$1" Payload
           }
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/iRich.app Payload/
-          test -d Payload/iRich.app/Watch/iRichWatch.app
+          test -d Payload/iRich.app/Watch/iRichWatch.app/PlugIns/iRichWatchWidgets.appex
           pack iRich-with-watch.ipa
           # Free Apple IDs and some installers refuse watch apps, so the main IPA leaves it out.
           rm -rf Payload/iRich.app/Watch
           pack iRich.ipa
       - uses: actions/upload-artifact@v4
         with: { name: ipa, path: "*.ipa" }
+
+  # Checks the SideStore source against the IPA it describes, so a broken update is caught before it is released.
+  # Third-party code, so it gets no token, and only the one file whose checksum is written here is run.
+  source:
+    needs: ipa
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: ipa }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Lint apps.json
+        run: |
+          python3 Scripts/release.py iRich.ipa "${{ github.run_number }}"
+          curl -sSfLo lint.tgz https://registry.npmjs.org/altsource-lint/-/altsource-lint-0.1.1.tgz
+          test "$(openssl dgst -sha512 -binary lint.tgz | base64 -w0)" = 'F+FrQzxYeTi1LtfkxfqCXEBio8Q4pvNShdEyicSL3qIe1jvbR2fPE5aI3jsUNV332+VKJfPuhTt8Uh2bk7IOAA=='
+          mkdir lint && tar xzf lint.tgz -C lint
+          node lint/package/bin/altsource-lint.js apps.json --ipa iRich.ipa
 
   # The app tests run in three parts next to each other. All of them together take about two hours.
   # Only on main: the walkthrough takes about an hour, and its pictures go into the release.
@@ -95,10 +120,10 @@ jobs:
         with: { name: screens, path: screenshots.zip }
 
   publish:
-    needs: [test, ipa, screens, pictures]
+    needs: [test, ipa, source, screens, pictures]
     # Other branches are only built and tested.
     # The IPA is still published when the walkthrough fails, so its pictures can be looked at.
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.test.result == 'success' && needs.ipa.result == 'success' }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.test.result == 'success' && needs.ipa.result == 'success' && needs.source.result == 'success' }}
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}

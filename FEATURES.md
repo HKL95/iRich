@@ -58,6 +58,10 @@ The lists come from each app's App Store page and iCost's help site.
 | Import from iCost, Money Manager, Wallet, Spendee, MoneyWiz, YNAB, Qianji, Suishouji, WeChat Pay, Alipay, bank statements and other Excel, CSV or TSV files | Partly | Not listed |
 | Suggest records from a PDF statement (including password-locked ones), a photo, a screenshot, a receipt or pasted bank messages, read on the device and checked before saving | Not listed | Not listed |
 | Delete a category and choose where its records go | Not listed | Not listed |
+| Import OFX, QFX and QIF files from banks | Not listed | Not listed |
+| Your own rules that file a record by words in its description | Not listed | Not listed |
+| Apple Watch face widgets: new record, spent today and budget used | Not listed | Not listed |
+| Hold the app icon to add an expense or income, quick entry or read a statement | Not listed | Not listed |
 | Match every account to the balance shown in another app | Not listed | Not listed |
 | Excel and CSV export | Yes | Yes |
 | Export laid out for iCost, Money Manager, Qianji, or as signed amounts for MoneyWiz, Wallet, Spendee and others | Not listed | Not listed |
@@ -129,7 +133,7 @@ These come from installing the app outside the App Store, without a paid Apple d
 - **Syncing** sends changes a few seconds after you make them and checks for others every 30 seconds while the app is open. iCloud Drive decides how fast the files travel. Nothing syncs while the app is closed. Apple's own live sync needs a paid account.
 - **iCloud backup** goes to a folder you choose once in iCloud Drive, because Apple's automatic app storage in iCloud needs a paid account. It runs when you leave the app after a change, or from a Shortcuts automation with Make File, Backup to iRich's folder. App preferences such as reminders and the passcode are not in the backup.
 - **Family sharing** covers everything in the shared folder. You can't share one ledger and keep another private.
-- **The Apple Watch app** comes in its own IPA, `iRich-with-watch.ipa`. A free Apple ID or some installers may refuse it.
+- **The Apple Watch app** comes in its own IPA, `iRich-with-watch.ipa`. A free Apple ID or some installers may refuse it. Its watch face widgets are one more app ID to sign.
 - **Computer editing** uses an unencrypted connection, protected by a code. Use it on Wi-Fi you trust. iRich has to stay open on the iPhone, because iOS stops the connection when you leave the app.
 - **Recording Apple Pay payments** needs a one-time automation in the Shortcuts app. Apple gives apps no other way to see payments.
 - **The map** uses Apple Maps, so the address of a record is sent to Apple when you ask iRich to find its position. iRich only reads your location if you turn on automatic places or tap the button for it.

@@ -22,7 +22,8 @@ final class WalkthroughTests: XCTestCase {
 
     /// Leaves out the tab bar, whose buttons can cover a row.
     private func row(_ name: String) -> XCUIElement {
-        let row = app.buttons[name].firstMatch
+        // A row with a value after its name, such as a count, is labelled with both.
+        let row = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ",")).firstMatch
         for _ in 0..<4 where !row.exists || row.frame.maxY > app.frame.height - 110 { app.swipeUp(velocity: .slow) }
         return row
     }
@@ -272,6 +273,36 @@ final class WalkthroughTests: XCTestCase {
         let found = save.waitForExistence(timeout: 60)
         shoot("statement-picture")
         XCTAssertTrue(found, app.debugDescription)
+    }
+
+    func testImportABankFile() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "bank.ofx")
+        try """
+        OFXHEADER:100
+        <OFX><STMTRS><CURDEF>SGD<BANKACCTFROM><ACCTID>001234567890</BANKACCTFROM>
+        <STMTTRN><DTPOSTED>20260302<TRNAMT>-52.30<NAME>NTUC FAIRPRICE</STMTTRN>
+        <STMTTRN><DTPOSTED>20260303<TRNAMT>3000.00<NAME>ACME SALARY</STMTTRN>
+        </STMTRS></OFX>
+        """.write(to: file, atomically: true, encoding: .utf8)
+        app.launchArguments += ["-importTest", "YES", "-importFile", file.path]
+        open("more")
+        row("Import").tap()
+        XCTAssertTrue(app.buttons["Import 2 records"].firstMatch.waitForExistence(timeout: 30), app.debugDescription)
+        shoot("import-ofx")
+    }
+
+    func testAddACategoryRule() {
+        open("more")
+        row("Categories").tap()
+        row("Category rules").tap()
+        app.buttons["Add a rule"].firstMatch.tap()
+        let words = app.textFields["Description contains"].firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 5), app.debugDescription)
+        words.tap()
+        words.typeText("grab")
+        app.buttons["Save"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["grab"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        shoot("category-rules")
     }
 
     func testDeleteAnIncomeCategoryAndMoveItsRecords() {
