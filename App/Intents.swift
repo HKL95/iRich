@@ -523,6 +523,8 @@ struct IRichShortcuts: AppShortcutsProvider {
         AppShortcut(intent: GetAmountIntent(), phrases: ["How much have I spent in \(.applicationName)", "Get \(\.$what) in \(.applicationName)"], shortTitle: "Get Amount", systemImageName: "sum")
         AppShortcut(intent: GetSummaryIntent(), phrases: ["Give me my summary from \(.applicationName)"], shortTitle: "Get Summary", systemImageName: "text.alignleft")
         AppShortcut(intent: FindIntent(), phrases: ["Find in \(.applicationName)"], shortTitle: "Find", systemImageName: "magnifyingglass")
+        AppShortcut(intent: CheckBudgetIntent(), phrases: ["Check my budget in \(.applicationName)"], shortTitle: "Check Budget", systemImageName: "gauge.with.needle")
+        AppShortcut(intent: SavingsGoalIntent(), phrases: ["Save money in \(.applicationName)"], shortTitle: "Savings", systemImageName: "star")
         AppShortcut(intent: ControlIntent(), phrases: ["New record in \(.applicationName)", "Open \(\.$screen) in \(.applicationName)"], shortTitle: "iRich Controls", systemImageName: "square.grid.2x2")
     }
 }

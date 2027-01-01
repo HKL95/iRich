@@ -5,10 +5,15 @@ import SwiftUI
 @MainActor @Observable
 final class Updater {
     static let shared = Updater()
-    static let dailyKey = "updateDaily", earlyKey = "updateEarly", installerKey = "updateInstaller", shellKey = "updateShell"
+    static let dailyKey = "updateDaily", earlyKey = "updateEarly", installerKey = "updateInstaller", shellKey = "updateShell", watchKey = "updateWithWatch"
+    /// Whether this copy came with the Watch app, which is then the choice until the user makes another.
+    static let hasWatchApp = Bundle.main.url(forResource: "iRichWatch", withExtension: "app", subdirectory: "Watch") != nil
+    static var wantsWatch: Bool { UserDefaults.standard.object(forKey: watchKey) as? Bool ?? hasWatchApp }
     private static let nextKey = "updateNext"
 
     private(set) var update: AppUpdate?
+    /// The newest build there is, installed or not.
+    private(set) var newest: Release?
     private(set) var isChecking = false
     /// What the last check asked for by hand came to.
     private(set) var result: LocalizedStringKey?
@@ -42,10 +47,11 @@ final class Updater {
             releases = try Release.list(data)
         }
         update = AppUpdate(from: releases, installed: isDemo ? 1 : Self.build, early: early)
+        newest = releases.filter { $0.isStable || early }.max { $0.build < $1.build }
     }
 
     /// After the choice of builds has changed.
-    func startOver() { update = nil; result = nil; postpone(days: 0) }
+    func startOver() { update = nil; newest = nil; result = nil; postpone(days: 0) }
 
     func postpone(days: Double) {
         UserDefaults.standard.set(Date().addingTimeInterval(days * 86400).timeIntervalSince1970, forKey: Self.nextKey)
@@ -76,14 +82,14 @@ final class Updater {
 
     /// Returns what went wrong, or nil once the installer has opened.
     func install() async -> LocalizedStringKey? {
-        guard let update, !isDemo else { return nil }
+        guard let release = update?.release ?? newest, !isDemo else { return nil }
         let installer = Installer.chosen
         if installer != .manual, !LocalVPN.isOn, LocalVPN.isInstalled, installer.turnsVPNOn, await !LocalVPN.turnOn() {
             return "The VPN didn't turn on. Check LocalDevVPN, then try again."
         }
         // Installing closes the app, so nothing may be left unsaved.
         Store.shared.flush()
-        guard await UIApplication.shared.open(update.release.installLink(installer, shell: AShell.scheme)) else { return installer.didNotOpen }
+        guard await UIApplication.shared.open(release.installLink(installer, shell: AShell.scheme, withWatch: Self.wantsWatch)) else { return installer.didNotOpen }
         postpone(days: 1)
         return nil
     }
@@ -207,6 +213,7 @@ enum LocalVPN {
 
 struct AboutView: View {
     @State private var updater = Updater.shared
+    @AppStorage(Updater.watchKey) private var withWatch = Updater.hasWatchApp
     @AppStorage(Updater.dailyKey) private var daily = true
     @AppStorage(Updater.earlyKey) private var early = false
     @AppStorage(Updater.installerKey) private var saved = ""
@@ -239,6 +246,11 @@ struct AboutView: View {
                     .disabled(updater.isChecking)
                 }
                 InstallerPickers()
+                Toggle("Include the Apple Watch app", isOn: $withWatch)
+                if withWatch, updater.update == nil {
+                    Button { Task { if updater.newest == nil { await updater.check() }; showing = updater.newest?.watchFile != nil } } label: { Label("Install this version with the Watch app", systemImage: "applewatch") }
+                        .disabled(updater.isChecking)
+                }
                 Toggle("Check every day", isOn: $daily)
                 Toggle("Include early builds", isOn: $early)
                     .onChange(of: early) { updater.startOver() }
@@ -246,6 +258,7 @@ struct AboutView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(installer.foundNote)
                     Text("New builds come from GitHub, and iRich asks before it updates. Early builds haven't passed every automatic test.")
+                    Text("The copy with the Watch app is larger, and a free Apple ID may not be able to install it.")
                 }
             }
             if installer != .manual {
@@ -272,6 +285,7 @@ struct AboutView: View {
 
 /// Asks before updating: what the new version brings and how it will be installed.
 struct UpdateView: View {
+    @AppStorage(Updater.watchKey) private var withWatch = Updater.hasWatchApp
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @State private var updater = Updater.shared
@@ -286,25 +300,27 @@ struct UpdateView: View {
     var body: some View {
         NavigationStack {
             List { Group {
-                if let update = updater.update {
+                if let release = updater.update?.release ?? updater.newest {
                     Section {
                         HStack(spacing: 14) {
                             AppIcon(size: 52)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(update.release.title).font(.headline)
+                                Text(release.title).font(.headline)
                                 Text("You have \(Updater.version)").font(.subheadline).foregroundStyle(.secondary)
                             }
                         }
-                        LabeledContent("Size") { Text(update.release.bytes, format: .byteCount(style: .file)) }
-                        if let published = update.release.published {
+                        if release.watchFile != nil { Toggle("Include the Apple Watch app", isOn: $withWatch) }
+                        LabeledContent("Size") { Text(withWatch ? release.watchBytes ?? release.bytes : release.bytes, format: .byteCount(style: .file)) }
+                        if let published = release.published {
                             LabeledContent("Released") { Text(published, format: .dateTime.day().month().year()) }
                         }
                     }
                     Section { InstallerPickers() } footer: { Text(installer.foundNote) }
                     Section("What's new") {
-                        ForEach(update.changes) { build in
+                        let changes = updater.update?.changes ?? [release]
+                        ForEach(changes) { build in
                             VStack(alignment: .leading, spacing: 4) {
-                                if update.changes.count > 1 { Text(build.title).font(.caption).foregroundStyle(.secondary) }
+                                if changes.count > 1 { Text(build.title).font(.caption).foregroundStyle(.secondary) }
                                 Text(build.notes)
                             }
                         }
@@ -345,7 +361,7 @@ struct UpdateView: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .disabled(working || updater.update == nil)
+            .disabled(working || updater.update == nil && updater.newest == nil)
             Button("Later") { updater.postpone(days: 3); dismiss() }
             Group {
                 switch installer {

@@ -11,6 +11,9 @@ public struct Release: Hashable, Sendable, Identifiable {
     public var page: URL
     public var file: URL
     public var bytes: Int64
+    /// The copy that includes the Apple Watch app, for releases that have one.
+    public var watchFile: URL?
+    public var watchBytes: Int64?
     public var published: Date?
     public var id: Int { build }
 
@@ -38,6 +41,10 @@ public struct Release: Hashable, Sendable, Identifiable {
         page = found.html_url
         file = ipa.browser_download_url
         bytes = ipa.size
+        if let watch = found.assets.first(where: { $0.name == "iRich-with-watch.ipa" }), isOwn(watch.browser_download_url) {
+            watchFile = watch.browser_download_url
+            watchBytes = watch.size
+        }
         published = found.published_at.flatMap { ISO8601DateFormatter().date(from: $0) }
     }
 
@@ -54,7 +61,9 @@ public struct Release: Hashable, Sendable, Identifiable {
     }
 
     /// The installer downloads the IPA behind this link and asks before it installs it.
-    public func installLink(_ installer: Installer, shell: String = "ashell") -> URL { installer.link(for: file, isSource: false, shell: shell) }
+    public func installLink(_ installer: Installer, shell: String = "ashell", withWatch: Bool = false) -> URL {
+        installer.link(for: withWatch ? watchFile ?? file : file, isSource: false, shell: shell)
+    }
 }
 
 /// A way to install the IPA: an app on the iPhone that signs it, or downloading the file.

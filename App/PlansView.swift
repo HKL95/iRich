@@ -12,6 +12,9 @@ struct BudgetsView: View {
         let budgets = db.budgets.filter { $0.ledgerID == ledger }
         List { Group {
             if budgets.isEmpty { EmptyNote(title: "No budgets yet", icon: "gauge.with.needle", text: "Set a limit for everything or for one category, by week, month or year.") }
+            if let overall = budgets.first(where: { $0.categoryID == nil && $0.period == .month }) ?? budgets.first(where: { $0.categoryID == nil }) {
+                Section { BudgetOverview(budget: overall) }
+            }
             ForEach([PeriodUnit.week, .month, .year], id: \.self) { unit in
                 let rows = budgets.filter { $0.period == unit }.sorted { ($0.categoryID == nil ? 0 : 1) < ($1.categoryID == nil ? 0 : 1) }
                 if !rows.isEmpty {
@@ -25,6 +28,26 @@ struct BudgetsView: View {
                         }
                     }
                 }
+            }
+            let suggested = db.budgetSuggestions(ledgerID: ledger)
+            if !suggested.isEmpty {
+                Section {
+                    ForEach(suggested) { item in
+                        let category = db.category(item.categoryID)
+                        HStack(spacing: 10) {
+                            IconBadge(icon: category?.icon ?? "tray.full", color: category?.color ?? "blue", size: 30)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(category?.name ?? String(localized: "All categories"))
+                                MoneyText(item.amount, db.settings.baseCurrency).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("Add") {
+                                store.change { $0.budgets.append(Budget(ledgerID: ledger, categoryID: item.categoryID, period: .month, amount: item.amount, startDate: Date())) }
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                    }
+                } header: { Text("Suggested from your spending") } footer: { Text("A monthly limit from what you usually spent in the last three months.") }
             }
         }.listRowBackground(Color.cardRow) }
         .listLook()
@@ -52,12 +75,45 @@ struct BudgetRow: View {
             if let daily = status.perDay() {
                 HStack(spacing: 4) { MoneyText(daily, base); Text("a day until \(status.interval.end.addingTimeInterval(-1).formatted(.dateTime.day().month()))") }.font(.caption).foregroundStyle(.secondary)
             }
+            if status.isOverPace(), status.remaining > 0 {
+                Label("Spending faster than the period is passing", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+            }
             if status.carried != 0 {
                 HStack(spacing: 4) { Text("Carried over from before"); MoneyText(status.carried, base, sign: true) }.font(.caption).foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
+    }
+}
+
+/// The limit for everything at a glance: a ring, what is left and where the period is heading.
+struct BudgetOverview: View {
+    @Environment(Store.self) private var store
+    var budget: Budget
+
+    var body: some View {
+        let status = store.db.budgetStatus(budget), base = store.db.settings.baseCurrency
+        let tint: Color = status.remaining < 0 ? .expense : status.isOverPace() ? .orange : .income
+        HStack(spacing: 16) {
+            ZStack {
+                Circle().stroke(tint.opacity(0.18), lineWidth: 12)
+                Circle().trim(from: 0, to: min(max(status.fraction, 0), 1)).stroke(tint, style: StrokeStyle(lineWidth: 12, lineCap: .round)).rotationEffect(.degrees(-90))
+                // Where spending would be if it kept level with the days.
+                Circle().trim(from: max(status.elapsed() - 0.006, 0), to: status.elapsed() + 0.006).stroke(Color.primary, lineWidth: 16).rotationEffect(.degrees(-90))
+                Text(status.fraction.formatted(.percent.precision(.fractionLength(0)))).font(.system(.headline, design: .rounded))
+            }
+            .frame(width: 96, height: 96)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(status.fraction.formatted(.percent.precision(.fractionLength(0)))))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(status.remaining < 0 ? "Over budget" : "Left to spend").font(.subheadline).foregroundStyle(.secondary)
+                MoneyText(abs(status.remaining), base).font(.system(.title, design: .rounded).weight(.semibold))
+                if let daily = status.perDay() { HStack(spacing: 4) { MoneyText(daily, base); Text("a day is safe") }.font(.caption).foregroundStyle(.secondary) }
+                if let ending = status.projected() { HStack(spacing: 4) { Text("Heading for"); MoneyText(ending, base) }.font(.caption).foregroundStyle(ending > status.limit ? Color.expense : .secondary) }
+            }
+        }
+        .padding(.vertical, 6)
     }
 }
 
@@ -455,6 +511,11 @@ struct SavingsView: View {
                     store.change { $0.savings = moved + archived }
                 }
             if !archived.isEmpty { Section("Archived") { ForEach(archived) { row($0) } } }
+            Section("Start quickly") {
+                ForEach(presets, id: \.name) { goal in
+                    Button { editing = goal } label: { Label(goal.name, systemImage: goal.icon) }
+                }
+            }
         }.listRowBackground(Color.cardRow) }
         .listLook()
         .navigationTitle("Savings")
@@ -466,6 +527,26 @@ struct SavingsView: View {
         .sheet(item: $editing) { SavingEditor(goal: $0) }
     }
 
+    /// Ready-made goals, opened in the editor so every figure can be changed before saving.
+    private var presets: [SavingGoal] {
+        let db = store.db, today = Calendar.current.startOfDay(for: Date()), base = db.settings.baseCurrency
+        func goal(_ name: String, _ icon: String, _ color: String, _ mode: SavingMode, _ amount: Decimal) -> SavingGoal {
+            var goal = SavingGoal(name: name, currency: base, mode: mode, startDate: today, amount: amount)
+            goal.icon = icon; goal.color = color
+            return goal
+        }
+        let monthly = db.usualMonthlySpending(ledgerID: db.settings.defaultLedgerID)
+        var emergency = goal(String(localized: "Emergency fund"), "cross.case", "red", .flexible, monthly > 0 ? (monthly * 6 / 100).rounded(0, .up) * 100 : 5000)
+        emergency.endDate = Calendar.current.date(byAdding: .year, value: 1, to: today)
+        var holiday = goal(String(localized: "Holiday"), "airplane", "cyan", .flexible, 2000)
+        holiday.endDate = Calendar.current.date(byAdding: .month, value: 6, to: today)
+        var challenge = goal(String(localized: "52-week challenge"), "calendar", "green", .weeks52, 1)
+        challenge.increment = 1
+        var daily = goal(String(localized: "365-day challenge"), "sun.max", "orange", .days365, Decimal(string: "0.1")!)
+        daily.increment = Decimal(string: "0.1")!
+        return [emergency, holiday, challenge, daily]
+    }
+
     private func row(_ goal: SavingGoal) -> some View {
         NavigationLink { SavingDetail(id: goal.id) } label: {
             HStack(spacing: 12) {
@@ -475,6 +556,9 @@ struct SavingsView: View {
                     ProgressView(value: goal.fraction).tint(.named(goal.color))
                     HStack(spacing: 4) { MoneyText(goal.saved, goal.currency); Text(verbatim: "/"); MoneyText(goal.target, goal.currency) }
                         .font(.caption).foregroundStyle(.secondary)
+                    let pace = goal.pace(store.db.periods)
+                    if goal.fraction >= 1 { Label("Reached", systemImage: "checkmark.seal.fill").font(.caption).foregroundStyle(Color.income) }
+                    else if pace.behind > 0 { HStack(spacing: 4) { Text("Behind by"); MoneyText(pace.behind, goal.currency) }.font(.caption).foregroundStyle(.orange) }
                 }
             }
         }
@@ -550,11 +634,30 @@ struct SavingDetail: View {
                         HStack(spacing: 4) { Text("Target"); MoneyText(goal.target, goal.currency) }.font(.caption).foregroundStyle(.secondary)
                     }
                     if let end = goal.endDate, goal.mode == .flexible { LabeledContent("Finish by", value: end.formatted(date: .abbreviated, time: .omitted)) }
+                    let pace = goal.pace(p)
+                    if pace.left > 0 {
+                        LabeledContent("Still to save") { MoneyText(pace.left, goal.currency) }
+                        if let monthly = pace.monthly { LabeledContent("Needed each month") { MoneyText(monthly, goal.currency) } }
+                        if pace.behind > 0 { LabeledContent("Behind by") { MoneyText(pace.behind, goal.currency).foregroundStyle(.orange) } }
+                        else if pace.due > 0 { Label("On track", systemImage: "checkmark.circle").foregroundStyle(Color.income) }
+                    } else if goal.target > 0 {
+                        Label("Reached", systemImage: "checkmark.seal.fill").foregroundStyle(Color.income)
+                    }
+                    if let step = pace.nextStep, planned.indices.contains(step) {
+                        Button { store.change { $0.deposit(planned[step], to: id, step: step, from: from) } } label: {
+                            HStack { Label("Save the next step", systemImage: "plus.circle.fill"); Spacer(); MoneyText(planned[step], goal.currency) }
+                        }
+                    }
                     if goal.accountID != nil { AccountPicker(title: takesOut ? "Move money to" : "Move money from", selection: $from, none: "Don't record a transfer") }
                 }
                 Section(takesOut ? "Take money out" : "Add any amount") {
                     Picker("Type", selection: $takesOut) { Text("Put in").tag(false); Text("Take out").tag(true) }.pickerStyle(.segmented)
                     AmountField(title: "Amount", value: $free)
+                    HStack {
+                        ForEach([10, 50, 100, 500], id: \.self) { value in
+                            Button("+\(value)") { free += Decimal(value) }.buttonStyle(.bordered).frame(maxWidth: .infinity)
+                        }
+                    }
                     DatePicker("Date", selection: $date, displayedComponents: .date)
                     TextField("Note", text: $note)
                     Button(takesOut ? "Take out" : "Add deposit") {

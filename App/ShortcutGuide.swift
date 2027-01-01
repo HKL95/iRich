@@ -37,6 +37,8 @@ struct ShortcutsHelp: View {
          Recipe(title: String(localized: "Monthly export by email"), icon: "envelope", steps: [String(localized: "Make File: Excel, last month"), String(localized: "Send Email")]),
          Recipe(title: String(localized: "Receipt from the screen"), icon: "camera.viewfinder", steps: [String(localized: "Take Screenshot"), String(localized: "Smart Record: Picture")]),
          Recipe(title: String(localized: "Arriving at work"), icon: "briefcase", steps: [String(localized: "iRich Controls: Switch ledger")]),
+         Recipe(title: String(localized: "Warn me when spending runs ahead"), icon: "exclamationmark.triangle", steps: [String(localized: "Check Budget: Spending ahead of time"), String(localized: "If it is 1, Show Notification")]),
+         Recipe(title: String(localized: "Payday savings"), icon: "star", steps: [String(localized: "Savings: Save the next step"), String(localized: "Show Notification")]),
          Recipe(title: String(localized: "Apple Pay by itself"), icon: "creditcard", steps: [String(localized: "Automation: Transaction"), String(localized: "Record Apple Pay Payment")])]
     }
 
