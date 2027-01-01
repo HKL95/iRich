@@ -111,6 +111,8 @@ struct StatementReviewView: View {
     @State private var editing: StatementPreview.Row?
     @State private var saving = false
     @State private var ready = false
+    /// Saved with the records.
+    @State private var rules: [CategoryRule] = []
 
     private var accounts: [Account] { store.db.accounts.filter { !$0.archived && $0.type != .allowance }.sorted { $0.order < $1.order } }
     private var picked: [StatementPreview.Row] { preview.rows.filter { chosen.contains($0.id) } }
@@ -171,9 +173,17 @@ struct StatementReviewView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .sheet(item: $editing) { row in
-                StatementRowEditor(row: row) { changed in
+                StatementRowEditor(row: row) { changed, rule in
                     if let i = preview.rows.firstIndex(where: { $0.id == changed.id }) { preview.rows[i] = changed }
                     chosen.insert(changed.id)
+                    guard let rule else { return }
+                    rules.removeAll { $0.text.caseInsensitiveCompare(rule.text) == .orderedSame }
+                    rules.append(rule)
+                    // The other lines from the same place follow at once.
+                    for i in preview.rows.indices where preview.rows[i].transaction.kind == changed.transaction.kind
+                        && preview.rows[i].transaction.payee.localizedCaseInsensitiveContains(rule.text) {
+                        preview.rows[i].transaction.categoryID = rule.categoryID
+                    }
                 }
             }
             .onAppear(perform: start)
@@ -237,7 +247,7 @@ struct StatementReviewView: View {
         let account = db.account(accountID)?.name ?? newName.trimmingCharacters(in: .whitespaces)
         let from = db.account(payingFrom)?.name ?? ""
         let type = accountID == nil ? newType : nil
-        let ledger = ledgerID
+        let ledger = ledgerID, new = rules
         Task {
             var rates = RateHistory()
             let base = db.settings.baseCurrency
@@ -248,8 +258,9 @@ struct StatementReviewView: View {
                     store.change { $0.settings.rates.merge(latest) { old, _ in old } }
                 }
             }
-            store.change(undo: String(localized: "\(rows.count) records imported.")) {
-                $0.importStatement(rows, into: account, type: type, ledgerID: ledger, payingFrom: from, rates: rates)
+            store.change(undo: String(localized: "\(rows.count) records imported.")) { db in
+                db.importStatement(rows, into: account, type: type, ledgerID: ledger, payingFrom: from, rates: rates)
+                new.forEach { db.saveRule($0) }
             }
             saved(rows.count)
             dismiss()
@@ -262,9 +273,12 @@ private struct StatementRowEditor: View {
     /// The record is held apart, because `$row.transaction` would mean SwiftUI's own animation transaction.
     @State private var record: IRichCore.Transaction
     @State private var row: StatementPreview.Row
-    var keep: (StatementPreview.Row) -> Void
+    @State private var always = false
+    @State private var words: String
+    var keep: (StatementPreview.Row, CategoryRule?) -> Void
 
-    init(row: StatementPreview.Row, keep: @escaping (StatementPreview.Row) -> Void) {
+    init(row: StatementPreview.Row, keep: @escaping (StatementPreview.Row, CategoryRule?) -> Void) {
+        _words = State(initialValue: PayeeMemory.name(row.transaction.payee) ?? "")
         _row = State(initialValue: row)
         _record = State(initialValue: row.transaction)
         self.keep = keep
@@ -276,6 +290,12 @@ private struct StatementRowEditor: View {
         NavigationStack {
             Form { Group {
                 Section { fields }
+                if record.categoryID != nil {
+                    Section {
+                        Toggle("Always use this category", isOn: $always)
+                        if always { TextField("Description contains", text: $words).textInputAutocapitalization(.never).autocorrectionDisabled() }
+                    }
+                }
             }.listRowBackground(Color.cardRow) }
             .listLook()
             .onChange(of: record.kind) { _, _ in
@@ -309,7 +329,8 @@ private struct StatementRowEditor: View {
         Button("Done") {
             var changed = row
             changed.transaction = record
-            keep(changed)
+            let text = words.trimmingCharacters(in: .whitespaces)
+            keep(changed, always && !text.isEmpty ? record.categoryID.map { CategoryRule(text: text, categoryID: $0) } : nil)
             dismiss()
         }
         .disabled(record.amount <= 0)

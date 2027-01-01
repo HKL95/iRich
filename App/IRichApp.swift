@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct IRichApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var store = Store.shared
     @State private var layout = Layout.shared
     @Environment(\.scenePhase) private var phase
@@ -69,6 +70,7 @@ struct MainView: View {
     @State private var entry: EntryRequest?
     @State private var smart = false
     @State private var computer = false
+    @State private var importing = false
     @AppStorage("quickOpen") private var quickOpen = false
     @State private var opened = false
 
@@ -85,6 +87,12 @@ struct MainView: View {
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { computer = false } } }
             }
         }
+        .sheet(isPresented: $importing) {
+            NavigationStack {
+                ImportView().navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { importing = false } } }
+            }
+        }
         .alert("iRich", isPresented: Binding(get: { store.notice != nil }, set: { if !$0 { store.notice = nil } })) {
             Button("OK") {}
         } message: { Text(store.notice ?? "") }
@@ -92,6 +100,7 @@ struct MainView: View {
         .onAppear {
             guard !opened else { return }
             opened = true
+            QuickActions.offer()
             let arguments = ProcessInfo.processInfo.arguments
             if let i = arguments.firstIndex(of: "-screen"), i + 1 < arguments.count {
                 if arguments[i + 1] == "entry" { add(.expense) } else { tab = (Tab(rawValue: arguments[i + 1]) ?? .home).rawValue }
@@ -156,6 +165,7 @@ struct MainView: View {
         case .stats: tab = Tab.stats.rawValue
         case .smart: smart = true
         case .computer: computer = true
+        case .statement: importing = true
         case .add(let kind): add(kind)
         case .draft(let t): entry = EntryRequest(transaction: t, isNew: true)
         }
