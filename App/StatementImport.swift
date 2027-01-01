@@ -133,6 +133,8 @@ struct StatementReviewView: View {
                             ForEach(accounts.filter { $0.id != accountID }) { Text($0.name).tag(Optional($0.id)) }
                         }
                     }
+                    // For a statement that doesn't print its currency.
+                    CurrencyPicker(selection: currency)
                     if store.db.ledgers.filter({ !$0.archived }).count > 1 {
                         Picker("Ledger", selection: $ledgerID) {
                             ForEach(store.db.ledgers.filter { !$0.archived }) { Text($0.name).tag(Optional($0.id)) }
@@ -176,6 +178,12 @@ struct StatementReviewView: View {
             }
             .onAppear(perform: start)
         }
+    }
+
+    /// One currency for every line.
+    private var currency: Binding<String> {
+        Binding(get: { preview.rows.first?.transaction.currency ?? store.db.settings.baseCurrency },
+                set: { code in for i in preview.rows.indices { preview.rows[i].transaction.currency = code } })
     }
 
     private func line(_ row: StatementPreview.Row) -> some View {

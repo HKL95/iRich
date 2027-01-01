@@ -231,6 +231,49 @@ final class WalkthroughTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["3 records imported."].firstMatch.waitForExistence(timeout: 30), app.debugDescription)
     }
 
+    func testImportFromAPictureOfAStatement() throws {
+        // A made-up card statement as a picture, with the columns and small print of a real one.
+        let lines = ["18/11/2026|74829104821|NEFT PAYMENT RECEIVED - THANK YOU|0|18,450.00 CR",
+                     "20/11/2026|74830291844|SWIGGY INSTAMART BENGALURU IN|24|1,245.00 DR",
+                     "22/11/2026|74832910455|INDIAN OIL PETROL PUMP JUHU MUMBAI IN|0|3,500.00 DR",
+                     "22/11/2026|74832910456|FUEL SURCHARGE WAIVER|0|35.00 CR",
+                     "25/11/2026|74836192033|AMAZON PAY INDIA E-COMMERCE HYDERABAD IN|180|8,999.00 DR",
+                     "28/11/2026|74839481022|PVR INOX CINEMAS JUHU MUMBAI IN|32|1,640.00 DR",
+                     "01/12/2026|74842019384|AIRTEL BROADBAND BILLDESK MUMBAI IN|30|1,499.00 DR",
+                     "04/12/2026|74845920112|ZOMATO ONLINE ORDER GURGAON IN|16|842.50 DR",
+                     "07/12/2026|74849102837|INDIGO AIRLINES TICKETING GURGAON IN|290|14,520.00 DR",
+                     "10/12/2026|74852839104|NATURE'S BASKET BANDRA WEST MUMBAI IN|68|3,410.00 DR",
+                     "12/12/2026|74855102938|UNIQLO INDIA PHOENIX PALLADIUM MUMBAI IN|164|8,195.00 DR",
+                     "15/12/2026|74858291047|FUEL SURCHARGE - INDIAN OIL|0|35.00 DR",
+                     "15/12/2026|74858291048|IGST @ 18% ON FEES & CHARGES|0|0.00 DR"]
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: 1320, height: 900), format: format).pngData { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 1320, height: 900))
+            func draw(_ text: String, _ x: CGFloat, _ y: CGFloat, size: CGFloat = 18) {
+                (text as NSString).draw(at: CGPoint(x: x, y: y), withAttributes: [.font: UIFont.systemFont(ofSize: size), .foregroundColor: UIColor.black])
+            }
+            draw("ICICI Bank Credit Card Statement", 120, 30, size: 34)
+            draw("Card Number: 4315 XXXX XXXX 8924", 730, 100)
+            draw("Statement Date: 15 Dec 2026", 730, 125)
+            draw("Payment Due Date: 02 Jan 2027", 730, 150)
+            for (text, x) in [("Date", 110), ("Ref. Number", 256), ("Transaction Details", 425), ("Reward Pts", 920), ("Amount (₹)", 1100)] { draw(text, CGFloat(x), 210) }
+            for (n, line) in lines.enumerated() {
+                for (text, x) in zip(line.split(separator: "|"), [110, 256, 425, 955, 1100]) { draw(String(text), CGFloat(x), 260 + CGFloat(n) * 42) }
+            }
+        }
+        let file = FileManager.default.temporaryDirectory.appending(path: "statement.png")
+        try picture.write(to: file)
+        app.launchArguments += ["-importTest", "YES", "-statementFile", file.path]
+        open("more")
+        row("Import").tap()
+        let save = app.buttons["Import 12 records"].firstMatch
+        let found = save.waitForExistence(timeout: 60)
+        shoot("statement-picture")
+        XCTAssertTrue(found, app.debugDescription)
+    }
+
     func testDeleteAnIncomeCategoryAndMoveItsRecords() {
         open("more")
         row("Categories").tap()

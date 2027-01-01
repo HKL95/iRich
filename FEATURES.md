@@ -56,6 +56,8 @@ The lists come from each app's App Store page and iCost's help site.
 | Passcode with Face ID and a delay | Yes | Yes |
 | Hide amounts, dark mode, and opening straight to a new record | Yes | Not listed |
 | Import from iCost, Money Manager, Wallet, Spendee, MoneyWiz, YNAB, Qianji, Suishouji, WeChat Pay, Alipay, bank statements and other Excel, CSV or TSV files | Partly | Not listed |
+| Suggest records from a PDF statement (including password-locked ones), a photo, a screenshot, a receipt or pasted bank messages, read on the device and checked before saving | Not listed | Not listed |
+| Delete a category and choose where its records go | Not listed | Not listed |
 | Match every account to the balance shown in another app | Not listed | Not listed |
 | Excel and CSV export | Yes | Yes |
 | Export laid out for iCost, Money Manager, Qianji, or as signed amounts for MoneyWiz, Wallet, Spendee and others | Not listed | Not listed |
