@@ -81,6 +81,11 @@ struct CategoriesView: View {
                     .textCase(nil)
                 }
             }
+            if search.isEmpty, !isSelecting {
+                Section {
+                    NavigationLink { CategoryRulesView() } label: { LabeledContent("Category rules", value: "\(db.categoryRules?.count ?? 0)") }
+                }
+            }
             if !db.categoriesToMatch.isEmpty, !isSelecting {
                 Section {
                     Button("Match icons to names", systemImage: "wand.and.stars") { store.change(undo: String(localized: "Icons changed")) { $0.matchCategoryIcons() } }

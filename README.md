@@ -13,8 +13,8 @@ A private money manager for iPhone. Records stay on the phone, with no account a
 - **Planning:** budgets with pace, a forecast and suggestions from your spending; savings goals with ready-made plans, what is needed each month and one-tap next step; recurring records, templates, installments, loans, claims and refunds.
 - **Statistics:** charts including money flow, spending map, daily heatmap and spending pace, on cards you can add, move and resize.
 - **Live cards:** time, stock prices, news, weather, exchange rates and countdowns.
-- **Shortcuts:** Siri, Shortcuts actions, links, widgets and an Apple Watch app with charts, rings and one-tap templates. Check Budget and Savings actions work in automations. One action for each job (Add Record, Smart Record, Find, Get Amount, Edit Records and more), with your own questions and replies, one-tap templates and lists that follow the ledger you choose.
-- **Your data:** import from iCost, WeChat Pay, Alipay, Excel and CSV, read records out of PDF statements, screenshots, receipts and bank messages, export to Excel and CSV, back up to iCloud Drive, and sync or share through a shared folder.
+- **Shortcuts:** Siri, Shortcuts actions, links, widgets and an Apple Watch app with charts, rings, one-tap templates and watch face widgets. Hold the app icon to add a record or read a statement. Your own category rules file records by words in their description. Check Budget and Savings actions work in automations. One action for each job (Add Record, Smart Record, Find, Get Amount, Edit Records and more), with your own questions and replies, one-tap templates and lists that follow the ledger you choose.
+- **Your data:** import from iCost, WeChat Pay, Alipay, Excel, CSV and banks' OFX, QFX and QIF files, read records out of PDF statements, screenshots, receipts and bank messages, export to Excel and CSV, back up to iCloud Drive, and sync or share through a shared folder.
 - **On a computer:** view and edit records over your own Wi-Fi.
 - **Your look:** colours, lettering, wallpapers, moving effects, card layout, passcode and Face ID.
 
@@ -70,7 +70,7 @@ If iRich is useful to you, you can [buy me a coffee](https://buymeacoffee.com/ni
 ### Layout
 
 - `Core` holds the data model and every calculation, with tests. It has no interface code, so it also runs on Linux.
-- `App` is the SwiftUI app. `Widget` holds the widgets and `Watch` the Apple Watch app. `Shared` is used by all three.
+- `App` is the SwiftUI app. `Widget` holds the widgets, `Watch` the Apple Watch app and `WatchWidgets` its watch face widgets. `Shared` is used by all three.
 - `project.yml` describes the Xcode project. The `.xcodeproj` is generated and not stored.
 
 ### Building

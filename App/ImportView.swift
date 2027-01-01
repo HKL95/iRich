@@ -48,7 +48,7 @@ struct ImportView: View {
                     }
                 }
             } footer: {
-                if done == nil { Text("Works with Excel, CSV and TSV files from iCost, Money Manager, Wallet, Spendee, MoneyWiz, YNAB, Qianji, Suishouji and iRich, bills from WeChat Pay and Alipay, bank statements, and any sheet that has Date and Amount headings.") }
+                if done == nil { Text("Works with OFX, QFX and QIF files from banks, and Excel, CSV and TSV files from iCost, Money Manager, Wallet, Spendee, MoneyWiz, YNAB, Qianji, Suishouji and iRich, bills from WeChat Pay and Alipay, bank statements, and any sheet that has Date and Amount headings.") }
             }
             if preview == nil, done == nil {
                 Section {
@@ -114,7 +114,7 @@ struct ImportView: View {
             Button("Cancel", role: .cancel) {}
         } message: { Text(StatementFile.Failure.locked.localizedDescription) }
         .fileImporter(isPresented: $choosing, allowedContentTypes: statementFile ? [.pdf, .image]
-                      : [.spreadsheet, UTType(filenameExtension: "xlsx") ?? .spreadsheet, .commaSeparatedText, .tabSeparatedText, .plainText]) { result in
+                      : Self.sheetTypes) { result in
             if statementFile {
                 statementNote = nil
                 guard case .success(let url) = result else { return }
@@ -137,6 +137,10 @@ struct ImportView: View {
             Button("Look through the list first", role: .cancel) {}
         } message: { Text("iRich doesn't have these yet: \(whatIsNew).") }
     }
+
+    /// Spreadsheets, and the OFX, QFX and QIF files banks offer for money apps.
+    private static let sheetTypes: [UTType] = [.spreadsheet, .commaSeparatedText, .tabSeparatedText, .plainText]
+        + ["xlsx", "ofx", "qfx", "qif"].compactMap { UTType(filenameExtension: $0) }
 
     private struct Statement: Identifiable {
         let id = UUID()
@@ -295,7 +299,10 @@ struct ImportView: View {
         let gb18030 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
         // Excel saves "Unicode text" as UTF-16, which starts with a mark of its own.
         let wide = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
-        guard let text = (wide ? String(data: data, encoding: .utf16) : nil) ?? String(data: data, encoding: .utf8) ?? String(data: data, encoding: gb18030) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
+        // OFX and QIF files that aren't UTF-8 are in the Western encoding of Windows.
+        let bank = ["OFXHEADER", "<OFX", "!Type", "!Account", "!Option"].contains { data.starts(with: Array($0.utf8)) }
+        guard let text = (wide ? String(data: data, encoding: .utf16) : nil) ?? String(data: data, encoding: .utf8)
+                ?? (bank ? String(data: data, encoding: .windowsCP1252) : nil) ?? String(data: data, encoding: gb18030) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
         return try db.previewImport(text)
     }
 }

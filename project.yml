@@ -82,6 +82,11 @@ targets:
     sources: [Watch, Shared, { path: App/Assets.xcassets }]
     dependencies:
       - package: IRichCore
+      - target: iRichWatchWidgets
+    entitlements:
+      path: Watch/iRichWatch.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.irich.app]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.irich.app.watch
@@ -97,6 +102,32 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WKApplication: true
         WKCompanionAppBundleIdentifier: com.irich.app
+        CFBundleURLTypes:
+          - CFBundleURLName: com.irich.app.watch
+            CFBundleURLSchemes: [irichwatch]
+  iRichWatchWidgets:
+    type: app-extension
+    platform: watchOS
+    sources: [WatchWidgets, Shared]
+    dependencies:
+      - package: IRichCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.irich.app.watch.widgets
+        TARGETED_DEVICE_FAMILY: "4"
+        SKIP_INSTALL: YES
+    entitlements:
+      path: WatchWidgets/iRichWatchWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.irich.app]
+    info:
+      path: WatchWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: iRich
+        CFBundleLocalizations: [en, zh-Hans]
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
   iRichTests:
     type: bundle.ui-testing
     platform: iOS

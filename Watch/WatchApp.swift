@@ -3,6 +3,7 @@ import Charts
 import IRichCore
 import SwiftUI
 import WatchConnectivity
+import WidgetKit
 
 @main
 struct IRichWatchApp: App {
@@ -31,6 +32,9 @@ final class PhoneLink: NSObject, WCSessionDelegate {
         guard let data, let new = try? JSONDecoder().decode(WatchState.self, from: data) else { return }
         state = new
         UserDefaults.standard.set(data, forKey: "state")
+        // For the watch face, which runs apart from the app.
+        UserDefaults(suiteName: AppGroup.id)?.set(try? JSONEncoder().encode(new.snapshot), forKey: "snapshot")
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
@@ -118,6 +122,8 @@ struct WatchHome: View {
                 } else { Text("Open iRich on your iPhone once to connect.") }
             }
             .navigationTitle(Text(verbatim: "iRich"))
+            // From the watch face.
+            .onOpenURL { url in if url.host == "add" { router.adding = false } }
             .navigationDestination(item: $router.adding) { isIncome in
                 if let state = link.state { AmountView(isIncome: isIncome, state: state) }
             }
