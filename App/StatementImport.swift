@@ -251,10 +251,18 @@ struct StatementReviewView: View {
 
 private struct StatementRowEditor: View {
     @Environment(\.dismiss) private var dismiss
-    @State var row: StatementPreview.Row
+    /// The record is held apart, because `$row.transaction` would mean SwiftUI's own animation transaction.
+    @State private var record: IRichCore.Transaction
+    @State private var row: StatementPreview.Row
     var keep: (StatementPreview.Row) -> Void
 
-    private var isIncome: Bool { row.transaction.kind == .income }
+    init(row: StatementPreview.Row, keep: @escaping (StatementPreview.Row) -> Void) {
+        _row = State(initialValue: row)
+        _record = State(initialValue: row.transaction)
+        self.keep = keep
+    }
+
+    private var isIncome: Bool { record.kind == .income }
 
     var body: some View {
         NavigationStack {
@@ -262,8 +270,8 @@ private struct StatementRowEditor: View {
                 Section { fields }
             }.listRowBackground(Color.cardRow) }
             .listLook()
-            .onChange(of: row.transaction.kind) { _, _ in
-                row.transaction.categoryID = nil
+            .onChange(of: record.kind) { _, _ in
+                record.categoryID = nil
                 row.isCardPayment = false
             }
             .navigationTitle("Edit record")
@@ -276,24 +284,26 @@ private struct StatementRowEditor: View {
     }
 
     @ViewBuilder private var fields: some View {
-        Picker("Type", selection: $row.transaction.kind) {
+        Picker("Type", selection: $record.kind) {
             Text("Expense").tag(TransactionKind.expense)
             Text("Income").tag(TransactionKind.income)
         }
         .pickerStyle(.segmented)
-        AmountField(title: "Amount", value: $row.transaction.amount)
-        CurrencyPicker(selection: $row.transaction.currency)
-        TextField("Payee", text: $row.transaction.payee)
-        DatePicker("Date", selection: $row.transaction.date, displayedComponents: .date)
-        CategoryPicker(kind: isIncome ? CategoryKind.income : CategoryKind.expense, selection: $row.transaction.categoryID, none: "No category")
+        AmountField(title: "Amount", value: $record.amount)
+        CurrencyPicker(selection: $record.currency)
+        TextField("Payee", text: $record.payee)
+        DatePicker("Date", selection: $record.date, displayedComponents: .date)
+        CategoryPicker(kind: isIncome ? CategoryKind.income : CategoryKind.expense, selection: $record.categoryID, none: "No category")
         if isIncome { Toggle("Card payment", isOn: $row.isCardPayment) }
     }
 
     private var done: some View {
         Button("Done") {
-            keep(row)
+            var changed = row
+            changed.transaction = record
+            keep(changed)
             dismiss()
         }
-        .disabled(row.transaction.amount <= 0)
+        .disabled(record.amount <= 0)
     }
 }
