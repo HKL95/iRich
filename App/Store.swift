@@ -484,8 +484,11 @@ enum Demo {
         var db = Database.starter(baseCurrency: "SGD")
         // Whole seconds, because saving and reading back can shift a fraction.
         let c = Calendar.current, now = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
+        // The last few days stay in this month, so it isn't nearly empty at the start of a month or a year.
+        let monthStart = c.dateInterval(of: .month, for: now)!.start
         func ago(_ days: Int, _ hour: Int = 12) -> Date {
-            min(now, c.date(bySettingHour: hour, minute: 20, second: 0, of: c.date(byAdding: .day, value: -days, to: now)!)!)
+            let date = c.date(bySettingHour: hour, minute: 20, second: 0, of: c.date(byAdding: .day, value: -days, to: now)!)!
+            return min(now, days < 12 ? max(date, monthStart) : date)
         }
         func category(_ name: String) -> UUID? { db.categories.first { $0.name == name }?.id }
         var bank = Account(name: "Everyday Bank", type: .bank, currency: "SGD", color: "blue")
