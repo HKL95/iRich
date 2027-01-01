@@ -78,24 +78,8 @@ struct SmartView: View {
 
 enum TextReader {
     static func lines(in data: Data) async -> [String] {
-        await Task.detached(priority: .userInitiated) {
-            let request = VNRecognizeTextRequest()
-            request.recognitionLevel = .accurate
-            request.recognitionLanguages = ["en-US", "zh-Hans"]
-            request.usesLanguageCorrection = false
-            try? VNImageRequestHandler(data: data).perform([request])
-            let found = (request.results ?? []).compactMap { r in r.topCandidates(1).first.map { (box: r.boundingBox, text: $0.string) } }
-            return rows(found)
-        }.value
-    }
-
-    /// Joins pieces that sit on the same printed row, so a label stays with its price.
-    private static func rows(_ found: [(box: CGRect, text: String)]) -> [String] {
-        var rows: [[(box: CGRect, text: String)]] = []
-        for piece in found.sorted(by: { $0.box.midY > $1.box.midY }) {
-            if let last = rows.last?.first, abs(last.box.midY - piece.box.midY) < last.box.height * 0.5 { rows[rows.count - 1].append(piece) } else { rows.append([piece]) }
-        }
-        return rows.map { $0.sorted { $0.box.minX < $1.box.minX }.map(\.text).joined(separator: "  ") }
+        // Receipts are read as whole rows, so the gaps between columns don't matter.
+        ((try? await StatementFile.lines(in: data)) ?? []).map { $0.replacingOccurrences(of: "\t", with: " ") }
     }
 }
 

@@ -204,6 +204,53 @@ final class WalkthroughTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["2 records imported."].waitForExistence(timeout: 5))
     }
 
+    func testImportFromAStatement() throws {
+        // A made-up card statement, laid out in columns as banks print them.
+        let file = FileManager.default.temporaryDirectory.appending(path: "statement.pdf")
+        let rows = [["ICICI Bank Credit Card Statement"], ["Statement Date: 15 Dec 2026"], ["Date", "Ref. Number", "Transaction Details", "Amount"],
+                    ["18/11/2026", "74829104821", "NEFT PAYMENT RECEIVED - THANK YOU", "18,450.00 CR"],
+                    ["20/11/2026", "74830291844", "SWIGGY INSTAMART BENGALURU IN", "1,245.00 DR"],
+                    ["22/11/2026", "74832910455", "INDIAN OIL PETROL PUMP MUMBAI IN", "3,500.00 DR"]]
+        let page = CGRect(x: 0, y: 0, width: 595, height: 842)
+        try UIGraphicsPDFRenderer(bounds: page).writePDF(to: file) { context in
+            context.beginPage()
+            for (line, cells) in rows.enumerated() {
+                for (column, text) in cells.enumerated() {
+                    (text as NSString).draw(at: CGPoint(x: [30, 120, 220, 480][column], y: 50 + CGFloat(line) * 30),
+                                            withAttributes: [.font: UIFont.systemFont(ofSize: 10)])
+                }
+            }
+        }
+        app.launchArguments += ["-importTest", "YES", "-statementFile", file.path]
+        open("more")
+        row("Import").tap()
+        let save = app.buttons["Import 3 records"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 30), app.debugDescription)
+        shoot("statement-review")
+        save.tap()
+        XCTAssertTrue(app.staticTexts["3 records imported."].firstMatch.waitForExistence(timeout: 30), app.debugDescription)
+    }
+
+    func testDeleteAnIncomeCategoryAndMoveItsRecords() {
+        open("more")
+        row("Categories").tap()
+        app.buttons["Income"].firstMatch.tap()
+        let salary = app.staticTexts["Salary"].firstMatch
+        XCTAssertTrue(salary.waitForExistence(timeout: 5))
+        salary.swipeLeft(velocity: .slow)
+        if app.buttons["Delete"].firstMatch.waitForExistence(timeout: 2) { app.buttons["Delete"].firstMatch.tap() }
+        let page = app.navigationBars["Delete Salary?"]
+        XCTAssertTrue(page.waitForExistence(timeout: 5), app.debugDescription)
+        // The page must stay, not close again by itself.
+        sleep(3)
+        XCTAssertTrue(page.exists)
+        app.buttons["Bonus"].firstMatch.tap()
+        shoot("category-delete-move")
+        app.buttons["Move and delete"].firstMatch.tap()
+        XCTAssertTrue(page.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(salary.waitForNonExistence(timeout: 5), app.debugDescription)
+    }
+
     func testAddAnExpenseAndOpenIt() {
         open("home")
         app.buttons["Add record"].firstMatch.tap()

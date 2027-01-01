@@ -60,4 +60,30 @@ final class CategoryEditingTests: XCTestCase {
         db.arrangeCategories(list("Gifts", "Food", "Coffee", "Home"), moved: ids["Gifts"]!)
         XCTAssertEqual(tree(db), ["Gifts", "Food", "- Coffee", "Home", "- Rent", "- Lunch"])
     }
+
+    func testDeletingACategoryMovesItsRecords() {
+        var db = Database.starter(baseCurrency: "SGD")
+        let salary = db.categories.first { $0.name == "Salary" }!.id, bonus = db.categories.first { $0.name == "Bonus" }!.id
+        var t = Transaction(ledgerID: db.settings.defaultLedgerID, kind: .income, amount: 10, currency: "SGD", date: Date())
+        t.categoryID = salary
+        db.transactions.append(t)
+        db.deleteCategory(salary, movingRecordsTo: bonus)
+        XCTAssertNil(db.category(salary))
+        XCTAssertEqual(db.transactions.last?.categoryID, bonus)
+    }
+
+    func testDeletingAMainCategoryAndItsSubcategories() {
+        var db = Database.starter(baseCurrency: "SGD")
+        let food = Database.starterID("Food", .expense), other = Database.starterID("Other", .expense), lunch = Database.starterID("Eating out", .expense)
+        var t = Transaction(ledgerID: db.settings.defaultLedgerID, kind: .expense, amount: 10, currency: "SGD", date: Date())
+        t.categoryID = lunch
+        db.transactions.append(t)
+        var kept = db
+        db.deleteCategory(food, movingRecordsTo: other)
+        XCTAssertNil(db.category(lunch))
+        XCTAssertEqual(db.transactions.last?.categoryID, other)
+        kept.deleteCategory(food, movingRecordsTo: other, keepingSubcategories: true)
+        XCTAssertNil(kept.category(lunch)?.parentID)
+        XCTAssertEqual(kept.transactions.last?.categoryID, lunch)
+    }
 }

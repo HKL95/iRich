@@ -90,7 +90,8 @@ public extension Database {
     /// and otherwise stays out of the statistics.
     @discardableResult
     mutating func importStatement(_ rows: [StatementPreview.Row], into account: String, type: AccountType? = nil,
-                                  ledgerID: UUID? = nil, payingFrom: String = "") -> ImportResult {
+                                  ledgerID: UUID? = nil, payingFrom: String = "",
+                                  rates: RateHistory = RateHistory()) -> ImportResult {
         let entries = rows.map { row -> ImportPreview.Row in
             var t = row.transaction, from = account, to = ""
             if row.isCardPayment {
@@ -109,6 +110,7 @@ public extension Database {
         }
         var options = ImportOptions()
         options.ledgerID = ledgerID
+        options.rates = rates
         var result = ImportResult()
         options.accounts = importAccounts(in: entries)
         if let type, let i = options.accounts.firstIndex(where: { $0.name.caseInsensitiveCompare(account) == .orderedSame && $0.isNew }) {

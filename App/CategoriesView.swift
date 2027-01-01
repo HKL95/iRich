@@ -152,7 +152,7 @@ struct CategoriesView: View {
         }
         .swipeActions(edge: .leading) {
             if isMain { Button("Add subcategory", systemImage: "plus") { editing = db.newCategory(inside: c) }.tint(.blue) }
-            Button("Delete or merge", systemImage: "arrow.triangle.merge") { deletion.merging = c }.tint(.indigo)
+            Button("Delete or merge", systemImage: "arrow.triangle.merge") { deletion.deleting = c }.tint(.indigo)
         }
     }
 
@@ -233,10 +233,9 @@ extension Database {
     }
 }
 
-/// A category that is about to be deleted, and whether that needs a question first.
+/// A category that is about to be deleted, once the user has said where its records go.
 struct CategoryDeletion {
-    var asking: Category?
-    var merging: Category?
+    var deleting: Category?
 
     /// Deletes at once, with Undo, when nothing is lost. A main category with records or subcategories asks first.
     @MainActor mutating func ask(_ c: Category, in store: Store) {
@@ -248,69 +247,71 @@ struct CategoryDeletion {
         } else if inside.isEmpty, db.records(inCategories: [c.id]) == 0 {
             store.change(undo: String(localized: "Deleted \(c.name)")) { $0.removeCategories([c.id]) }
         } else {
-            asking = c
+            deleting = c
         }
-    }
-}
-
-private struct CategoryDeletionDialogs: ViewModifier {
-    @Environment(Store.self) private var store
-    @Binding var state: CategoryDeletion
-
-    func body(content: Content) -> some View {
-        content
-            .confirmationDialog(Text("Delete \(state.asking?.name ?? "")?"), isPresented: Binding(get: { state.asking != nil }, set: { if !$0 { state.asking = nil } }),
-                                titleVisibility: .visible, presenting: state.asking) { c in
-                let inside = Set(store.db.categories.filter { $0.parentID == c.id }.map(\.id))
-                if inside.isEmpty {
-                    Button("Delete", role: .destructive) { delete(c, [c.id]) }
-                } else {
-                    Button("Delete with its subcategories", role: .destructive) { delete(c, inside.union([c.id])) }
-                    Button("Delete, keep the subcategories", role: .destructive) { delete(c, [c.id]) }
-                }
-                Button("Choose where its records go") { state.merging = c }
-            } message: { c in
-                let all = Set(store.db.categories.filter { $0.parentID == c.id }.map(\.id)).union([c.id])
-                Text("\(store.db.records(inCategories: all)) records are filed here. Records of a deleted category stay, without a category.")
-            }
-            .sheet(item: $state.merging) { MergeCategorySheet(category: $0) {} }
-    }
-
-    private func delete(_ c: Category, _ ids: Set<UUID>) {
-        store.change(undo: String(localized: "Deleted \(c.name)")) { $0.removeCategories(ids) }
     }
 }
 
 extension View {
-    func categoryDeletion(_ state: Binding<CategoryDeletion>) -> some View { modifier(CategoryDeletionDialogs(state: state)) }
+    // One screen holds the whole question. A screen opened from a question box closed again as the box did.
+    func categoryDeletion(_ state: Binding<CategoryDeletion>) -> some View {
+        sheet(item: state.deleting) { DeleteCategorySheet(category: $0) }
+    }
 }
 
 /// Deletes a category after moving its records to another one.
-struct MergeCategorySheet: View {
+struct DeleteCategorySheet: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     var category: Category
-    var done: () -> Void
     @State private var target: UUID?
+    @State private var keepsSubcategories = false
 
     var body: some View {
+        let db = store.db
+        let inside = db.categories.filter { $0.parentID == category.id }
+        // The ones that will be gone can't take the records.
+        let going = Set([category.id] + (keepsSubcategories ? [] : inside.map(\.id)))
+        let count = db.records(inCategories: going)
+        let choices = db.topCategories(category.kind).flatMap { [$0] + db.children(of: $0.id) }.filter { !going.contains($0.id) }
         NavigationStack {
-            Form { Group {
-                Section { CategoryPicker(title: "Move records to", kind: category.kind, selection: $target, none: "No category") }
-                    footer: { Text("\(category.name) and any budget for it will be deleted.") }
-                Button("Move and delete", role: .destructive) {
-                    store.change(undo: String(localized: "Deleted \(category.name)")) { $0.mergeCategory(category.id, into: target) }
-                    dismiss()
-                    done()
+            List { Group {
+                Section {
+                    if !inside.isEmpty { Toggle("Keep the subcategories", isOn: $keepsSubcategories) }
+                    Button(count > 0 && target != nil ? "Move and delete" : "Delete", role: .destructive) {
+                        store.change(undo: String(localized: "Deleted \(category.name)")) {
+                            $0.deleteCategory(category.id, movingRecordsTo: target, keepingSubcategories: keepsSubcategories)
+                        }
+                        dismiss()
+                    }
+                } footer: { Text("\(count) records are filed here. Choose below where they go. \(category.name) and any budget for it will be deleted.") }
+                if count > 0 {
+                    Section("Move records to") {
+                        choice(nil, Label("No category", systemImage: "minus.circle"), indented: false)
+                        ForEach(choices) { c in choice(c.id, IconLabel(c.name, c.icon), indented: c.parentID != nil && !going.contains(c.parentID!)) }
+                    }
                 }
-                .disabled(target == category.id || store.db.category(target)?.parentID == category.id)
             }.listRowBackground(Color.cardRow) }
             .listLook()
-            .navigationTitle("Delete category")
+            .navigationTitle(Text("Delete \(category.name)?"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .onChange(of: keepsSubcategories) { _, keeps in
+                if !keeps, let target, store.db.category(target)?.parentID == category.id { self.target = nil }
+            }
         }
-        .presentationDetents([.medium])
+    }
+
+    private func choice(_ id: UUID?, _ label: some View, indented: Bool) -> some View {
+        Button { target = id } label: {
+            HStack {
+                label.foregroundStyle(Color.primary).padding(.leading, indented ? 24 : 0)
+                Spacer()
+                if target == id { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+            }
+            .contentShape(Rectangle())
+        }
+        .accessibilityAddTraits(target == id ? .isSelected : [])
     }
 }
 
@@ -367,7 +368,8 @@ struct CategoryEditor: View {
                     .disabled(category.name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
-            .sheet(isPresented: $merging) { MergeCategorySheet(category: category) { dismiss() } }
+            // Once it is deleted there is nothing left to edit.
+            .sheet(isPresented: $merging, onDismiss: { if !exists { dismiss() } }) { DeleteCategorySheet(category: category) }
         }
     }
 
