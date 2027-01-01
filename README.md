@@ -22,7 +22,7 @@ A private money manager for iPhone. Records stay on the phone, with no account a
 
 ## Screenshots
 
-These use the app's sample data.
+These use the app's sample data. It is dated around today, with a full current month.
 
 **Statistics:** daily heatmap, when you spend, spending calendar and spending shape.
 
