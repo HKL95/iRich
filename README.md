@@ -10,10 +10,10 @@ A private money manager for iPhone. Records stay on the phone, with no account a
 
 - **Records:** expenses, income and transfers with a calculator keypad, categories and subcategories, tags, payees, places, notes and photos. Enter them by hand, by text or speech, or from a receipt.
 - **Accounts:** bank, card and wallet accounts with automatic logos, credit card statements, your own account types, several ledgers and many currencies with live rates. Investment accounts follow live prices from Singapore, Japan, Malaysia, Hong Kong, US and other markets, in any mix of currencies. Account cards show each holding's current price and today's change, read again as soon as you open the app and about every 15 seconds while it is open.
-- **Planning:** budgets, recurring records, templates, installments, loans, savings, claims and refunds.
+- **Planning:** budgets with pace, a forecast and suggestions from your spending; savings goals with ready-made plans, what is needed each month and one-tap next step; recurring records, templates, installments, loans, claims and refunds.
 - **Statistics:** charts including money flow, spending map, daily heatmap and spending pace, on cards you can add, move and resize.
 - **Live cards:** time, stock prices, news, weather, exchange rates and countdowns.
-- **Shortcuts:** Siri, Shortcuts actions, links, widgets and an Apple Watch app. One action for each job (Add Record, Smart Record, Find, Get Amount, Edit Records and more), with your own questions and replies, one-tap templates and lists that follow the ledger you choose.
+- **Shortcuts:** Siri, Shortcuts actions, links, widgets and an Apple Watch app with charts, rings and one-tap templates. Check Budget and Savings actions work in automations. One action for each job (Add Record, Smart Record, Find, Get Amount, Edit Records and more), with your own questions and replies, one-tap templates and lists that follow the ledger you choose.
 - **Your data:** import from iCost, WeChat Pay, Alipay, Excel and CSV, export to Excel and CSV, back up to iCloud Drive, and sync or share through a shared folder.
 - **On a computer:** view and edit records over your own Wi-Fi.
 - **Your look:** colours, lettering, wallpapers, moving effects, card layout, passcode and Face ID.
@@ -53,7 +53,7 @@ https://github.com/HKL95/iRich/releases/latest/download/apps.json
 | File | What it is |
 |---|---|
 | `iRich.ipa` | The one to install |
-| `iRich-with-watch.ipa` | Adds the Apple Watch app, which a free Apple ID may not be able to install |
+| `iRich-with-watch.ipa` | Adds the Apple Watch app, which a free Apple ID may not be able to install. In the app, More, About, **Include the Apple Watch app** chooses this copy for updates, or installs it over the current version |
 
 ## Updates
 

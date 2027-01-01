@@ -21,6 +21,17 @@ final class ReleaseTests: XCTestCase {
         XCTAssertThrowsError(try Release.list(Data(#"{"message":"API rate limit exceeded"}"#.utf8)))
     }
 
+    func testFindsTheCopyWithTheWatchApp() throws {
+        let base = "https://github.com/HKL95/iRich/releases/download/build-9/"
+        let both = item(9).replacingOccurrences(of: #"{"name":"screenshots.zip""#, with: #"{"name":"iRich-with-watch.ipa","size":400,"browser_download_url":"\#(base)iRich-with-watch.ipa"},{"name":"screenshots.zip""#)
+        let release = try list(both)[0]
+        XCTAssertEqual(release.watchFile?.lastPathComponent, "iRich-with-watch.ipa")
+        XCTAssertEqual(release.watchBytes, 400)
+        XCTAssertEqual(release.installLink(.manual, withWatch: true), release.watchFile)
+        XCTAssertEqual(release.installLink(.manual), release.file)
+        XCTAssertNil(try list(item(9))[0].watchFile)
+    }
+
     func testOffersTheNewestBuildWithEveryChange() throws {
         let all = try list(item(12, early: true), item(9), item(11), item(10, early: true))
         let update = try XCTUnwrap(AppUpdate(from: all, installed: 9, early: false))

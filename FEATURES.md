@@ -47,6 +47,10 @@ The lists come from each app's App Store page and iCost's help site.
 | One-tap shortcut templates and recipes inside the app | Not listed | Not listed |
 | Live prices for holdings on many markets, in several currencies in one account | Not listed | Not listed |
 | Current price and today's change of each holding on the account cards | Not listed | Not listed |
+| Budget pace, forecast and suggested limits | Not listed | Not listed |
+| Savings pace, monthly amount needed and ready-made goals | Not listed | Not listed |
+| Apple Watch charts, savings rings and one-tap templates | Not listed | Not listed |
+| Choose the update with or without the Watch app | Not listed | Not listed |
 | Shortcut templates suggested from your records, or typed as a phrase | Not listed | Not listed |
 | Home Screen and Lock Screen widgets | Yes | Yes |
 | Passcode with Face ID and a delay | Yes | Yes |

@@ -29,7 +29,18 @@ final class WatchLink: NSObject, WCSessionDelegate, @unchecked Sendable {
         Task { @MainActor in
             let store = Store.shared, db = store.db
             // The watch can deliver the same record twice.
-            guard record.amount > 0, db.transaction(record.id) == nil else { return }
+            guard db.transaction(record.id) == nil else { return }
+            if let template = db.templates.first(where: { $0.id == record.templateID }) {
+                var t = template.transaction
+                t.id = record.id
+                t.date = record.date
+                if record.amount > 0 { t.amount = record.amount + t.discount }
+                guard t.amount > 0, db.canPost(t) else { return }
+                store.change { $0.save(t) }
+                store.flush()
+                return
+            }
+            guard record.amount > 0 else { return }
             let account = db.account(record.accountID)
             var t = Transaction(ledgerID: db.settings.defaultLedgerID, kind: record.isIncome ? .income : .expense, amount: record.amount,
                                 currency: account?.currency ?? db.settings.baseCurrency, date: record.date)
