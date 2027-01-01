@@ -99,6 +99,12 @@ public struct Brand: Identifiable, Hashable, Sendable {
         Brand("sc", "SC", "Standard Chartered", .bank, 0x0473EA, "www.sc.com", ["standard chartered", "stanchart", "渣打"]),
         Brand("hsbc", "HSBC", "HSBC", .bank, 0xDB0011, "www.hsbc.com", ["hsbc", "汇丰", "滙豐"]),
         Brand("citi", "citi", "Citibank", .bank, 0x255BE3, "www.citi.com", ["citibank", "citi", "花旗"]),
+        // India
+        Brand("icici", "ICICI", "ICICI Bank", .bank, 0xB02A30, "www.icicibank.com", ["icici"]),
+        Brand("hdfc", "HDFC", "HDFC Bank", .bank, 0x004B8D, "www.hdfcbank.com", ["hdfc"]),
+        Brand("sbi", "SBI", "State Bank of India", .bank, 0x22409A, "sbi.co.in", ["sbi", "state bank of india"]),
+        Brand("axis", "AXIS", "Axis Bank", .bank, 0x97144D, "www.axisbank.com", ["axis bank"]),
+        Brand("kotak", "KOTAK", "Kotak Mahindra Bank", .bank, 0xED1C24, "www.kotak.com", ["kotak"]),
         // Malaysia
         Brand("maybank", "MBB", "Maybank", .bank, 0xFFC83D, "www.maybank2u.com.my", ["maybank", "maybank2u", "mae"]),
         Brand("cimb", "CIMB", "CIMB", .bank, 0xB8131A, "www.cimb.com", ["cimb"]),

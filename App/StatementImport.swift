@@ -254,22 +254,12 @@ private struct StatementRowEditor: View {
     @State var row: StatementPreview.Row
     var keep: (StatementPreview.Row) -> Void
 
+    private var isIncome: Bool { row.transaction.kind == .income }
+
     var body: some View {
         NavigationStack {
             Form { Group {
-                Section {
-                    Picker("Type", selection: $row.transaction.kind) {
-                        Text("Expense").tag(TransactionKind.expense)
-                        Text("Income").tag(TransactionKind.income)
-                    }
-                    .pickerStyle(.segmented)
-                    AmountField(title: "Amount", value: $row.transaction.amount)
-                    CurrencyPicker(selection: $row.transaction.currency)
-                    TextField("Payee", text: $row.transaction.payee)
-                    DatePicker("Date", selection: $row.transaction.date, displayedComponents: .date)
-                    CategoryPicker(kind: row.transaction.kind == .income ? .income : .expense, selection: $row.transaction.categoryID, none: "No category")
-                    if row.transaction.kind == .income { Toggle("Card payment", isOn: $row.isCardPayment) }
-                }
+                Section { fields }
             }.listRowBackground(Color.cardRow) }
             .listLook()
             .onChange(of: row.transaction.kind) { _, _ in
@@ -280,14 +270,30 @@ private struct StatementRowEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        keep(row)
-                        dismiss()
-                    }
-                    .disabled(row.transaction.amount <= 0)
-                }
+                ToolbarItem(placement: .confirmationAction) { done }
             }
         }
+    }
+
+    @ViewBuilder private var fields: some View {
+        Picker("Type", selection: $row.transaction.kind) {
+            Text("Expense").tag(TransactionKind.expense)
+            Text("Income").tag(TransactionKind.income)
+        }
+        .pickerStyle(.segmented)
+        AmountField(title: "Amount", value: $row.transaction.amount)
+        CurrencyPicker(selection: $row.transaction.currency)
+        TextField("Payee", text: $row.transaction.payee)
+        DatePicker("Date", selection: $row.transaction.date, displayedComponents: .date)
+        CategoryPicker(kind: isIncome ? CategoryKind.income : CategoryKind.expense, selection: $row.transaction.categoryID, none: "No category")
+        if isIncome { Toggle("Card payment", isOn: $row.isCardPayment) }
+    }
+
+    private var done: some View {
+        Button("Done") {
+            keep(row)
+            dismiss()
+        }
+        .disabled(row.transaction.amount <= 0)
     }
 }
