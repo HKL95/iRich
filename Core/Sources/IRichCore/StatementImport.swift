@@ -255,6 +255,9 @@ private struct StatementReader {
         // "US$" holds "S$", so it is looked for first.
         if whole.contains("us$") { currency = "USD" }
         else if let found = marks.first(where: { whole.range(of: "(?<![a-z])" + NSRegularExpression.escapedPattern(for: $0.0), options: .regularExpression) != nil }) { currency = found.1 }
+        // Text recognition often misses the rupee sign, so an Indian statement is also known by its bank,
+        // its tax and payment names, or the way it groups digits, as in 2,50,000.
+        else if whole.range(of: #"\b(icici|hdfc|sbi|axis bank|kotak|gstin|igst|neft)\b|(?<![\d,])\d{1,2},\d{2},\d{3}(?![\d,])"#, options: .regularExpression) != nil { currency = "INR" }
         let numeric = Self.find("\\b\\d{1,2}[-/.]\\d{1,2}[-/.](?:\\d{4}|\\d{2})\\b", whole).map { Self.group($0, 0, whole).replacingOccurrences(of: ".", with: "/") }
         monthFirst = NumericDate.isMonthFirst(numeric) ?? (currency == "USD")
         let calendar = db.periods.calendar

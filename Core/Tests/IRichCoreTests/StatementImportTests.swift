@@ -81,6 +81,13 @@ final class StatementImportTests: XCTestCase {
         XCTAssertTrue(db.previewStatement(card.components(separatedBy: "\n"), now: now).rows.allSatisfy(\.isDuplicate))
     }
 
+    func testIndianStatementWithoutTheRupeeSign() {
+        // As text recognition gives it, with the sign lost.
+        let rows = db.previewStatement(card.replacingOccurrences(of: "₹", with: "").components(separatedBy: "\n"), now: now).rows
+        XCTAssertEqual(rows.count, 12)
+        XCTAssertTrue(rows.allSatisfy { $0.transaction.currency == "INR" })
+    }
+
     func testBankStatementWithRunningBalance() {
         let lines = [
             "DBS Bank Statement of Account", "Date\tDescription\tWithdrawal\tDeposit\tBalance", "Balance brought forward\t1,000.00",
