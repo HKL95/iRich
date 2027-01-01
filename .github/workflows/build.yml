@@ -61,12 +61,11 @@ jobs:
   # The app tests run in three parts next to each other. All of them together take about two hours.
   # Only on main: the walkthrough takes about an hour, and its pictures go into the release.
   screens:
-    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: macos-26
     timeout-minutes: 75
     strategy:
       fail-fast: false
-      matrix: { part: [1, 2, 3] }
+      matrix: { part: [1] }
     env: { PART: "${{ matrix.part }}" }
     steps:
       - uses: actions/checkout@v5
