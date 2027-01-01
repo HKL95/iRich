@@ -12,8 +12,8 @@ final class Updater {
     private static let nextKey = "updateNext"
 
     private(set) var update: AppUpdate?
-    /// The newest build there is, installed or not.
-    private(set) var newest: Release?
+    /// The release of the build that is installed, for fetching its copy with the Watch app.
+    private(set) var current: Release?
     private(set) var isChecking = false
     /// What the last check asked for by hand came to.
     private(set) var result: LocalizedStringKey?
@@ -47,11 +47,11 @@ final class Updater {
             releases = try Release.list(data)
         }
         update = AppUpdate(from: releases, installed: isDemo ? 1 : Self.build, early: early)
-        newest = releases.filter { $0.isStable || early }.max { $0.build < $1.build }
+        current = releases.first { $0.build == Self.build }
     }
 
     /// After the choice of builds has changed.
-    func startOver() { update = nil; newest = nil; result = nil; postpone(days: 0) }
+    func startOver() { update = nil; current = nil; result = nil; postpone(days: 0) }
 
     func postpone(days: Double) {
         UserDefaults.standard.set(Date().addingTimeInterval(days * 86400).timeIntervalSince1970, forKey: Self.nextKey)
@@ -82,7 +82,7 @@ final class Updater {
 
     /// Returns what went wrong, or nil once the installer has opened.
     func install() async -> LocalizedStringKey? {
-        guard let release = update?.release ?? newest, !isDemo else { return nil }
+        guard let release = update?.release ?? current, !isDemo else { return nil }
         let installer = Installer.chosen
         if installer != .manual, !LocalVPN.isOn, LocalVPN.isInstalled, installer.turnsVPNOn, await !LocalVPN.turnOn() {
             return "The VPN didn't turn on. Check LocalDevVPN, then try again."
@@ -214,6 +214,7 @@ enum LocalVPN {
 struct AboutView: View {
     @State private var updater = Updater.shared
     @AppStorage(Updater.watchKey) private var withWatch = Updater.hasWatchApp
+    @State private var noWatchCopy = false
     @AppStorage(Updater.dailyKey) private var daily = true
     @AppStorage(Updater.earlyKey) private var early = false
     @AppStorage(Updater.installerKey) private var saved = ""
@@ -248,8 +249,15 @@ struct AboutView: View {
                 InstallerPickers()
                 Toggle("Include the Apple Watch app", isOn: $withWatch)
                 if withWatch, updater.update == nil {
-                    Button { Task { if updater.newest == nil { await updater.check() }; showing = updater.newest?.watchFile != nil } } label: { Label("Install this version with the Watch app", systemImage: "applewatch") }
+                    Button {
+                        Task {
+                            if updater.current == nil { await updater.check() }
+                            showing = updater.update != nil || updater.current?.watchFile != nil
+                            noWatchCopy = !showing
+                        }
+                    } label: { Label("Install this version with the Watch app", systemImage: "applewatch") }
                         .disabled(updater.isChecking)
+                    if noWatchCopy { Text("This version has no copy with the Watch app. Try again later.").font(.footnote).foregroundStyle(.secondary) }
                 }
                 Toggle("Check every day", isOn: $daily)
                 Toggle("Include early builds", isOn: $early)
@@ -300,7 +308,7 @@ struct UpdateView: View {
     var body: some View {
         NavigationStack {
             List { Group {
-                if let release = updater.update?.release ?? updater.newest {
+                if let release = updater.update?.release ?? updater.current {
                     Section {
                         HStack(spacing: 14) {
                             AppIcon(size: 52)
@@ -361,7 +369,7 @@ struct UpdateView: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .disabled(working || updater.update == nil && updater.newest == nil)
+            .disabled(working || updater.update == nil && updater.current == nil)
             Button("Later") { updater.postpone(days: 3); dismiss() }
             Group {
                 switch installer {

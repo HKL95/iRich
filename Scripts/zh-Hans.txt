@@ -1794,3 +1794,4 @@ Add Record on Watch=在手表上记账
 Spent Today on Watch=手表查看今日支出
 Last 7 days=最近 7 天
 Spent Today=今日支出
+This version has no copy with the Watch app. Try again later.=此版本暂无带手表应用的安装包，请稍后再试。
