@@ -21,8 +21,16 @@ struct EntryView: View {
     @State private var choosingDate = false
     @State private var problem: String?
     @FocusState private var noteFocused: Bool
+    @State private var repeats: RepeatChoice
+    /// Set once the user picks an account, which iRich then leaves alone.
+    @State private var accountPicked = false
+    /// The category came from the note, so a better note may change it.
+    @State private var guessed = false
+    @State private var memory: PayeeMemory?
+    @State private var picks: [Database.Pick] = []
 
-    init(request: EntryRequest, allowsZero: Bool = false, onDone: ((Transaction) -> Void)? = nil) {
+    init(request: EntryRequest, allowsZero: Bool = false, repeats: RepeatChoice = .never, onDone: ((Transaction) -> Void)? = nil) {
+        _repeats = State(initialValue: repeats)
         self.allowsZero = allowsZero
         isNew = request.isNew
         self.onDone = onDone
@@ -35,30 +43,17 @@ struct EntryView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if !isLinked {
-                    HStack(spacing: 10) {
-                        Picker("Type", selection: $t.kind) {
-                            Text("Expense").tag(TransactionKind.expense)
-                            Text("Income").tag(TransactionKind.income)
-                            Text("Transfer").tag(TransactionKind.transfer)
-                        }
-                        .pickerStyle(.segmented)
-                        if isNew, onDone == nil {
-                            Group {
-                                TemplateMenu { fill(from: $0) }
-                                Button("Smart entry", systemImage: "wand.and.stars", action: openSmartEntry)
-                            }
-                            .labelStyle(.iconOnly).buttonStyle(.bordered).buttonBorderShape(.circle)
-                        }
-                    }
-                    .padding(.horizontal).padding(.bottom, 10)
-                }
                 if t.kind == .transfer {
                     TransferPanel(t: $t)
                 } else {
-                    CategoryGrid(kind: t.kind == .income ? .income : .expense, ledger: t.ledgerID, selection: $t.categoryID)
+                    CategoryGrid(kind: t.kind == .income ? .income : .expense, ledger: t.ledgerID, selection: chosenCategory)
                 }
-                VStack(spacing: 12) {
+                VStack(spacing: 10) {
+                    // Everything that is tapped often sits down here, within reach of a thumb.
+                    if !noteFocused {
+                        if !picks.isEmpty { pickRow }
+                        if !isLinked { typeRow }
+                    }
                     amount
                     controls
                     if !noteFocused { Keypad(calculator: $calculator, save: save, next: isNew && onDone == nil ? saveAndStartNext : nil) }
@@ -78,7 +73,11 @@ struct EntryView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).bold() }
             }
+            .onAppear { loadPicks(); memory = PayeeMemory(store.db) }
+            .onChange(of: t.note) { _, note in guess(from: note) }
+            .onChange(of: t.ledgerID) { _, _ in loadPicks() }
             .onChange(of: t.kind) { _, kind in
+                loadPicks()
                 // A category of the other type no longer fits. One that came with a template does.
                 if kind == .transfer || store.db.category(t.categoryID)?.kind != (kind == .income ? .income : .expense) { t.categoryID = nil }
             }
@@ -103,6 +102,75 @@ struct EntryView: View {
             } message: { Text(LocalizedStringKey(problem ?? "")) }
         }
         .interactiveDismissDisabled(!calculator.text.isEmpty && isNew)
+    }
+
+    private var typeRow: some View {
+        HStack(spacing: 10) {
+            Picker("Type", selection: $t.kind) {
+                Text("Expense").tag(TransactionKind.expense)
+                Text("Income").tag(TransactionKind.income)
+                Text("Transfer").tag(TransactionKind.transfer)
+            }
+            .pickerStyle(.segmented)
+            if isNew, onDone == nil {
+                Group {
+                    TemplateMenu { fill(from: $0) }
+                    Button("Smart entry", systemImage: "wand.and.stars", action: openSmartEntry)
+                }
+                .labelStyle(.iconOnly).buttonStyle(.bordered).buttonBorderShape(.circle)
+            }
+        }
+        .padding(.horizontal)
+    }
+
+    /// What is recorded often. One tap fills it in, and Save is right below.
+    private var pickRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(picks) { pick in
+                    let p = pick.transaction, category = store.db.category(p.categoryID)
+                    Button { use(p) } label: {
+                        HStack(spacing: 5) {
+                            IconImage(icon: category?.icon ?? "arrow.left.arrow.right").frame(maxWidth: 18, maxHeight: 18)
+                            Text(verbatim: "\(p.payee.isEmpty ? category?.name ?? "" : p.payee) \(p.amount.money(p.currency))").font(.footnote).lineLimit(1)
+                        }
+                    }
+                    .buttonStyle(.bordered).tint(.secondary)
+                }
+            }
+            .padding(.horizontal)
+        }
+    }
+
+    private func use(_ p: Transaction) {
+        var filled = p.repeated(on: t.date)
+        filled.id = t.id
+        t = filled
+        calculator = Calculator(value: filled.amount)
+        accountPicked = true
+        guessed = false
+    }
+
+    private func loadPicks() {
+        picks = isNew && onDone == nil && !isLinked ? store.db.quickPicks(t.kind, ledgerID: t.ledgerID) : []
+    }
+
+    /// Tapping a category also chooses the account usually used for it.
+    private var chosenCategory: Binding<UUID?> {
+        Binding(get: { t.categoryID }, set: { id in
+            t.categoryID = id
+            guessed = false
+            guard isNew, !accountPicked, let id, let usual = store.db.usualAccount(for: id, currency: t.currency) else { return }
+            t.accountID = usual
+        })
+    }
+
+    /// A note such as "netflix" chooses the category, unless the user has.
+    private func guess(from note: String) {
+        guard isNew, t.kind != .transfer, t.categoryID == nil || guessed, let memory,
+              let found = store.db.guessCategory(for: note, kind: t.kind == .income ? .income : .expense, memory: memory) else { return }
+        t.categoryID = found
+        guessed = true
     }
 
     /// What it was for on the left and how much on the right, right above the keys.
@@ -144,10 +212,10 @@ struct EntryView: View {
                     HStack(spacing: 8) {
                         if t.kind != .transfer { accountButton }
                         dateButton
+                        if onDone == nil, !isLinked, t.source == nil || t.source == .imported { repeatButton }
                         if t.kind == .expense, t.claim != .settled {
                             chip("To claim", "person.badge.clock", Binding(get: { t.claim == .pending }, set: { t.claim = $0 ? .pending : .none }))
                         }
-                        if t.kind == .expense { chip("Exclude from budget", "gauge.with.needle", $t.excludeFromBudget) }
                     }
                     .padding(.leading)
                 }
@@ -171,6 +239,18 @@ struct EntryView: View {
         }
         .buttonStyle(.bordered).tint(.secondary)
         .accessibilityIdentifier("date")
+    }
+
+    private var repeatButton: some View {
+        Menu {
+            Picker("Repeat", selection: $repeats) {
+                ForEach(RepeatChoice.allCases) { Text($0.title).tag($0) }
+            }
+        } label: {
+            Label(repeats == .never ? "Repeat" : repeats.title, systemImage: "repeat").font(.subheadline)
+        }
+        .buttonStyle(.bordered).tint(repeats == .never ? Color.secondary : Color.accentColor)
+        .accessibilityIdentifier("repeat")
     }
 
     private var dateSheet: some View {
@@ -218,6 +298,7 @@ struct EntryView: View {
     }
 
     private func choose(_ id: UUID?) {
+        accountPicked = true
         t.accountID = id
         if isNew, let account = store.db.account(id) { t.currency = account.currency }
     }
@@ -252,7 +333,7 @@ struct EntryView: View {
 
     private func save() {
         guard let done = checked() else { return }
-        if let onDone { onDone(done) } else { store.change { $0.save(done) } }
+        if let onDone { onDone(done) } else if repeats == .never { store.change { $0.save(done) } } else { store.repeatRecord(done, repeats) }
         dismiss()
     }
 
@@ -265,7 +346,9 @@ struct EntryView: View {
     /// Saves and stays open for the next one, keeping the account, date and ledger.
     private func saveAndStartNext() {
         guard let done = checked() else { return }
-        store.change { $0.save(done) }
+        if repeats == .never { store.change { $0.save(done) } } else { store.repeatRecord(done, repeats) }
+        repeats = .never
+        guessed = false
         savedCount += 1
         var next = Transaction(ledgerID: done.ledgerID, kind: done.kind, amount: 0, currency: done.currency, date: done.date)
         next.accountID = done.accountID
@@ -273,6 +356,7 @@ struct EntryView: View {
         (next.place, next.latitude, next.longitude) = (done.place, done.latitude, done.longitude)
         t = next
         calculator = Calculator(value: 0)
+        loadPicks()
     }
 
     private func startSplit() {

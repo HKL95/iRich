@@ -62,6 +62,8 @@ The lists come from each app's App Store page and iCost's help site.
 | Your own rules that file a record by words in its description | Not listed | Not listed |
 | Apple Watch face widgets: new record, spent today and budget used | Not listed | Not listed |
 | Hold the app icon to add an expense or income, quick entry or read a statement | Not listed | Not listed |
+| Make a record repeat with one tap while entering it or from its menu, and one-tap rules for what already repeats | Not listed | Not listed |
+| One-tap fill of frequent records, and the category and account filled in from your habits | Not listed | Not listed |
 | Match every account to the balance shown in another app | Not listed | Not listed |
 | Excel and CSV export | Yes | Yes |
 | Export laid out for iCost, Money Manager, Qianji, or as signed amounts for MoneyWiz, Wallet, Spendee and others | Not listed | Not listed |

@@ -159,9 +159,10 @@ struct BudgetEditor: View {
 struct RecurringView: View {
     @Environment(Store.self) private var store
     @State private var editing: Recurring?
+    @State private var adding: EntryRequest?
 
     var body: some View {
-        let db = store.db, p = db.periods
+        let db = store.db, p = db.periods, habits = db.habits()
         List { Group {
             if db.recurring.isEmpty { EmptyNote(title: "Nothing repeats yet", icon: "repeat", text: "Add rent, salary, subscriptions or regular transfers, and iRich records them on time.") }
             Section { NavigationLink { UpcomingView() } label: { Label("Coming up", systemImage: "calendar.badge.clock") } }
@@ -176,6 +177,27 @@ struct RecurringView: View {
             }
             .onMove { from, to in store.change { $0.recurring.move(fromOffsets: from, toOffset: to) } }
             .onDelete { offsets in store.change { $0.recurring.remove(atOffsets: offsets) } }
+            if !habits.isEmpty {
+                Section {
+                    ForEach(habits) { habit in
+                        let t = habit.transaction
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(t.payee.isEmpty ? db.category(t.categoryID)?.name ?? tr(t.kind.rawValue.capitalized) : t.payee)
+                                Text(Recurring(name: "", template: t, unit: habit.unit, every: habit.every, startDate: t.date).repeats)
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            MoneyText(t.net, t.currency)
+                            Button("Add") {
+                                store.change(undo: String(localized: "It will repeat")) { $0.repeatRecord(t, unit: habit.unit, every: habit.every) }
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityLabel("Make \(t.payee) repeat")
+                        }
+                    }
+                } header: { Text("Looks like it repeats") } footer: { Text("Found in your records. Add one and iRich records it from now on.") }
+            }
         }.listRowBackground(Color.cardRow) }
         .listLook()
         .navigationTitle("Recurring")
@@ -185,10 +207,12 @@ struct RecurringView: View {
                 let s = db.settings
                 var t = Transaction(ledgerID: s.defaultLedgerID, kind: .expense, amount: 0, currency: db.account(s.defaultAccountID)?.currency ?? s.baseCurrency, date: Date())
                 t.accountID = s.defaultAccountID
-                editing = Recurring(name: "", template: t, unit: .month, startDate: Date())
+                // The same keypad as any record, already set to repeat.
+                adding = EntryRequest(transaction: t, isNew: true)
             }
         }
         .sheet(item: $editing) { RecurringEditor(rule: $0) }
+        .sheet(item: $adding) { EntryView(request: $0, repeats: .monthly) }
     }
 
     private func status(_ r: Recurring, _ db: Database, _ p: Periods) -> String {

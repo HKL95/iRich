@@ -90,7 +90,7 @@ jobs:
     timeout-minutes: 75
     strategy:
       fail-fast: false
-      matrix: { part: [1] }
+      matrix: { part: [1, 2, 3] }
     env: { PART: "${{ matrix.part }}" }
     steps:
       - uses: actions/checkout@v5

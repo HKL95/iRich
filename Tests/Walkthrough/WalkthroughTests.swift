@@ -187,10 +187,6 @@ final class WalkthroughTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(save.waitForExistence(timeout: 5))
         save.tap()
-        let agree = app.buttons["Create and import"].firstMatch
-        XCTAssertTrue(agree.waitForExistence(timeout: 5))
-        shoot("import-confirm")
-        agree.tap()
         XCTAssertTrue(app.navigationBars["Match account balances"].waitForExistence(timeout: 10))
         // "Blue card" is a card that gets paid off, so what is typed counts as owed.
         let field = app.textFields["Amount owed"].firstMatch
@@ -323,6 +319,18 @@ final class WalkthroughTests: XCTestCase {
         app.buttons["Move and delete"].firstMatch.tap()
         XCTAssertTrue(page.waitForNonExistence(timeout: 5))
         XCTAssertTrue(salary.waitForNonExistence(timeout: 5), app.debugDescription)
+    }
+
+    func testMakeARecordRepeatWhileEnteringIt() {
+        open("home")
+        app.buttons["Add record"].firstMatch.tap()
+        app.buttons["Food"].firstMatch.tap()
+        app.buttons["9"].firstMatch.tap()
+        app.buttons["repeat"].firstMatch.tap()
+        app.buttons["Every month"].firstMatch.tap()
+        shoot("entry-repeat")
+        app.buttons["Save"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["It will repeat"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
     }
 
     func testAddAnExpenseAndOpenIt() {
