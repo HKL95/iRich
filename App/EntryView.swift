@@ -71,7 +71,8 @@ struct EntryView: View {
                 if !isNew, onDone == nil {
                     ToolbarItem(placement: .primaryAction) { Button("Delete record", systemImage: "trash", role: .destructive, action: delete).tint(.red) }
                 }
-                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).bold() }
+                // The keys have their own Save. This one is for when they make way for the keyboard.
+                if noteFocused { ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).bold() } }
             }
             .onAppear { loadPicks(); memory = PayeeMemory(store.db) }
             .onChange(of: t.note) { _, note in guess(from: note) }
@@ -160,7 +161,7 @@ struct EntryView: View {
         Binding(get: { t.categoryID }, set: { id in
             t.categoryID = id
             guessed = false
-            guard isNew, !accountPicked, let id, let usual = store.db.usualAccount(for: id, currency: t.currency) else { return }
+            guard isNew, !accountPicked, let id, let usual = store.db.usualAccount(for: id, currency: t.currency, ledgerID: t.ledgerID) else { return }
             t.accountID = usual
         })
     }

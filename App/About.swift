@@ -9,7 +9,6 @@ final class Updater {
     /// Whether this copy came with the Watch app, which is then the choice until the user makes another.
     static let hasWatchApp = Bundle.main.url(forResource: "iRichWatch", withExtension: "app", subdirectory: "Watch") != nil
     static var wantsWatch: Bool { UserDefaults.standard.object(forKey: watchKey) as? Bool ?? hasWatchApp }
-    private static let nextKey = "updateNext"
 
     private(set) var update: AppUpdate?
     /// The release of the build that is installed, for fetching its copy with the Watch app.
@@ -18,8 +17,7 @@ final class Updater {
     /// What the last check asked for by hand came to.
     private(set) var result: LocalizedStringKey?
     /// Shows the update over whatever is open.
-    var isAsking = false
-    private var hasNews = false
+    private var lastLook = Date.distantPast
 
     static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
     static let build = Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") ?? 0
@@ -51,33 +49,16 @@ final class Updater {
     }
 
     /// After the choice of builds has changed.
-    func startOver() { update = nil; current = nil; result = nil; postpone(days: 0) }
+    func startOver() { update = nil; current = nil; result = nil; lastLook = .distantPast }
 
-    func postpone(days: Double) {
-        UserDefaults.standard.set(Date().addingTimeInterval(days * 86400).timeIntervalSince1970, forKey: Self.nextKey)
-    }
-
-    /// Once a day, and only when nothing else is on screen, offers a new build.
+    /// Looks by itself, at most once an hour while nothing is known. A find shows on the More tab, and interrupts nothing.
     func offerDaily() async {
-        guard !isDemo, UserDefaults.standard.object(forKey: Self.dailyKey) as? Bool ?? true else { return }
+        guard !isDemo, UserDefaults.standard.object(forKey: Self.dailyKey) as? Bool ?? true, update == nil,
+              Date().timeIntervalSince(lastLook) > 3600 else { return }
         try? await Task.sleep(for: .seconds(4))
-        if !Task.isCancelled, UserDefaults.standard.double(forKey: Self.nextKey) < Date().timeIntervalSince1970, (try? await look()) != nil {
-            postpone(days: 1)
-            hasNews = update != nil
-        }
-        while !Task.isCancelled, hasNews {
-            if Self.isFree, update != nil {
-                hasNews = false
-                isAsking = true
-            } else { try? await Task.sleep(for: .seconds(2)) }
-        }
-    }
-
-    /// No sheet or alert is open. The lock doesn't matter, because it covers sheets.
-    private static var isFree: Bool {
-        guard UIApplication.shared.applicationState == .active else { return false }
-        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        return !windows.contains { !$0.isHidden && $0.windowLevel == .normal && $0.rootViewController?.presentedViewController != nil }
+        guard !Task.isCancelled else { return }
+        lastLook = Date()
+        _ = try? await look()
     }
 
     /// Returns what went wrong, or nil once the installer has opened.
@@ -90,7 +71,6 @@ final class Updater {
         // Installing closes the app, so nothing may be left unsaved.
         Store.shared.flush()
         guard await UIApplication.shared.open(release.installLink(installer, shell: AShell.scheme, withWatch: Self.wantsWatch)) else { return installer.didNotOpen }
-        postpone(days: 1)
         return nil
     }
 
@@ -259,13 +239,13 @@ struct AboutView: View {
                         .disabled(updater.isChecking)
                     if noWatchCopy { Text("This version has no copy with the Watch app. Try again later.").font(.footnote).foregroundStyle(.secondary) }
                 }
-                Toggle("Check every day", isOn: $daily)
+                Toggle("Check by itself", isOn: $daily)
                 Toggle("Include early builds", isOn: $early)
                     .onChange(of: early) { updater.startOver() }
             } header: { Text("Updates") } footer: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(installer.foundNote)
-                    Text("New builds come from GitHub, and iRich asks before it updates. Early builds haven't passed every automatic test.")
+                    Text("New builds come from GitHub. One that is waiting shows on the More tab, and nothing is installed until you say. Early builds haven't passed every automatic test.")
                     Text("The copy with the Watch app is larger, and a free Apple ID may not be able to install it.")
                 }
             }
@@ -370,7 +350,7 @@ struct UpdateView: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .disabled(working || updater.update == nil && updater.current == nil)
-            Button("Later") { updater.postpone(days: 3); dismiss() }
+            Button("Later") { dismiss() }
             Group {
                 switch installer {
                 case .sideStore: Text("SideStore asks again before installing. Keep the app extensions, and don't delete iRich first.")
@@ -412,18 +392,14 @@ struct AppIcon: View {
 }
 
 extension View {
-    /// Offers a new build when one is found by the daily check.
+    /// Looks for a new build while the app is used.
     func offersUpdates() -> some View { modifier(UpdateOffer()) }
 }
 
 private struct UpdateOffer: ViewModifier {
     @Environment(\.scenePhase) private var phase
-    @State private var updater = Updater.shared
 
     func body(content: Content) -> some View {
-        content
-            .task(id: phase) { if phase == .active { await updater.offerDaily() } }
-            // In the background, because the screen itself already has sheets.
-            .background { Color.clear.sheet(isPresented: $updater.isAsking) { UpdateView() } }
+        content.task(id: phase) { if phase == .active { await Updater.shared.offerDaily() } }
     }
 }

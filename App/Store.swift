@@ -305,6 +305,14 @@ final class Store {
         return files.filter { $0.pathExtension == "irich" }.sorted { $0.lastPathComponent > $1.lastPathComponent }
     }
 
+    /// Keeps the chosen number of daily copies, and the last few taken before a restore or a deletion.
+    nonisolated static func clearLocalBackups() {
+        let all = localBackups()
+        let daily = all.filter { $0.deletingPathExtension().lastPathComponent.count == "iRich-2027-01-01".count }
+        let safety = all.filter { !daily.contains($0) }
+        for old in daily.dropFirst(BackupFolder.localKeep) + safety.dropFirst(5) { try? FileManager.default.removeItem(at: old) }
+    }
+
     static func stamp(_ format: String) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -321,7 +329,7 @@ final class Store {
             guard !FileManager.default.fileExists(atPath: local.path) else { return }
             // Photos stay on the phone already.
             try? Backup(database: copy, withPhotos: false).data().write(to: local, options: .atomic)
-            for old in Self.localBackups().dropFirst(14) { try? FileManager.default.removeItem(at: old) }
+            Self.clearLocalBackups()
         }
     }
 

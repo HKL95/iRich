@@ -42,10 +42,12 @@ public extension Database {
     }
 
     /// The account most used for a category lately. nil until there is a habit.
-    func usualAccount(for categoryID: UUID, currency: String, now: Date = Date()) -> UUID? {
+    func usualAccount(for categoryID: UUID, currency: String, ledgerID: UUID? = nil, now: Date = Date()) -> UUID? {
         var counts: [UUID: Int] = [:]
-        for t in entered(since: 180, now: now) where t.categoryID == categoryID {
-            if let id = t.accountID, let account = account(id), !account.archived, account.currency == currency { counts[id, default: 0] += 1 }
+        for t in entered(since: 180, now: now) where t.categoryID == categoryID && (ledgerID == nil || t.ledgerID == ledgerID) {
+            // Only one that this ledger still offers.
+            if let id = t.accountID, let account = account(id), !account.archived, account.currency == currency,
+               ledgerID == nil || account.ledgerIDs?.contains(ledgerID!) ?? true { counts[id, default: 0] += 1 }
         }
         return counts.filter { $0.value >= 2 }.max { ($0.value, $1.key.uuidString) < ($1.value, $0.key.uuidString) }?.key
     }
@@ -69,7 +71,9 @@ public extension Database {
             guard amounts.filter({ abs($0 - middle) * 5 <= middle }).count * 3 >= amounts.count * 2 else { return nil }
             let covered = recurring.contains { rule in
                 let t = rule.template
+                // Two subscriptions in one category are told apart by who they pay, or else by the amount.
                 return t.kind == latest.kind && t.categoryID == latest.categoryID && t.accountID == latest.accountID && t.toAccountID == latest.toAccountID
+                    && (Self.who(t) == Self.who(latest) || t.amount == latest.amount)
             }
             return covered ? nil : Habit(id: key, transaction: latest, unit: pace.unit, every: pace.every, count: sorted.count)
         }

@@ -35,6 +35,12 @@ final class HabitsTests: XCTestCase {
         XCTAssertTrue(db.habits(now: date(2027, 6, 1)).isEmpty)
     }
 
+    func testOneRuleDoesNotHideAnotherSubscription() {
+        db.transactions = [10, 11, 12].flatMap { [record(18, date(2026, $0, 15), payee: "Streamly"), record(9, date(2026, $0, 16), payee: "Tunes")] }
+        db.repeatRecord(db.transactions[0], unit: .month, now: date(2027, 1, 1))
+        XCTAssertEqual(db.habits(now: date(2027, 1, 10)).map(\.transaction.payee), ["Tunes"])
+    }
+
     func testRepeatingARecordAddsOnlyWhatIsStillToCome() {
         let old = record(18, date(2026, 10, 15), payee: "Streamly")
         db.transactions = [old]

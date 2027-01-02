@@ -68,6 +68,7 @@ The lists come from each app's App Store page and iCost's help site.
 | Excel and CSV export | Yes | Yes |
 | Export laid out for iCost, Money Manager, Qianji, or as signed amounts for MoneyWiz, Wallet, Spendee and others | Not listed | Not listed |
 | iCloud backup and restore, through a folder in iCloud Drive | Yes | Yes |
+| Choose how many backups to keep, and delete one with a swipe | Not listed | Not listed |
 | Apple Pay payments recorded by a Shortcuts automation | Yes | Not listed |
 | Syncing between devices through a shared iCloud Drive folder | Yes | Yes |
 | Sharing with family through the same folder | Yes | Not listed |

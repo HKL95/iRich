@@ -26,4 +26,12 @@ final class BackupFileTests: XCTestCase {
         XCTAssertEqual(Set(gone), Set(names("11", phone).prefix(26) + names("10", phone).prefix(27)))
         XCTAssertTrue(BackupFile.surplus(names("12", phone), device: phone).isEmpty)
     }
+
+    func testKeepingAChosenNumber() {
+        let mine = (1...9).map { BackupFile(day: "2026-1\($0 < 5 ? 1 : 2)-0\($0)", device: phone).name }
+        XCTAssertEqual(BackupFile.surplus(mine, device: phone, keep: 3, monthly: false).count, 6)
+        // The last of November is kept as that month's.
+        XCTAssertEqual(BackupFile.surplus(mine, device: phone, keep: 3).count, 5)
+        XCTAssertTrue(BackupFile.surplus(mine, device: phone, keep: 0).isEmpty)
+    }
 }
