@@ -8,7 +8,7 @@ A private money manager for iPhone. Records stay on the phone, with no account a
 
 ## Features
 
-- **Few taps:** make any record repeat with one tap, add what you record often from a row above the keypad, and let iRich choose the category from your note and the account you usually use. Delete without "are you sure?" questions, with Undo.
+- **Few taps:** make any record repeat with one tap, add what you record often from a row above the keypad, and let iRich choose the category from your note and the account you usually use. Delete without "are you sure?" questions, with Undo. Hold a card to move it, and tap its corner to change its size.
 - **Records:** expenses, income and transfers with a calculator keypad, categories and subcategories, tags, payees, places, notes and photos. Enter them by hand, by text or speech, or from a receipt.
 - **Accounts:** bank, card and wallet accounts with automatic logos, credit card statements, your own account types, several ledgers and many currencies with live rates. Investment accounts follow live prices from Singapore, Japan, Malaysia, Hong Kong, US and other markets, in any mix of currencies. Account cards show each holding's current price and today's change, read again as soon as you open the app and about every 15 seconds while it is open.
 - **Planning:** budgets with pace, a forecast and suggestions from your spending; savings goals with ready-made plans, what is needed each month and one-tap next step; recurring records, templates, installments, loans, claims and refunds.
