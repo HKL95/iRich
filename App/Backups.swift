@@ -50,6 +50,12 @@ enum BackupFolder {
     private static let key = "backupFolder", dueKey = "backupDue"
     static let lastKey = "lastFolderBackupDate"
 
+    /// How many daily backups stay in the folder. 0 keeps them all.
+    static let keepKey = "backupKeep", monthlyKey = "backupMonthly", localKeepKey = "localBackupKeep"
+    static var keep: Int { UserDefaults.standard.object(forKey: keepKey) as? Int ?? 30 }
+    static var keepsMonthly: Bool { UserDefaults.standard.object(forKey: monthlyKey) as? Bool ?? true }
+    nonisolated static var localKeep: Int { UserDefaults.standard.object(forKey: localKeepKey) as? Int ?? 14 }
+
     static var isChosen: Bool { UserDefaults.standard.data(forKey: key) != nil }
 
     /// Whether something changed since the last backup.
@@ -93,13 +99,14 @@ enum BackupFolder {
         var date: Date?
         var isOwn: Bool
         var upload: Upload
+        var size: Int?
         var id: String { url.lastPathComponent }
     }
 
     /// Every backup in the folder, newest first, including ones that only iCloud holds right now.
     static func list(_ folder: URL, device: String) throws -> [Item] {
         try access(folder) {
-            let keys: Set<URLResourceKey> = [.contentModificationDateKey, .ubiquitousItemIsUploadedKey, .ubiquitousItemUploadingErrorKey]
+            let keys: Set<URLResourceKey> = [.contentModificationDateKey, .ubiquitousItemIsUploadedKey, .ubiquitousItemUploadingErrorKey, .fileSizeKey]
             let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys))
             return files.compactMap { file -> Item? in
                 let url = folder.appendingPathComponent(BackupFile.realName(file.lastPathComponent))
@@ -109,7 +116,7 @@ enum BackupFolder {
                 if let problem = values?.ubiquitousItemUploadingError { upload = .failed(problem.localizedDescription) }
                 else if let done = values?.ubiquitousItemIsUploaded { upload = done ? .done : .waiting }
                 let own = BackupFile(name: url.lastPathComponent)?.device == BackupFile.short(device)
-                return Item(url: url, date: values?.contentModificationDate, isOwn: own, upload: upload)
+                return Item(url: url, date: values?.contentModificationDate, isOwn: own, upload: upload, size: values?.fileSize)
             }
             .sorted { ($0.date ?? .distantPast, $0.id) > ($1.date ?? .distantPast, $1.id) }
         }
@@ -122,9 +129,20 @@ enum BackupFolder {
             // Photos go first, so a backup never counts on one that isn't there yet.
             try copyPhotos(db.allPhotos, to: folder.appendingPathComponent("Photos", isDirectory: true))
             try SyncFolder.coordinatedWrite(Backup(database: db, withPhotos: false).data(), to: folder.appendingPathComponent(file.name))
-            for old in BackupFile.surplus(names(in: folder), device: file.device) {
+            for old in BackupFile.surplus(names(in: folder), device: file.device, keep: keep, monthly: keepsMonthly) {
                 try? FileManager.default.removeItem(at: folder.appendingPathComponent(old))
             }
+        }
+    }
+
+    /// Removes one backup the user no longer wants, here and in iCloud.
+    static func delete(_ url: URL, in folder: URL) throws {
+        try access(folder) {
+            var failure: Error?, refused: NSError?
+            NSFileCoordinator().coordinate(writingItemAt: url, options: .forDeleting, error: &refused) { target in
+                do { try FileManager.default.removeItem(at: target) } catch { failure = error }
+            }
+            if let problem = failure ?? refused { throw problem }
         }
     }
 
@@ -264,6 +282,10 @@ struct BackupsView: View {
     @State private var isChosen = BackupFolder.isChosen
     @State private var items: [BackupFolder.Item] = []
     @State private var showAll = false
+    @State private var localFiles: [URL] = []
+    @AppStorage(BackupFolder.keepKey) private var keep = 30
+    @AppStorage(BackupFolder.monthlyKey) private var monthly = true
+    @AppStorage(BackupFolder.localKeepKey) private var localKeep = 14
 
     enum Picking { case folder, backup }
     /// A backup that was read and waits for the user's yes.
@@ -283,16 +305,13 @@ struct BackupsView: View {
                 }
                 Button("Restore from a file", systemImage: "arrow.counterclockwise") { kind = .backup; picking = true }
             } header: { Text("One file") } footer: { Text("A full backup holds all your records, settings and photos. It isn't encrypted, so keep it somewhere private.") }
-            Section("On this iPhone") {
-                let files = Store.localBackups()
-                if files.isEmpty { Text("The first daily backup is made after you add a record.").foregroundStyle(.secondary) }
-                ForEach(files, id: \.self) { url in Button(url.deletingPathExtension().lastPathComponent) { open(url, in: nil) } }
-            }
+            onThisPhone
         }.listRowBackground(Color.cardRow) }
         .listLook()
         .disabled(busy != nil)
         .navigationTitle("Backups")
         .task(id: store.lastBackup) {
+            localFiles = Store.localBackups()
             await load()
             // iCloud uploads in its own time, so look again until it is done.
             while !Task.isCancelled, items.first(where: \.isOwn)?.upload == .waiting {
@@ -329,6 +348,11 @@ struct BackupsView: View {
                     }
                 }
                 .disabled(store.isBackingUp)
+                Picker("Keep the latest", selection: $keep) {
+                    ForEach([3, 7, 14, 30, 60, 90], id: \.self) { Text("\($0) backups").tag($0) }
+                    Text("All").tag(0)
+                }
+                if keep > 0 { Toggle("Also keep one for each earlier month", isOn: $monthly) }
                 Button("Choose another folder", systemImage: "folder") { kind = .folder; picking = true }
                 Button("Stop automatic backup", role: .destructive) {
                     BackupFolder.set(nil)
@@ -341,7 +365,7 @@ struct BackupsView: View {
                 Button("Choose a folder in iCloud Drive", systemImage: "icloud") { kind = .folder; picking = true }
             }
         } header: { Text("iCloud backup") } footer: {
-            Text("iRich backs up to this folder whenever you leave the app after a change. It keeps the last 30 days and one backup for each month before that. After reinstalling iRich or on a new iPhone, choose the same folder to get everything back.")
+            Text("iRich backs up to this folder whenever you leave the app after a change. Older ones are cleared at the next backup. After reinstalling iRich or on a new iPhone, choose the same folder to get everything back.")
         }
     }
 
@@ -365,23 +389,59 @@ struct BackupsView: View {
             if items.isEmpty { Text("No backups here yet.").foregroundStyle(.secondary) }
             ForEach(showAll ? items : Array(items.prefix(5))) { item in
                 Button { open(item.url, in: folder) } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.date?.formatted(date: .abbreviated, time: .shortened) ?? item.id)
-                        Group {
-                            if item.isOwn { Text("From this iPhone") }
-                            else if BackupFile(name: item.id) != nil { Text("From another device or an earlier install") }
-                            else { Text(item.id) }
-                        }
-                        .font(.caption).foregroundStyle(.secondary)
-                    }
+                    backupLabel(item.date, item.size, item.isOwn ? "From this iPhone" : BackupFile(name: item.id) != nil ? "From another device or an earlier install" : LocalizedStringKey(item.id))
                 }
                 .foregroundStyle(.primary)
+                // A full swipe would be too easy to do by mistake, and this can't be undone.
+                .swipeActions(allowsFullSwipe: false) { Button("Delete", systemImage: "trash", role: .destructive) { delete(item) } }
             }
             if !showAll, items.count > 5 { Button("Show all \(items.count)") { showAll = true } }
         }
     }
 
+    private var onThisPhone: some View {
+        Section {
+            if localFiles.isEmpty { Text("The first daily backup is made after you add a record.").foregroundStyle(.secondary) }
+            ForEach(localFiles, id: \.self) { url in
+                let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+                let name = url.lastPathComponent
+                Button { open(url, in: nil) } label: {
+                    backupLabel(values?.contentModificationDate, values?.fileSize,
+                                name.contains("before-restore") ? "Before a restore" : name.contains("before-delete") ? "Before a deletion" : "Daily")
+                }
+                .foregroundStyle(.primary)
+                .swipeActions(allowsFullSwipe: false) {
+                    Button("Delete", systemImage: "trash", role: .destructive) {
+                        do { try FileManager.default.removeItem(at: url) } catch { message = error.localizedDescription }
+                        localFiles = Store.localBackups()
+                    }
+                }
+            }
+            Picker("Keep the latest", selection: $localKeep) { ForEach([3, 7, 14, 30], id: \.self) { Text("\($0) backups").tag($0) } }
+        } header: { Text("On this iPhone") } footer: { Text("Tap a backup to restore it, or swipe left to delete it.") }
+    }
+
+    private func backupLabel(_ date: Date?, _ size: Int?, _ what: LocalizedStringKey) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(date?.formatted(date: .abbreviated, time: .shortened) ?? "")
+                Text(what).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if let size { Text(Int64(size).formatted(.byteCount(style: .file))).font(.caption).foregroundStyle(.secondary) }
+        }
+        .contentShape(Rectangle())
+    }
+
     // MARK: Actions
+
+    private func delete(_ item: BackupFolder.Item) {
+        guard let folder else { return }
+        Task {
+            do { try await Task.detached { try BackupFolder.delete(item.url, in: folder) }.value } catch { message = error.localizedDescription }
+            await load()
+        }
+    }
 
     private func load() async {
         guard let folder else { return }
