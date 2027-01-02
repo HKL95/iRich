@@ -8,14 +8,14 @@ A private money manager for iPhone. Records stay on the phone, with no account a
 
 ## Features
 
-- **Few taps:** make any record repeat with one tap, add what you record often from a row above the keypad, and let iRich choose the category from your note and the account you usually use. Delete without "are you sure?" questions, with Undo.
+- **Few taps:** make any record repeat with one tap, add what you record often from a row above the keypad, and let iRich choose the category from your note and the account you usually use. Delete without "are you sure?" questions, with Undo. Hold a card to move it, and tap its corner to change its size.
 - **Records:** expenses, income and transfers with a calculator keypad, categories and subcategories, tags, payees, places, notes and photos. Enter them by hand, by text or speech, or from a receipt.
 - **Accounts:** bank, card and wallet accounts with automatic logos, credit card statements, your own account types, several ledgers and many currencies with live rates. Investment accounts follow live prices from Singapore, Japan, Malaysia, Hong Kong, US and other markets, in any mix of currencies. Account cards show each holding's current price and today's change, read again as soon as you open the app and about every 15 seconds while it is open.
 - **Planning:** budgets with pace, a forecast and suggestions from your spending; savings goals with ready-made plans, what is needed each month and one-tap next step; recurring records, templates, installments, loans, claims and refunds.
 - **Statistics:** charts including money flow, spending map, daily heatmap and spending pace, on cards you can add, move and resize.
 - **Live cards:** time, stock prices, news, weather, exchange rates and countdowns.
 - **Shortcuts:** Siri, Shortcuts actions, links, widgets and an Apple Watch app with charts, rings, one-tap templates and watch face widgets. Hold the app icon to add a record or read a statement. Your own category rules file records by words in their description. Check Budget and Savings actions work in automations. One action for each job (Add Record, Smart Record, Find, Get Amount, Edit Records and more), with your own questions and replies, one-tap templates and lists that follow the ledger you choose.
-- **Your data:** import from iCost, WeChat Pay, Alipay, Excel, CSV and banks' OFX, QFX and QIF files, read records out of PDF statements, screenshots, receipts and bank messages, export to Excel and CSV, back up to iCloud Drive, and sync or share through a shared folder.
+- **Your data:** import from iCost, WeChat Pay, Alipay, Excel, CSV and banks' OFX, QFX and QIF files, read records out of PDF statements, screenshots, receipts and bank messages, export to Excel and CSV, back up to iCloud Drive (choose how many to keep, swipe left to delete one), and sync or share through a shared folder.
 - **On a computer:** view and edit records over your own Wi-Fi.
 - **Your look:** colours, lettering, wallpapers, moving effects, card layout, passcode and Face ID.
 
@@ -58,7 +58,7 @@ https://github.com/HKL95/iRich/releases/latest/download/apps.json
 
 ## Updates
 
-iRich looks for a new version once a day, and you can check under More, About. It asks first, showing the new version and how it will be installed: through SideStore, BariStore or a download. It can turn on LocalDevVPN first, which SideStore needs for installing. SideStore or BariStore still asks before it installs, because iOS doesn't let an app update itself. BariStore replaces the installed iRich only when it signs with the same Apple ID as before.
+iRich looks for a new version while you use it, and you can check under More, About. A waiting one shows as a badge on More, without interrupting you. Tap it to see the new version and how it will be installed: through SideStore, BariStore or a download. It can turn on LocalDevVPN first, which SideStore needs for installing. SideStore or BariStore still asks before it installs, because iOS doesn't let an app update itself. BariStore replaces the installed iRich only when it signs with the same Apple ID as before.
 
 ## Support
 

@@ -190,6 +190,7 @@ struct MoreView: View {
     @State private var path: [MorePage] = []
     @State private var text = ""
     @State private var choosing = false
+    @State private var updating = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -204,6 +205,7 @@ struct MoreView: View {
             .toolbar { Button("Favourites", systemImage: "star") { choosing = true } }
             .navigationDestination(for: MorePage.self) { $0.page.navigationBarTitleDisplayMode(.inline) }
             .sheet(isPresented: $choosing) { FavouritePages() }
+            .sheet(isPresented: $updating) { UpdateView() }
         }
     }
 
@@ -215,6 +217,13 @@ struct MoreView: View {
 
     @ViewBuilder private var sections: some View {
         let pins = Layout.shared.pins
+        // A new build waits here, instead of covering whatever was being done.
+        if let update = Updater.shared.update {
+            Section {
+                Button("Update to \(update.release.title)", systemImage: "arrow.down.circle.fill") { updating = true }
+            }
+            .listRowBackground(Color.cardRow)
+        }
         Section { QuickSettingsCard { path.append(.computer) } }.listRowBackground(Color.cardRow)
         if !pins.isEmpty { Section { grid("Favourites", pins) }.listRowBackground(Color.cardRow) }
         Section {

@@ -135,6 +135,7 @@ struct MainView: View {
                     case .more: MoreView()
                     }
                 }
+                .badge(item == .more && Updater.shared.update != nil ? 1 : 0)
             }
             // The system draws a tab with this role as a round button of its own, next to the others.
             SwiftUI.Tab("Add record", systemImage: "plus", value: "add", role: .search) { PageBackdrop() }

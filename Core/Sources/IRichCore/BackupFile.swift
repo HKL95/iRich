@@ -22,12 +22,13 @@ public struct BackupFile: Hashable, Sendable {
 
     public static func short(_ device: String) -> String { String(device.prefix(8)).uppercased() }
 
-    /// The old backups this installation can clear away. It keeps the newest `keep` days and the last one of each month before that,
-    /// and never picks a file made by another installation or by hand.
-    public static func surplus(_ names: [String], device: String, keep: Int = 30) -> [String] {
+    /// The old backups this installation can clear away. It keeps the newest `keep` days and, with `monthly`, the last one
+    /// of each month before that. A `keep` of 0 keeps everything. Files made by another installation or by hand are never picked.
+    public static func surplus(_ names: [String], device: String, keep: Int = 30, monthly: Bool = true) -> [String] {
+        guard keep > 0 else { return [] }
         let own = names.compactMap(BackupFile.init(name:)).filter { $0.device == short(device) }.sorted { $0.day > $1.day }
         var months = Set(own.prefix(keep).map { $0.day.prefix(7) })
-        return own.dropFirst(keep).filter { !months.insert($0.day.prefix(7)).inserted }.map(\.name)
+        return own.dropFirst(keep).filter { !monthly || !months.insert($0.day.prefix(7)).inserted }.map(\.name)
     }
 
     /// The real name of a file that iCloud has listed but not downloaded, which can appear as `.name.icloud`.

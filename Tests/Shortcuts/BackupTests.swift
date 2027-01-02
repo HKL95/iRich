@@ -46,6 +46,14 @@ final class BackupTests: XCTestCase {
         XCTAssertTrue(Store.localBackups().contains { $0.lastPathComponent.contains("before-restore") })
     }
 
+    func testDeletingOneBackup() async throws {
+        try await store.backUp()
+        let item = try XCTUnwrap(BackupFolder.list(folder, device: SyncFolder.device).first)
+        XCTAssertGreaterThan(item.size ?? 0, 0)
+        try BackupFolder.delete(item.url, in: folder)
+        XCTAssertTrue(try BackupFolder.list(folder, device: SyncFolder.device).isEmpty)
+    }
+
     func testLeavingTheAppBacksUpOnlyAfterAChange() async throws {
         store.flush()
         while store.isBackingUp || store.lastBackup == nil { try await Task.sleep(for: .milliseconds(50)) }
