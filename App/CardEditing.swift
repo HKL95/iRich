@@ -62,7 +62,15 @@ private struct ArrangedCard: View {
         CardPortrait(kind: kind, card: card)
             .opacity(isLifted ? 0.25 : 1)
             .overlay { Color.clear.contentShape(Rectangle()).onTapGesture { board.editing = card } }
-            .overlay(alignment: .bottomTrailing) { if kind.sizes.count > 1 { CardCorner(color: kind.isHero(card) ? .white : Layout.shared.accentColor).accessibilityElement().accessibilityLabel("Resize").accessibilityIdentifier("resize-\(kind.id)").padding(kind.isHero(card) ? 5 : 0) } }
+            .overlay(alignment: .bottomTrailing) {
+                if kind.sizes.count > 1 {
+                    CardCorner(color: kind.isHero(card) ? .white : Layout.shared.accentColor)
+                        // A tap steps through the sizes. Pulling still works.
+                        .onTapGesture { board.change(card) { $0.size = kind.sizes[((kind.sizes.firstIndex(of: $0.size) ?? -1) + 1) % kind.sizes.count]; $0.isFolded = false } }
+                        .accessibilityElement().accessibilityLabel("Resize").accessibilityAddTraits(.isButton)
+                        .accessibilityIdentifier("resize-\(kind.id)").padding(kind.isHero(card) ? 5 : 0)
+                }
+            }
             .background(CardSpot(board: board, card: card.id))
             .overlay(alignment: .topLeading) { StretchFrame(board: board, card: card.id) }
             .accessibilityElement(children: .contain)
@@ -76,7 +84,6 @@ private struct ArrangedCard: View {
                 .accessibilityIdentifier("take-\(kind.id)")
                 .offset(x: -12, y: -12)
             }
-            .modifier(Wiggle(size: card.isHalf ? 1 : 0.35))
     }
 }
 
@@ -123,23 +130,6 @@ private struct LiftedCard: View {
     }
 }
 
-/// The small tilt back and forth that says cards can be moved.
-private struct Wiggle: ViewModifier {
-    /// The app's tests pass this, because they wait for all movement to end.
-    private static let isStill = ProcessInfo.processInfo.arguments.contains("-still")
-    var size: Double
-    @State private var tilts = false
-
-    func body(content: Content) -> some View {
-        if Self.isStill || Layout.shared.motion == nil { content } else {
-            content
-                .animation(.easeInOut(duration: 0.14).repeatForever(autoreverses: true)) { $0.rotationEffect(.degrees(tilts ? size : -size)) }
-                .onAppear { tilts = true }
-        }
-    }
-}
-
-/// Places the cards in rows of one across, or two columns, and lets them glide to their new places.
 private struct CardFlow: SwiftUI.Layout {
     /// Rows of columns of the cards' positions in the list.
     var rows: [[[Int]]]
