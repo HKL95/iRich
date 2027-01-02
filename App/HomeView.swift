@@ -277,6 +277,7 @@ struct RecordList<Header: View>: View {
                     Button("Delete", systemImage: "trash", role: .destructive) { delete(t) }
                 }
                 .controlGroupStyle(.compactMenu)
+                RepeatMenu(t: t)
                 if t.canBeRepeated { Button("Copy, same date", systemImage: "calendar") { editing = EntryRequest(transaction: t.repeated(on: t.date), isNew: true) } }
                 Button("Select", systemImage: "checkmark.circle") { selection = [t.id]; mode = .active }
             }

@@ -12,7 +12,6 @@ struct CategoriesView: View {
     @State private var mode = EditMode.inactive
     @State private var editing: Category?
     @State private var deletion = CategoryDeletion()
-    @State private var deletingChosen = false
 
     init(kind: CategoryKind = .expense) { _kind = State(initialValue: kind) }
 
@@ -189,13 +188,11 @@ struct CategoriesView: View {
             .disabled(selection.isEmpty)
             Spacer()
             Button("Delete \(selection.count)", role: .destructive) {
-                if db.records(inCategories: selection) == 0 { deleteChosen() } else { deletingChosen = true }
+                // Undo puts them back, with their records, so there is nothing to ask.
+                deleteChosen()
             }
             .foregroundStyle(selection.isEmpty ? Color.secondary : .red)
             .disabled(selection.isEmpty)
-            .confirmationDialog("\(db.records(inCategories: selection)) records are filed in these categories.", isPresented: $deletingChosen, titleVisibility: .visible) {
-                Button("Delete \(selection.count)", role: .destructive) { deleteChosen() }
-            } message: { Text("The records stay. Those of a deleted subcategory move to its main category, the others have no category.") }
         }
     }
 

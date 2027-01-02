@@ -40,9 +40,16 @@ struct TransactionDetail: View {
                 if t.refundOf == nil, t.claimOf == nil {
                     Button("Record it again today") { editing = EntryRequest(transaction: t.repeated(on: Date()), isNew: true) }
                     Button("Copy with the same date") { editing = EntryRequest(transaction: t.repeated(on: t.date), isNew: true) }
+                    RepeatMenu(t: t)
                     Button("Save as a template") { name = t.payee.isEmpty ? store.db.category(t.categoryID)?.name ?? "" : t.payee; naming = true }
                 }
-                Button("Delete", role: .destructive) { confirming = true }
+                Button("Delete", role: .destructive) {
+                    // Undo puts it back, so only ask when other records would go with it.
+                    if store.db.otherParts(of: t).isEmpty, !store.db.transactions.contains(where: { $0.refundOf == id || $0.claimOf == id }) {
+                        store.change(undo: String(localized: "Record deleted")) { $0.delete([id]) }
+                        dismiss()
+                    } else { confirming = true }
+                }
             }
         }.listRowBackground(Color.cardRow) }
         .listLook()

@@ -22,7 +22,6 @@ struct ImportView: View {
     @State private var missing: [MissingCategory] = []
     @State private var includeDuplicates = false
     @State private var completeEarlier = true
-    @State private var confirming = false
     @State private var done: ImportResult?
     @State private var message: String?
     @State private var warning: String?
@@ -132,10 +131,6 @@ struct ImportView: View {
             case .failure(let error): message = error.localizedDescription
             }
         }
-        .confirmationDialog("Create what's missing?", isPresented: $confirming, titleVisibility: .visible) {
-            Button("Create and import") { save() }
-            Button("Look through the list first", role: .cancel) {}
-        } message: { Text("iRich doesn't have these yet: \(whatIsNew).") }
     }
 
     /// Spreadsheets, and the OFX, QFX and QIF files banks offer for money apps.
@@ -182,14 +177,6 @@ struct ImportView: View {
 
     private var toCreate: [MissingCategory] { missing.filter { options.categories[$0.id] == nil } }
 
-    private var whatIsNew: String {
-        let accounts = options.accounts.filter(\.isNew).count
-        let first = toCreate.count == 1 ? String(localized: "1 category") : String(localized: "\(toCreate.count) categories")
-        let second = accounts == 1 ? String(localized: "1 account") : String(localized: "\(accounts) accounts")
-        if toCreate.isEmpty { return second }
-        return accounts == 0 ? first : String(localized: "\(first) and \(second)")
-    }
-
     @ViewBuilder private func summary(_ preview: ImportPreview) -> some View {
         let duplicates = preview.rows.filter(\.isDuplicate).count
         let lacking = preview.rows.filter { $0.completes != nil }.count
@@ -223,7 +210,8 @@ struct ImportView: View {
         }
         Section {
             Button("Import \(rows.count) records") {
-                if toCreate.isEmpty, !options.accounts.contains(where: \.isNew) { save() } else { confirming = true }
+                // The new categories and accounts are listed above, and the import can be undone.
+                save()
             }
             .disabled(rows.isEmpty)
         }
