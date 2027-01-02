@@ -184,11 +184,6 @@ final class ChartsTests: XCTestCase {
         corner.press(forDuration: 0.05, thenDragTo: corner.withOffset(CGVector(dx: 0, dy: 110)))
         sleep(1)
         shoot("arrange-resized")
-        // A tap on the corner changes the size too.
-        let pulled = bars.frame
-        bars.tap()
-        sleep(1)
-        XCTAssertNotEqual(any("resize-stats.bars").frame, pulled, "Tapping the corner changes the size")
         XCTAssertGreaterThan(any("resize-stats.bars").frame.maxY, before + 40, "Pulling the corner down makes the card larger")
         let summary = any("take-page.summary").coordinate(withNormalizedOffset: CGVector(dx: 3, dy: 1.6))
         let from = any("take-stats.bars").coordinate(withNormalizedOffset: CGVector(dx: 3, dy: 1.6))
@@ -198,6 +193,12 @@ final class ChartsTests: XCTestCase {
         XCTAssertLessThan(any("take-stats.bars").frame.minY, any("take-page.summary").frame.minY, "Dragging a card up puts it first")
         app.buttons["take-page.summary"].firstMatch.tap()
         XCTAssertTrue(app.buttons["take-page.summary"].firstMatch.waitForNonExistence(timeout: 5))
+        sleep(1)
+        // A tap on the corner changes the size too. Last, as the new size moves the other cards.
+        let pulled = bars.frame
+        bars.tap()
+        sleep(1)
+        XCTAssertNotEqual(any("resize-stats.bars").frame, pulled, "Tapping the corner changes the size")
         app.buttons["arrange-done"].firstMatch.tap()
         XCTAssertTrue(app.buttons["title-stats.bars"].firstMatch.waitForExistence(timeout: 5))
         shoot("arrange-done")

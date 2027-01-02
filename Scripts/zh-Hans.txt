@@ -1835,3 +1835,5 @@ It will repeat=已设为重复
 Looks like it repeats=看起来是重复支出
 Found in your records. Add one and iRich records it from now on.=从你的记录中发现。添加后，iRich 以后会自动记录。
 Make %@ repeat=让%@重复
+Daily=每天
+2 weeks=2 周

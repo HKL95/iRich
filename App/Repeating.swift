@@ -18,6 +18,18 @@ enum RepeatChoice: String, CaseIterable, Identifiable {
         }
     }
 
+    /// For the button beside the amount, which has little room.
+    var short: LocalizedStringKey {
+        switch self {
+        case .never: "Repeat"
+        case .daily: "Daily"
+        case .weekly: "Weekly"
+        case .fortnightly: "2 weeks"
+        case .monthly: "Monthly"
+        case .yearly: "Yearly"
+        }
+    }
+
     var title: LocalizedStringKey {
         switch self {
         case .never: "Don't repeat"

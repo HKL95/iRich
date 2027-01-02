@@ -247,9 +247,15 @@ struct EntryView: View {
                 ForEach(RepeatChoice.allCases) { Text($0.title).tag($0) }
             }
         } label: {
-            Label(repeats == .never ? "Repeat" : repeats.title, systemImage: "repeat").font(.subheadline)
+            // Only the sign until it is used, so the other buttons stay in view.
+            HStack(spacing: 6) {
+                Image(systemName: "repeat")
+                if repeats != .never { Text(repeats.short) }
+            }
+            .font(.subheadline)
         }
         .buttonStyle(.bordered).tint(repeats == .never ? Color.secondary : Color.accentColor)
+        .accessibilityLabel(repeats.short)
         .accessibilityIdentifier("repeat")
     }
 
